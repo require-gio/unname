@@ -175,6 +175,56 @@ impl ComponentDef {
     }
 }
 
+/// When a download batch restarts the sidecar: once, as soon as the last of its
+/// components that need a restart is installed.
+///
+/// The sidecar builds its detection once per process, so a new name detection
+/// or language needs a restart. Restarting after each of them cost a full start
+/// every time – about a minute on a 2-core laptop with the Windows onefile
+/// build – and cut short the start still under way. Components that need no
+/// restart (text recognition, second opinion) keep loading while the user can
+/// already start.
+pub struct RestartPlan {
+    waiting: Mutex<Vec<String>>,
+    pending: AtomicBool,
+}
+
+impl RestartPlan {
+    /// `components`: the batch; those already `installed` are not waited for.
+    pub fn new(components: &[ComponentDef], installed: impl Fn(&str) -> bool) -> Self {
+        Self {
+            waiting: Mutex::new(
+                components
+                    .iter()
+                    .filter(|component| {
+                        component.needs_sidecar_restart() && !installed(&component.id)
+                    })
+                    .map(|component| component.id.clone())
+                    .collect(),
+            ),
+            pending: AtomicBool::new(false),
+        }
+    }
+
+    /// A component was installed; `true` means restart now.
+    pub fn installed(&self, component: &ComponentDef) -> bool {
+        if !component.needs_sidecar_restart() {
+            return false;
+        }
+        let mut waiting = self.waiting.lock().expect("Modell-Sperre vergiftet");
+        waiting.retain(|id| id != &component.id);
+        let now = waiting.is_empty();
+        self.pending.store(!now, Ordering::SeqCst);
+        now
+    }
+
+    /// The batch ended; `true` if an installed component still waits for its
+    /// restart because the batch failed or was cancelled before the rest.
+    pub fn finished(&self) -> bool {
+        self.pending.swap(false, Ordering::SeqCst)
+    }
+}
+
 impl Manifest {
     pub fn bundled() -> Result<Self, String> {
         Self::parse(MANIFEST_JSON)
@@ -895,7 +945,8 @@ impl ModelStore {
 
     /// Loads the selected components sequentially, checks and installs them.
     /// `emit` receives every intermediate state, `installed` receives every
-    /// completed component (the shell then restarts the sidecar). On the first
+    /// completed component (the shell restarts the sidecar once per batch,
+    /// see `RestartPlan`). On the first
     /// error, the task ends; started files remain for a new attempt, a
     /// differing file does not.
     pub async fn download(
@@ -1499,7 +1550,8 @@ pub mod shell {
 
     /// After name detection or language changes, the sidecar restarts: it
     /// builds its detection model once per process. Text detection runs on
-    /// every call, so no restart is needed.
+    /// every call, so no restart is needed. The callers restart once per
+    /// batch (`RestartPlan`).
     fn installed(app: &AppHandle, component: &ComponentDef) {
         app.state::<DiagnosticsLog>().record(
             "model_install",
@@ -1507,9 +1559,6 @@ pub mod shell {
             format!("Modell {} geprüft und installiert.", component.id),
             json!({ "bestandteil": component.id, "bytes": component.download_size() }),
         );
-        if component.needs_sidecar_restart() {
-            app.state::<SidecarState>().request_restart();
-        }
     }
 
     fn rejected(app: &AppHandle, error: &ModelFailure) {
@@ -1541,6 +1590,7 @@ pub mod shell {
         let components = store.select(&ids)?;
         let policy = DownloadPolicy::for_choice(store.manifest(), &store.choice())?;
         let guard = store.begin()?;
+        let restart = RestartPlan::new(&components, |id| store.installed(id));
         tauri::async_runtime::spawn(async move {
             let store = app.state::<ModelStore>();
             let result = store
@@ -1549,10 +1599,18 @@ pub mod shell {
                     &components,
                     &policy,
                     &|event| emit(&app, event),
-                    &|component| installed(&app, component),
+                    &|component| {
+                        installed(&app, component);
+                        if restart.installed(component) {
+                            app.state::<SidecarState>().request_restart();
+                        }
+                    },
                 )
                 .await;
             drop(guard);
+            if restart.finished() {
+                app.state::<SidecarState>().request_restart();
+            }
             if let Err(error) = &result {
                 rejected(&app, error);
             }
@@ -1593,6 +1651,13 @@ pub mod shell {
                 store.import_package(&guard, &path, &|event| emit(&worker, event))?;
             for component in &installed_components {
                 installed(&worker, component);
+            }
+            // A package installs all its components at once: one restart.
+            if installed_components
+                .iter()
+                .any(ComponentDef::needs_sidecar_restart)
+            {
+                worker.state::<SidecarState>().request_restart();
             }
             Ok::<_, ModelFailure>(())
         })
@@ -1992,6 +2057,49 @@ mod tests {
         assert!(!store.root().join(PARTIAL_DIR).join("ner").exists());
         assert_eq!(store.overview().components[0].state, "installed");
         assert!(!store.overview().busy, "Aufgabe freigegeben");
+    }
+
+    #[test]
+    fn a_batch_restarts_the_sidecar_once_after_its_last_language() {
+        let manifest = Manifest::bundled().expect("models.lock.json");
+        let component = |id: &str| {
+            manifest
+                .components
+                .iter()
+                .find(|component| component.id == id)
+                .cloned()
+                .expect(id)
+        };
+        let (ner, de, en, ocr) = (
+            component("ner"),
+            component("de"),
+            component("en"),
+            component("ocr"),
+        );
+
+        let batch = [ner.clone(), de.clone(), en.clone(), ocr.clone()];
+        let plan = RestartPlan::new(&batch, |_| false);
+        assert!(!plan.installed(&ner));
+        assert!(!plan.installed(&de));
+        assert!(plan.installed(&en), "the last one restarts");
+        assert!(!plan.installed(&ocr), "text recognition needs no restart");
+        assert!(!plan.finished(), "nothing left over");
+
+        // Already installed components are not waited for.
+        let plan = RestartPlan::new(&batch, |id| id == "ner");
+        assert!(!plan.installed(&de));
+        assert!(plan.installed(&en));
+
+        // Cancelled after name detection: the restart follows at the end.
+        let plan = RestartPlan::new(&[ner.clone(), de.clone()], |_| false);
+        assert!(!plan.installed(&ner));
+        assert!(plan.finished());
+        assert!(!plan.finished(), "only once");
+
+        // Only components that need no restart: none at all.
+        let plan = RestartPlan::new(std::slice::from_ref(&ocr), |_| false);
+        assert!(!plan.installed(&ocr));
+        assert!(!plan.finished());
     }
 
     #[test]
