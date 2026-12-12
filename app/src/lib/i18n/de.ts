@@ -1084,6 +1084,7 @@ export const de = {
 	'setup.start': 'Herunterladen · {size}',
 	'setup.onlyFile': 'Laden aus dem Internet ist abgeschaltet',
 	'setup.ready': 'Das Nötige ist da – Sie können schon loslegen.',
+	'setup.ready.starting': 'Die Erkennung wird gestartet – einen Moment noch.',
 	'setup.ready.background': 'Der Rest lädt im Hintergrund weiter.',
 	'setup.ready.all': 'Alles heruntergeladen.',
 	'setup.loads': 'Wird heruntergeladen …',

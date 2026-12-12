@@ -366,7 +366,10 @@
 						{neededPresent ? t('setup.ready') : t('setup.loads')}
 					</span>
 					<span class="text-label text-muted">
-						{#if neededPresent && stillInBackground}
+						<!-- Detection restarts with the new models; on a slow machine that takes a while. -->
+						{#if neededPresent && !ready}
+							{t('setup.ready.starting')}
+						{:else if neededPresent && stillInBackground}
 							{t('setup.ready.background')}
 						{:else if neededPresent}
 							{t('setup.ready.all')}

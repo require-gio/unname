@@ -94,6 +94,7 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await expect(page.getByText('2 von 2 fertig')).toBeVisible();
 	await expect(page.getByText('heruntergeladen · 597 MB')).toBeVisible();
 	await expect(page.getByText('Das Nötige ist da – Sie können schon loslegen.')).toBeVisible();
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
 
 	// Only after the "Deposit" gate releases does the start button become active.
 	await event(page, 'sidecar://status', READY);

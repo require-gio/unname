@@ -1045,6 +1045,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.start': 'Download · {size}',
 	'setup.onlyFile': 'Downloading from the internet is switched off',
 	'setup.ready': 'The essentials are here – you can start now.',
+	'setup.ready.starting': 'Detection is starting – just a moment.',
 	'setup.ready.background': 'The rest keeps downloading in the background.',
 	'setup.ready.all': 'Everything downloaded.',
 	'setup.loads': 'Downloading …',
