@@ -253,6 +253,27 @@ test('Board “1 · New”: accessible and like the reference, light and dark', 
 	await board(page, '1-new-help', { mask: uhrzeiten });
 });
 
+test('Board “1 · New” fits a 13-inch screen without scrolling', async ({ context, page }) => {
+	await harness(context);
+	// A MacBook Air 13" (1440×900) and a 1280×800 screen, each minus menu and
+	// title bar, and Windows at 1920×1080 with 125 % scaling minus taskbar and
+	// title bar.
+	for (const viewport of [
+		{ width: 1440, height: 840 },
+		{ width: 1280, height: 740 },
+		{ width: 1536, height: 790 }
+	]) {
+		await page.setViewportSize(viewport);
+		await open(page);
+		await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+		await page.evaluate(async () => document.fonts.ready);
+		const overflow = await page
+			.getByRole('main')
+			.evaluate((main) => main.scrollHeight - main.clientHeight);
+		expect(overflow, `${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(0);
+	}
+});
+
 test('Adjust masking changes example and default', async ({ context, page }) => {
 	const { capture } = await harness(context);
 	await open(page);
