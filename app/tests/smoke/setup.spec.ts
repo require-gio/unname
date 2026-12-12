@@ -77,21 +77,22 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await secondOpinion.click();
 	await expect(secondOpinion).toHaveAttribute('aria-checked', 'false');
 
-	const start = page.getByRole('button', { name: /Herunterladen und prüfen · 612 MB/ });
+	const start = page.getByRole('button', { name: /Herunterladen · 612 MB/ });
 	await start.click();
 	await expect
 		.poll(() => capture.commands.find((b) => b.command === 'models_download')?.args)
 		.toEqual({ components: ['ner', 'de'] });
 
-	await expect(page.getByRole('heading', { name: 'Wird geladen und geprüft' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Wird heruntergeladen' })).toBeVisible();
 	await event(page, 'models://progress', progress('ner', 'downloading', 298_693_053, 597_386_105));
 	await expect(page.getByText('50 % von 597 MB').first()).toBeVisible();
-	await expect(page.getByText('übersprungen')).toHaveCount(3);
+	await expect(page.getByText('nicht ausgewählt')).toHaveCount(3);
 	await expect(page.getByRole('button', { name: 'Loslegen' })).toBeDisabled();
 
 	await event(page, 'models://progress', progress('ner', 'installed', 597_386_105, 597_386_105));
 	await event(page, 'models://progress', progress('de', 'installed', 14_639_490, 14_639_490));
 	await expect(page.getByText('2 von 2 fertig')).toBeVisible();
+	await expect(page.getByText('heruntergeladen · 597 MB')).toBeVisible();
 	await expect(page.getByText('Das Nötige ist da – Sie können schon loslegen.')).toBeVisible();
 
 	// Only after the "Deposit" gate releases does the start button become active.
@@ -106,13 +107,26 @@ test('Initial setup: a tampered file is rejected and reported', async ({ context
 	await harness(context, { setup: true });
 	await open(page, '/setup');
 
-	await page.getByRole('button', { name: /Herunterladen und prüfen/ }).click();
+	await page.getByRole('button', { name: /Herunterladen ·/ }).click();
 	await event(page, 'models://progress', progress('ner', 'downloading', 1000, 597_386_105));
 	await event(
 		page,
 		'models://progress',
 		progress('ner', 'failed', 0, 597_386_105, 'hash_mismatch')
 	);
+	await expect(page.getByText('fehlgeschlagen', { exact: true })).toBeVisible();
+	// Like the shell, the reloaded overview reports the part as missing but keeps its error.
+	await page.evaluate(() => {
+		const runtime = window as unknown as {
+			__models__: { components: { id: string; error: unknown }[] };
+		};
+		runtime.__models__ = {
+			...runtime.__models__,
+			components: runtime.__models__.components.map((part) =>
+				part.id === 'ner' ? { ...part, error: { code: 'hash_mismatch', message: '' } } : part
+			)
+		};
+	});
 	await event(page, 'models://progress', progress(null, 'failed', 0, 0, 'hash_mismatch'));
 
 	await expect(
@@ -121,9 +135,11 @@ test('Initial setup: a tampered file is rejected and reported', async ({ context
 			.filter({ hasText: 'wich von ihrer Prüfsumme ab und wurde verworfen' })
 			.first()
 	).toBeVisible();
+	await expect(page.getByText('fehlgeschlagen', { exact: true })).toBeVisible();
+	await expect(page.getByText('wartet · 597 MB')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Loslegen' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Zur Auswahl' }).click();
-	await expect(page.getByRole('button', { name: /Herunterladen und prüfen/ })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /Herunterladen ·/ })).toBeEnabled();
 });
 
 test('Initial setup: model package from file – rejected then accepted', async ({
@@ -149,7 +165,7 @@ test('Initial setup: model package from file – rejected then accepted', async 
 		MODELS_INSTALLED
 	);
 	await fromFile.click();
-	await expect(page.getByText('Modellpaket geprüft und installiert.')).toBeVisible();
+	await expect(page.getByText('Modellpaket installiert.')).toBeVisible();
 	await expect(page.getByText('installiert').first()).toBeVisible();
 });
 

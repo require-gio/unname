@@ -160,6 +160,10 @@
 			case 'failed':
 				return { text: t('models.line.error'), tone: 'font-semibold text-red-ink' };
 			default:
+				// After a failed batch the shell reports the part as missing again but
+				// keeps its error; "waiting" would hide that it failed.
+				if (part.error && part.error.code !== 'cancelled')
+					return { text: t('models.line.error'), tone: 'font-semibold text-red-ink' };
 				return { text: t('models.line.waits', { size: sizeText }), tone: 'text-subtle' };
 		}
 	}
