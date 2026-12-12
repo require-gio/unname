@@ -272,6 +272,10 @@ export async function harness(
 								skipped: 0,
 								truncated: false
 							};
+						case 'take_opened_inputs':
+							// No document was opened with the app; an error here would show
+							// "Die Dateien konnten nicht übernommen werden" on every start page.
+							return null;
 						case 'submit_inputs':
 							return (runtime.__submit__ as () => unknown)();
 						case 'save_entry':
