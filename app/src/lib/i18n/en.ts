@@ -953,7 +953,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.general.release': 'Screen sharing',
 	'settings.general.release.title': 'Hide window from screen sharing',
 	'settings.general.release.text':
-		'macOS then leaves the window out of screenshots and shared screens. Not every recording app respects this – do not rely on it alone in video calls.',
+		'The window is then left out of screenshots and shared screens. Not every recording app respects this – do not rely on it alone in video calls.',
 	'settings.general.release.error': 'The setting could not be applied.',
 
 	'settings.masking.example': 'What it looks like',

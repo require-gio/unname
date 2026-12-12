@@ -993,7 +993,7 @@ export const de = {
 	'settings.general.release': 'Bildschirmfreigabe',
 	'settings.general.release.title': 'Fenster in Bildschirmfreigaben ausblenden',
 	'settings.general.release.text':
-		'macOS zeigt das Fenster dann in Bildschirmfotos und Freigaben nicht. Nicht jedes Aufnahmeprogramm hält sich daran – verlassen Sie sich in Videokonferenzen nicht allein darauf.',
+		'Das Fenster erscheint dann nicht in Bildschirmfotos und Freigaben. Nicht jedes Aufnahmeprogramm hält sich daran – verlassen Sie sich in Videokonferenzen nicht allein darauf.',
 	'settings.general.release.error': 'Die Einstellung ließ sich nicht übernehmen.',
 
 	'settings.masking.example': 'So sieht das aus',
