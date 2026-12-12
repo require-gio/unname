@@ -52,6 +52,21 @@ describe('Shell gate notice', () => {
 		expect(GATE_TEXT.setup.lock).toBe('dropzone.locked.setup');
 	});
 
+	it('shows setup pending while still starting once the shell knows models are missing', () => {
+		const starting = { ...LOCKED, setup_required: true };
+		expect(gateNotice({ snapshot: starting, outside: false })?.position).toBe('setup');
+		// A failed start stays a failure, even without models.
+		const failed: SidecarSnapshot = {
+			...LOCKED,
+			status: { state: 'unreachable', reason: 'x', restarting: false },
+			setup_required: true
+		};
+		expect(gateNotice({ snapshot: failed, outside: false })).toEqual({
+			position: 'failure',
+			restart: true
+		});
+	});
+
 	it('reports outside status regardless of snapshot when called from outside the app', () => {
 		expect(gateNotice({ snapshot: ready, outside: true })?.position).toBe('outside');
 	});

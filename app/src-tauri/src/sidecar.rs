@@ -31,6 +31,7 @@ use tokio::sync::Notify;
 
 use crate::activity::BusyActivity;
 use crate::diagnostics::{DiagnosticsLog, Severity};
+use crate::models::ModelStore;
 use crate::platform_security::SidecarRuntimeDirectories;
 
 /// Name of the bundled binary (`externalBin` in `tauri.conf.json`).
@@ -834,9 +835,40 @@ fn set_status_and_notify(app: &AppHandle, status: SidecarStatus) {
     notify_snapshot(app);
 }
 
+/// The snapshot as the UI receives it (event and `sidecar_status`).
+///
+/// Until the sidecar has reported `setup_required`, the shell fills it in from
+/// its own model folder, which it can read at once. The sidecar can take a
+/// minute to start on a slow machine (the Windows onefile build unpacks itself
+/// first); without this, a first start showed "Getting ready" for that long
+/// instead of the setup. In a release build that folder is where detection
+/// models come from; only the CI smoke package bundles models, and there the
+/// UI shows the setup until the sidecar reports them. A debug build may use
+/// models of the development environment the folder does not know, so it
+/// waits for the sidecar. The value only adds a lock: `can_upload` stays closed
+/// while the finding is pending anyway.
+pub fn reported_snapshot(app: &AppHandle) -> SidecarSnapshot {
+    let snapshot = app.state::<SidecarState>().snapshot();
+    let store_lacks_essentials = || {
+        app.try_state::<ModelStore>()
+            .is_some_and(|store| !store.essentials_installed())
+    };
+    with_store_finding(snapshot, cfg!(debug_assertions), store_lacks_essentials)
+}
+
+fn with_store_finding(
+    mut snapshot: SidecarSnapshot,
+    debug_build: bool,
+    store_lacks_essentials: impl FnOnce() -> bool,
+) -> SidecarSnapshot {
+    if snapshot.setup_required.is_none() && !debug_build && store_lacks_essentials() {
+        snapshot.setup_required = Some(true);
+    }
+    snapshot
+}
+
 fn notify_snapshot(app: &AppHandle) {
-    let state = app.state::<SidecarState>();
-    let snapshot = state.snapshot();
+    let snapshot = reported_snapshot(app);
     if let Err(error) = app.emit(STATUS_EVENT, &snapshot) {
         log::error!("Statusereignis nicht zustellbar: {error}");
     }
@@ -1212,6 +1244,33 @@ mod tests {
             None,
             "neue Verbindung, neuer Befund"
         );
+    }
+
+    #[test]
+    fn model_folder_fills_in_setup_until_the_sidecar_reports() {
+        // While the sidecar still starts, a release build without models in
+        // its folder already reports the pending setup.
+        let starting = SidecarState::default().snapshot();
+        let filled = with_store_finding(starting.clone(), false, || true);
+        assert_eq!(filled.setup_required, Some(true));
+        assert!(!filled.can_upload);
+
+        // A complete folder, or a debug build with models of the development
+        // environment, leaves the finding to the sidecar.
+        assert_eq!(
+            with_store_finding(starting.clone(), false, || false).setup_required,
+            None
+        );
+        assert_eq!(
+            with_store_finding(starting, true, || panic!("not consulted")).setup_required,
+            None
+        );
+
+        // The sidecar's own finding always wins, including bundled models.
+        let state = SidecarState::default();
+        state.set_setup_required(Some(false));
+        let reported = with_store_finding(state.snapshot(), false, || panic!("not consulted"));
+        assert_eq!(reported.setup_required, Some(false));
     }
 
     #[test]

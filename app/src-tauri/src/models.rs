@@ -745,6 +745,18 @@ impl ModelStore {
         self.marker(id).is_some()
     }
 
+    /// Name detection and at least one language are installed here: the same
+    /// rule as the sidecar's `setup_required`, applied to this folder only.
+    pub fn essentials_installed(&self) -> bool {
+        let any_installed = |kind: &str| {
+            self.manifest
+                .components
+                .iter()
+                .any(|component| component.kind == kind && self.installed(&component.id))
+        };
+        any_installed("ner") && any_installed("language")
+    }
+
     pub fn choice(&self) -> SourceChoice {
         fs::read(self.root.join(SOURCE_FILE))
             .ok()
@@ -1980,6 +1992,33 @@ mod tests {
         assert!(!store.root().join(PARTIAL_DIR).join("ner").exists());
         assert_eq!(store.overview().components[0].state, "installed");
         assert!(!store.overview().busy, "Aufgabe freigegeben");
+    }
+
+    #[test]
+    fn essentials_need_name_detection_and_a_language() {
+        let manifest = manifest_for("http://127.0.0.1:9", &[("model.int8.onnx", b"m")]);
+        let root = tempfile::tempdir().unwrap();
+        let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
+        let mark_installed = |id: &str| {
+            let folder = store.root().join(id);
+            fs::create_dir_all(&folder).unwrap();
+            let marker = InstallMarker {
+                component: id.to_string(),
+                revision: "test".to_string(),
+                installed_at: now_iso8601(),
+                checked_at: None,
+            };
+            write_marker(&folder, &marker).unwrap();
+        };
+
+        assert!(!store.essentials_installed());
+        mark_installed("de");
+        assert!(
+            !store.essentials_installed(),
+            "a language alone is not enough"
+        );
+        mark_installed("ner");
+        assert!(store.essentials_installed());
     }
 
     #[test]

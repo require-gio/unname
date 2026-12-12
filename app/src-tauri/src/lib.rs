@@ -45,8 +45,8 @@ use sidecar::{SidecarSnapshot, SidecarState, WebviewConnection};
 
 /// State of the sidecar along with the derived locks.
 #[tauri::command]
-fn sidecar_status(state: tauri::State<'_, SidecarState>) -> SidecarSnapshot {
-    state.snapshot()
+fn sidecar_status(app: tauri::AppHandle) -> SidecarSnapshot {
+    sidecar::reported_snapshot(&app)
 }
 
 /// Address for UI calls: the `unname-api` scheme, without tokens.

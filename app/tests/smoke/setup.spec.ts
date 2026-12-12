@@ -103,6 +103,22 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
 });
 
+test('First start: setup opens while detection is still starting', async ({ context, page }) => {
+	// The shell reports missing models from its own folder; the service itself
+	// can take a minute to start on a slow machine, and the setup must not wait.
+	await harness(context, { setup: true, ready: false });
+	await open(page);
+
+	await expect(page).toHaveURL(/\/setup$/);
+	await expect(page.getByRole('checkbox', { name: 'Namenserkennung' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: /Herunterladen · 784 MB/ })).toBeEnabled();
+
+	// "Set up later" shows the pending setup, not "Getting ready".
+	await page.getByRole('link', { name: 'Später einrichten' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Einrichtung steht aus' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: 'Wird vorbereitet' })).toHaveCount(0);
+});
+
 test('Initial setup: a tampered file is rejected and reported', async ({ context, page }) => {
 	await harness(context, { setup: true });
 	await open(page, '/setup');

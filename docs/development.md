@@ -81,7 +81,9 @@ The package contains no models. The shell downloads them during first-run setup
   fully verified, by atomic rename. The HTTP client lives only as long as the
   download.
 - **Gate:** until name detection and a language pack are ready, the sidecar
-  reports `setup_required` and the shell keeps `can_upload` blocked.
+  reports `setup_required` and the shell keeps `can_upload` blocked. While the
+  sidecar still starts, a release build reports `setup_required` from the
+  model folder, so a first start opens the setup at once.
 - **Without internet:** `scripts/models/modelle.py paket` packs a zip
   (`<component>/<file>`); "Install model package from file" checks it against
   the same manifest.

@@ -28,7 +28,7 @@ export interface SidecarSnapshot {
 	can_upload: boolean;
 	can_export: boolean;
 	/**
-	 * `true` while name detection or language are missing – then initial setup is pending. `null` until the sidecar reports it.
+	 * `true` while name detection or language are missing – then initial setup is pending. `null` until the sidecar reports it; a release build already reports `true` from the shell's model folder while the sidecar starts.
 	 */
 	setup_required?: boolean | null;
 }

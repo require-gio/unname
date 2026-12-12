@@ -231,7 +231,9 @@ export async function harness(
 				changed_at: '2026-10-23T09:00:00Z',
 				can_upload: ready && !setup,
 				can_export: ready,
-				setup_required: ready ? setup : null
+				// Like a release build: before the service answers, the shell
+				// reports missing models from its own model folder.
+				setup_required: ready ? setup : setup ? true : null
 			});
 			const models = () => runtime.__models__ as Record<string, unknown>;
 
