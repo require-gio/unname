@@ -5,6 +5,8 @@
  * --------------------------------------------------------------------------- */
 
 @custom-variant dark (&:is(.dark *));
+/* Windows no taller than a 13-inch laptop screen (1280×800, or 1920×1080 at 125 %): the start page tightens so it fits without scrolling. */
+@custom-variant short (@media (max-height: 820px));
 
 @theme {
 	--color-*: initial;

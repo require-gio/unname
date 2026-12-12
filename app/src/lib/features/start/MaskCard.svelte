@@ -34,18 +34,18 @@
 
 <section
 	aria-labelledby={titleId}
-	class="flex flex-wrap items-center gap-11 rounded-xl border border-line bg-surface px-11 py-7.5"
+	class="flex flex-wrap items-center gap-8 rounded-xl border border-line bg-surface px-9 py-6 short:gap-6 short:py-4"
 >
 	<MaskIllustration method={masking.method} all={masking.all} />
-	<div class="flex min-w-0 flex-[1_1_300px] flex-col items-start gap-3">
+	<div class="flex min-w-0 flex-[1_1_300px] flex-col items-start gap-3 short:gap-2.5">
 		<h2 id={titleId} class="text-heading font-semibold tracking-[-0.015em]">
 			{t(texts[kind].title)}
 		</h2>
-		<p class="max-w-110 text-lead text-pretty text-muted">{t(texts[kind].text)}</p>
+		<p class="max-w-120 text-lead text-pretty text-muted">{t(texts[kind].text)}</p>
 		<span class="mt-1 inline-flex" {@attach coachmark(1, 'help.start.masking', { page: 'right' })}>
 			<Popover bind:open label={t('masking.adjust')}>
 				{#snippet trigger(props)}
-					<Button {...props} size="lg" icon="regler" iconRight={open ? 'zuklappen' : 'aufklappen'}>
+					<Button {...props} icon="regler" iconRight={open ? 'zuklappen' : 'aufklappen'}>
 						{t('masking.adjust')}
 					</Button>
 				{/snippet}

@@ -10,6 +10,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
+	import { settings } from '#lib/state/settings.svelte.js';
 
 	let { children } = $props();
 
@@ -20,6 +21,11 @@
 		return () => {
 			void started.then((abmelden) => abmelden());
 		};
+	});
+
+	$effect(() => {
+		const connection = sidecarGate.connection;
+		if (connection) settings.sync(connection);
 	});
 
 	// Switch to initial setup: the shell reports missing name detection or language,

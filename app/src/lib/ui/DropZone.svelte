@@ -81,7 +81,8 @@
 			? 'border-2 border-dashed border-accent bg-tint-1'
 			: 'border-[1.5px] border-dashed border-line-dash',
 		locked && 'opacity-70',
-		variant === 'hero' && 'flex flex-wrap items-center gap-11 rounded-xl px-11 py-9',
+		variant === 'hero' &&
+			'flex flex-wrap items-center gap-9 rounded-xl px-9 py-7 short:gap-7 short:py-5',
 		variant === 'kompakt' &&
 			'flex flex-col items-center gap-3.5 rounded-xl px-8 pt-12 pb-10 text-center',
 		variant === 'inline' &&
@@ -110,8 +111,8 @@
 		{/if}
 		<div
 			class={cn(
-				'flex min-w-0 flex-col gap-3.5',
-				variant === 'hero' ? 'flex-[1_1_320px]' : 'items-center'
+				'flex min-w-0 flex-col',
+				variant === 'hero' ? 'flex-[1_1_320px] gap-3 short:gap-2.5' : 'items-center gap-3.5'
 			)}
 		>
 			<h2 class="text-heading font-semibold tracking-[-0.015em]">{title ?? t('dropzone.title')}</h2>

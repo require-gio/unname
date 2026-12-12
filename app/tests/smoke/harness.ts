@@ -231,7 +231,9 @@ export async function harness(
 				changed_at: '2026-10-23T09:00:00Z',
 				can_upload: ready && !setup,
 				can_export: ready,
-				setup_required: ready ? setup : null
+				// Like a release build: before the service answers, the shell
+				// reports missing models from its own model folder.
+				setup_required: ready ? setup : setup ? true : null
 			});
 			const models = () => runtime.__models__ as Record<string, unknown>;
 
@@ -270,6 +272,10 @@ export async function harness(
 								skipped: 0,
 								truncated: false
 							};
+						case 'take_opened_inputs':
+							// No document was opened with the app; an error here would show
+							// "Die Dateien konnten nicht übernommen werden" on every start page.
+							return null;
 						case 'submit_inputs':
 							return (runtime.__submit__ as () => unknown)();
 						case 'save_entry':
@@ -301,6 +307,7 @@ export async function harness(
 							};
 							return models();
 						case 'models_download':
+						case 'restart_sidecar':
 						case 'models_cancel':
 							return null;
 						case 'models_import_package': {
@@ -345,7 +352,8 @@ export async function harness(
 			};
 
 			// Startup complete: shell reports new state as in production.
-			runtime.__FREIGEBEN__ = () => {
+			runtime.__FREIGEBEN__ = (setupRequired = setup) => {
+				setup = setupRequired;
 				ready = true;
 				(runtime.__EMIT__ as (name: string, payload: unknown) => void)(
 					'sidecar://status',

@@ -31,6 +31,7 @@ use tokio::sync::Notify;
 
 use crate::activity::BusyActivity;
 use crate::diagnostics::{DiagnosticsLog, Severity};
+use crate::models::ModelStore;
 use crate::platform_security::SidecarRuntimeDirectories;
 
 /// Name of the bundled binary (`externalBin` in `tauri.conf.json`).
@@ -195,6 +196,14 @@ pub struct SidecarSnapshot {
     pub setup_required: Option<bool>,
 }
 
+#[derive(Default)]
+struct ModelReadiness {
+    generation: u64,
+    setup_required: Option<bool>,
+    /// An installation batch is still waiting for its last restart-dependent model.
+    installing: bool,
+}
+
 pub struct SidecarState {
     status: Mutex<SidecarStatus>,
     changed_at: Mutex<String>,
@@ -203,14 +212,9 @@ pub struct SidecarState {
     /// processing locks. The internal connection remains intact during short
     /// outages so the watchdog can continue to check.
     health_available: AtomicBool,
-    /// Last finding `setup_required` from `/health`.
-    setup: Mutex<Option<bool>>,
+    models: Mutex<ModelReadiness>,
     child: Mutex<Option<CommandChild>>,
     restarts: AtomicU64,
-    /// Increments as soon as a new connection is established. A health watchdog
-    /// for an older connection detects this to know it is no longer
-    /// responsible.
-    generation: AtomicU64,
     shutting_down: AtomicBool,
     manual_restart: Notify,
 }
@@ -222,10 +226,9 @@ impl Default for SidecarState {
             changed_at: Mutex::new(now_iso8601()),
             connection: Mutex::new(None),
             health_available: AtomicBool::new(false),
-            setup: Mutex::new(None),
+            models: Mutex::default(),
             child: Mutex::new(None),
             restarts: AtomicU64::new(0),
-            generation: AtomicU64::new(0),
             shutting_down: AtomicBool::new(false),
             manual_restart: Notify::new(),
         }
@@ -244,7 +247,7 @@ impl SidecarState {
         // the third miscount.
         let ready = matches!(status, SidecarStatus::Ready { .. })
             && self.health_available.load(Ordering::SeqCst);
-        let setup_required = *self.setup.lock().expect("Sidecar-Sperre vergiftet");
+        let models = self.models.lock().expect("Sidecar-Sperre vergiftet");
         SidecarSnapshot {
             status,
             restarts: self.restarts.load(Ordering::Relaxed),
@@ -255,9 +258,9 @@ impl SidecarState {
                 .clone(),
             // Without name detection and language, nothing is accepted — not
             // even while the finding is still pending (fail-closed).
-            can_upload: ready && setup_required == Some(false),
+            can_upload: ready && !models.installing && models.setup_required == Some(false),
             can_export: ready,
-            setup_required,
+            setup_required: models.setup_required,
         }
     }
 
@@ -328,28 +331,55 @@ impl SidecarState {
     }
 
     fn generation(&self) -> u64 {
-        self.generation.load(Ordering::SeqCst)
+        self.models
+            .lock()
+            .expect("Sidecar-Sperre vergiftet")
+            .generation
+    }
+
+    fn accept_connection(&self, generation: u64, connection: SidecarConnection) -> bool {
+        let models = self.models.lock().expect("Sidecar-Sperre vergiftet");
+        if models.generation != generation {
+            return false;
+        }
+        *self.connection.lock().expect("Sidecar-Sperre vergiftet") = Some(connection);
+        self.set_health_available(true);
+        true
     }
 
     /// Reads `setup_required` from `/health` and reports whether it changed. A
     /// report without the field counts as "pending".
-    fn set_setup_required(&self, value: Option<bool>) -> bool {
-        let mut setup = self.setup.lock().expect("Sidecar-Sperre vergiftet");
-        let changed = *setup != value;
-        *setup = value;
+    fn set_setup_required(&self, generation: u64, value: Option<bool>) -> bool {
+        let mut models = self.models.lock().expect("Sidecar-Sperre vergiftet");
+        if models.generation != generation {
+            return false;
+        }
+        let changed = models.setup_required != value;
+        models.setup_required = value;
         if changed {
             *self.changed_at.lock().expect("Sidecar-Sperre vergiftet") = now_iso8601();
         }
         changed
     }
 
+    fn set_installing(&self, installing: bool) -> bool {
+        let mut models = self.models.lock().expect("Sidecar-Sperre vergiftet");
+        if models.installing == installing {
+            return false;
+        }
+        models.installing = installing;
+        *self.changed_at.lock().expect("Sidecar-Sperre vergiftet") = now_iso8601();
+        true
+    }
+
     /// Drops the connection. From here, `connection()` returns nothing — the UI
     /// can no longer accidentally call the sidecar.
     fn clear_connection(&self) {
+        let mut models = self.models.lock().expect("Sidecar-Sperre vergiftet");
         self.set_health_available(false);
-        *self.setup.lock().expect("Sidecar-Sperre vergiftet") = None;
+        models.setup_required = None;
+        models.generation += 1;
         *self.connection.lock().expect("Sidecar-Sperre vergiftet") = None;
-        self.generation.fetch_add(1, Ordering::SeqCst);
     }
 
     fn take_child(&self) -> Option<CommandChild> {
@@ -376,7 +406,12 @@ impl SidecarState {
     }
 
     pub fn request_restart(&self) {
-        self.kill_child();
+        let mut child = self.child.lock().expect("Sidecar-Sperre vergiftet");
+        // Invalidate in-flight health polls before the installer releases its upload hold.
+        self.clear_connection();
+        if let Some(child) = child.take() {
+            let _ = child.kill();
+        }
         // Wakes the supervisor if it is waiting after too many failed attempts.
         self.manual_restart.notify_one();
     }
@@ -499,20 +534,23 @@ async fn run_once(app: &AppHandle) -> RunOutcome {
         json!({ "quelle": origin }),
     );
 
-    let (mut events, child) = match command.spawn() {
-        Ok(value) => value,
-        Err(error) => {
-            return RunOutcome {
-                became_ready: false,
-                reason: format!("Sidecar ließ sich nicht starten: {error}"),
+    let (mut events, generation) = {
+        let state = app.state::<SidecarState>();
+        // A restart racing startup must either kill this child or precede its launch.
+        let mut slot = state.child.lock().expect("Sidecar-Sperre vergiftet");
+        match command.spawn() {
+            Ok((events, child)) => {
+                *slot = Some(child);
+                (events, state.generation())
+            }
+            Err(error) => {
+                return RunOutcome {
+                    became_ready: false,
+                    reason: format!("Sidecar ließ sich nicht starten: {error}"),
+                }
             }
         }
     };
-
-    *app.state::<SidecarState>()
-        .child
-        .lock()
-        .expect("Sidecar-Sperre vergiftet") = Some(child);
 
     let mut became_ready = false;
     let mut reason = "Sidecar-Prozess beendet.".to_string();
@@ -523,7 +561,7 @@ async fn run_once(app: &AppHandle) -> RunOutcome {
     while let Some(event) = events.recv().await {
         match event {
             CommandEvent::Stdout(line) => {
-                if handle_stdout_line(app, &line, expected_socket.as_deref()) {
+                if handle_stdout_line(app, &line, expected_socket.as_deref(), generation) {
                     became_ready = true;
                 }
             }
@@ -600,7 +638,12 @@ fn sidecar_log_level(line: &str) -> (log::Level, &str) {
 }
 
 /// Process a stdout line. Return `true` if it was the handshake.
-fn handle_stdout_line(app: &AppHandle, line: &[u8], expected_socket: Option<&Path>) -> bool {
+fn handle_stdout_line(
+    app: &AppHandle,
+    line: &[u8],
+    expected_socket: Option<&Path>,
+    generation: u64,
+) -> bool {
     let text = String::from_utf8_lossy(line);
     let text = text.trim();
     if text.is_empty() {
@@ -641,9 +684,9 @@ fn handle_stdout_line(app: &AppHandle, line: &[u8], expected_socket: Option<&Pat
             };
 
             let state = app.state::<SidecarState>();
-            *state.connection.lock().expect("Sidecar-Sperre vergiftet") = Some(connection);
-            state.set_health_available(true);
-            let generation = state.generation.fetch_add(1, Ordering::SeqCst) + 1;
+            if !state.accept_connection(generation, connection) {
+                return false;
+            }
 
             set_status_and_notify(
                 app,
@@ -721,7 +764,7 @@ fn watch_health(app: AppHandle, generation: u64) {
                         return;
                     }
                     app.state::<BusyActivity>().set(busy);
-                    if state.set_setup_required(setup) {
+                    if state.set_setup_required(generation, setup) {
                         notify_snapshot(&app);
                     }
                     (true, None)
@@ -834,9 +877,46 @@ fn set_status_and_notify(app: &AppHandle, status: SidecarStatus) {
     notify_snapshot(app);
 }
 
+/// The snapshot as the UI receives it (event and `sidecar_status`).
+///
+/// Until the sidecar has reported `setup_required`, the shell fills it in from
+/// its own model folder, which it can read at once. The sidecar can take a
+/// minute to start on a slow machine (the Windows onefile build unpacks itself
+/// first); without this, a first start showed "Getting ready" for that long
+/// instead of the setup. In a release build that folder is where detection
+/// models come from; only the CI smoke package bundles models, and there the
+/// UI shows the setup until the sidecar reports them. A debug build may use
+/// models of the development environment the folder does not know, so it
+/// waits for the sidecar. The value only adds a lock: `can_upload` stays closed
+/// while the finding is pending anyway.
+pub fn reported_snapshot(app: &AppHandle) -> SidecarSnapshot {
+    let snapshot = app.state::<SidecarState>().snapshot();
+    let store_lacks_essentials = || {
+        app.try_state::<ModelStore>()
+            .is_some_and(|store| !store.essentials_installed())
+    };
+    with_store_finding(snapshot, cfg!(debug_assertions), store_lacks_essentials)
+}
+
+fn with_store_finding(
+    mut snapshot: SidecarSnapshot,
+    debug_build: bool,
+    store_lacks_essentials: impl FnOnce() -> bool,
+) -> SidecarSnapshot {
+    if snapshot.setup_required.is_none() && !debug_build && store_lacks_essentials() {
+        snapshot.setup_required = Some(true);
+    }
+    snapshot
+}
+
+pub fn set_models_installing(app: &AppHandle, installing: bool) {
+    if app.state::<SidecarState>().set_installing(installing) {
+        notify_snapshot(app);
+    }
+}
+
 fn notify_snapshot(app: &AppHandle) {
-    let state = app.state::<SidecarState>();
-    let snapshot = state.snapshot();
+    let snapshot = reported_snapshot(app);
     if let Err(error) = app.emit(STATUS_EVENT, &snapshot) {
         log::error!("Statusereignis nicht zustellbar: {error}");
     }
@@ -1175,7 +1255,7 @@ mod tests {
             version: "0.1.0".to_string(),
         });
         state.set_health_available(true);
-        state.set_setup_required(Some(false));
+        state.set_setup_required(state.generation(), Some(false));
 
         let snapshot = state.snapshot();
         assert!(snapshot.can_upload);
@@ -1196,14 +1276,17 @@ mod tests {
         });
         state.set_health_available(true);
         for setup in [None, Some(true)] {
-            state.set_setup_required(setup);
+            state.set_setup_required(state.generation(), setup);
             let snapshot = state.snapshot();
             assert!(!snapshot.can_upload, "{setup:?}");
             assert!(snapshot.can_export);
             assert_eq!(snapshot.setup_required, setup);
         }
-        assert!(state.set_setup_required(Some(false)));
-        assert!(!state.set_setup_required(Some(false)), "unverändert");
+        assert!(state.set_setup_required(state.generation(), Some(false)));
+        assert!(
+            !state.set_setup_required(state.generation(), Some(false)),
+            "unverändert"
+        );
         assert!(state.snapshot().can_upload);
 
         state.clear_connection();
@@ -1212,6 +1295,74 @@ mod tests {
             None,
             "neue Verbindung, neuer Befund"
         );
+    }
+
+    #[test]
+    fn upload_waits_for_the_process_started_after_the_last_language_install() {
+        use crate::models::{Manifest, RestartPlan};
+
+        let manifest = Manifest::bundled().unwrap();
+        let plan = RestartPlan::new(&manifest.components, |_| false);
+        let state = SidecarState::default();
+        let ready = SidecarStatus::Ready {
+            port: Some(51234),
+            transport: "tcp".into(),
+            pid: 4711,
+            version: "0.1.0".into(),
+        };
+        let connection = SidecarConnection::tcp(51234, "test".into()).unwrap();
+        let original = state.generation();
+        state.set_status(ready.clone());
+        assert!(state.accept_connection(original, connection.clone()));
+        state.set_setup_required(original, Some(true));
+
+        state.set_installing(plan.needs_restart());
+        assert!(!plan.installed(manifest.component("ner").unwrap()));
+        assert!(!plan.installed(manifest.component("de").unwrap()));
+        // The old process can see German on disk while English is still downloading.
+        state.set_setup_required(original, Some(false));
+        assert!(!state.snapshot().can_upload);
+        assert!(state.snapshot().can_export);
+        assert!(state.upload_connection().is_none());
+
+        assert!(plan.installed(manifest.component("en").unwrap()));
+        state.request_restart();
+        state.set_installing(false);
+        state.set_status(ready);
+        let replacement = state.generation();
+        assert!(!state.accept_connection(original, connection.clone()));
+        assert!(state.accept_connection(replacement, connection));
+        assert!(!state.set_setup_required(original, Some(false)));
+        assert!(!state.snapshot().can_upload);
+        assert!(state.set_setup_required(replacement, Some(false)));
+        assert!(state.upload_connection().is_some());
+    }
+
+    #[test]
+    fn model_folder_fills_in_setup_until_the_sidecar_reports() {
+        // While the sidecar still starts, a release build without models in
+        // its folder already reports the pending setup.
+        let starting = SidecarState::default().snapshot();
+        let filled = with_store_finding(starting.clone(), false, || true);
+        assert_eq!(filled.setup_required, Some(true));
+        assert!(!filled.can_upload);
+
+        // A complete folder, or a debug build with models of the development
+        // environment, leaves the finding to the sidecar.
+        assert_eq!(
+            with_store_finding(starting.clone(), false, || false).setup_required,
+            None
+        );
+        assert_eq!(
+            with_store_finding(starting, true, || panic!("not consulted")).setup_required,
+            None
+        );
+
+        // The sidecar's own finding always wins, including bundled models.
+        let state = SidecarState::default();
+        state.set_setup_required(state.generation(), Some(false));
+        let reported = with_store_finding(state.snapshot(), false, || panic!("not consulted"));
+        assert_eq!(reported.setup_required, Some(false));
     }
 
     #[test]
@@ -1264,7 +1415,7 @@ mod tests {
             version: "0.1.0".to_string(),
         });
         state.set_health_available(true);
-        state.set_setup_required(Some(false));
+        state.set_setup_required(state.generation(), Some(false));
         assert!(state.snapshot().can_upload);
 
         for status in [
@@ -1370,7 +1521,7 @@ mod tests {
         state.set_health_available(false);
 
         assert!(state.set_health_available(true));
-        state.set_setup_required(Some(false));
+        state.set_setup_required(state.generation(), Some(false));
         assert!(state.snapshot().can_upload);
         assert!(state.snapshot().can_export);
         assert!(state.connection().is_some());

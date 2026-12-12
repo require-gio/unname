@@ -26,52 +26,55 @@
 	);
 </script>
 
-<div aria-hidden="true" class="relative h-55.5 w-100 max-w-full shrink-0">
-	<div class="{sheet} top-2.5 left-1 w-59 -rotate-4 border-line shadow-float">
-		<span class={header}>
-			<FileBadge name="x.pdf" size="small" />{t('start.example.original')}
-		</span>
-		<span class="{balken} w-[78%]"></span>
-		<span class="flex items-center gap-1.5">
-			{t('start.example.salutation')}<span class="{marked} font-doc text-body"
-				>{t('start.example.name')}</span
-			>
-		</span>
-		<span class="flex items-center gap-1.5">
-			{t('start.example.iban')}<span
-				class="{marked} py-px font-mono text-[10.5px] whitespace-nowrap">AT61 1904 3002 …</span
-			>
-		</span>
-		<span class="flex items-center">
-			<span class={all ? marked : ''}>{t('start.example.place')}</span><span class="mr-1">,</span
-			><span class={all ? marked : ''}>{t('start.example.date')}</span>
-		</span>
-		<span class="{balken} w-[64%]"></span>
-	</div>
-	<div class="{sheet} top-15.5 left-37.5 w-61.5 rotate-[2.5deg] border-line-strong shadow-page">
-		<span class={header}>
-			<FileBadge name="x.pdf" size="small" />{t('start.example.protected')}
-		</span>
-		<span class="{balken} w-[72%]"></span>
-		<span class="flex items-center gap-1.5">
-			{t('start.example.salutation')}<span class={replacement}
-				>{reversible ? '<<PERSON_ba903855>>' : t('start.example.placeholder.name')}</span
-			>
-		</span>
-		<span class="flex items-center gap-1.5">
-			{t('start.example.iban')}<span class={replacement}
-				>{reversible ? '<<IBAN_CODE_e8b14c52>>' : t('start.example.placeholder.iban')}</span
-			>
-		</span>
-		{#if all}
-			<span class="flex items-center">
-				<span class={replacement}>{t('start.example.placeholder.place')}</span><span class="mr-1"
-					>,</span
-				><span class={replacement}>{t('start.example.placeholder.date')}</span>
+<!-- Drawn at 400 × 222 and scaled; the outer box takes the scaled size in the layout. -->
+<div aria-hidden="true" class="h-39 w-70 max-w-full shrink-0 short:h-31 short:w-56">
+	<div class="relative h-55.5 w-100 origin-top-left scale-70 short:scale-56">
+		<div class="{sheet} top-2.5 left-1 w-59 -rotate-4 border-line shadow-float">
+			<span class={header}>
+				<FileBadge name="x.pdf" size="small" />{t('start.example.original')}
 			</span>
-		{:else}
-			<span>{t('start.example.place')}, {t('start.example.date')}</span>
-		{/if}
-		<span class="{balken} w-[58%]"></span>
+			<span class="{balken} w-[78%]"></span>
+			<span class="flex items-center gap-1.5">
+				{t('start.example.salutation')}<span class="{marked} font-doc text-body"
+					>{t('start.example.name')}</span
+				>
+			</span>
+			<span class="flex items-center gap-1.5">
+				{t('start.example.iban')}<span
+					class="{marked} py-px font-mono text-[10.5px] whitespace-nowrap">AT61 1904 3002 …</span
+				>
+			</span>
+			<span class="flex items-center">
+				<span class={all ? marked : ''}>{t('start.example.place')}</span><span class="mr-1">,</span
+				><span class={all ? marked : ''}>{t('start.example.date')}</span>
+			</span>
+			<span class="{balken} w-[64%]"></span>
+		</div>
+		<div class="{sheet} top-15.5 left-37.5 w-61.5 rotate-[2.5deg] border-line-strong shadow-page">
+			<span class={header}>
+				<FileBadge name="x.pdf" size="small" />{t('start.example.protected')}
+			</span>
+			<span class="{balken} w-[72%]"></span>
+			<span class="flex items-center gap-1.5">
+				{t('start.example.salutation')}<span class={replacement}
+					>{reversible ? '<<PERSON_ba903855>>' : t('start.example.placeholder.name')}</span
+				>
+			</span>
+			<span class="flex items-center gap-1.5">
+				{t('start.example.iban')}<span class={replacement}
+					>{reversible ? '<<IBAN_CODE_e8b14c52>>' : t('start.example.placeholder.iban')}</span
+				>
+			</span>
+			{#if all}
+				<span class="flex items-center">
+					<span class={replacement}>{t('start.example.placeholder.place')}</span><span class="mr-1"
+						>,</span
+					><span class={replacement}>{t('start.example.placeholder.date')}</span>
+				</span>
+			{:else}
+				<span>{t('start.example.place')}, {t('start.example.date')}</span>
+			{/if}
+			<span class="{balken} w-[58%]"></span>
+		</div>
 	</div>
 </div>
