@@ -77,22 +77,55 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await secondOpinion.click();
 	await expect(secondOpinion).toHaveAttribute('aria-checked', 'false');
 
-	const start = page.getByRole('button', { name: /Herunterladen und prüfen · 612 MB/ });
+	const start = page.getByRole('button', { name: /Herunterladen · 612 MB/ });
 	await start.click();
 	await expect
 		.poll(() => capture.commands.find((b) => b.command === 'models_download')?.args)
 		.toEqual({ components: ['ner', 'de'] });
 
-	await expect(page.getByRole('heading', { name: 'Wird geladen und geprüft' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Wird heruntergeladen' })).toBeVisible();
 	await event(page, 'models://progress', progress('ner', 'downloading', 298_693_053, 597_386_105));
 	await expect(page.getByText('50 % von 597 MB').first()).toBeVisible();
-	await expect(page.getByText('übersprungen')).toHaveCount(3);
+	await expect(page.getByText('nicht ausgewählt')).toHaveCount(3);
 	await expect(page.getByRole('button', { name: 'Loslegen' })).toBeDisabled();
 
 	await event(page, 'models://progress', progress('ner', 'installed', 597_386_105, 597_386_105));
 	await event(page, 'models://progress', progress('de', 'installed', 14_639_490, 14_639_490));
 	await expect(page.getByText('2 von 2 fertig')).toBeVisible();
-	await expect(page.getByText('Das Nötige ist da – Sie können schon loslegen.')).toBeVisible();
+	await expect(page.getByText('heruntergeladen · 597 MB')).toBeVisible();
+	await expect(page.getByText('Die benötigten Erkennungsmodelle sind installiert.')).toBeVisible();
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
+
+	// The finished download survives automatic retries and offers recovery when they stop.
+	await page.evaluate(
+		(overview) => {
+			(window as unknown as Record<string, unknown>).__models__ = overview;
+		},
+		{
+			...MODELS,
+			components: MODELS.components.map((part) =>
+				part.id === 'ner' || part.id === 'de' ? { ...part, state: 'installed' } : part
+			)
+		}
+	);
+	await event(page, 'models://progress', progress(null, 'finished'));
+	const unreachable = (restarting: boolean) => ({
+		...READY,
+		status: { state: 'unreachable', reason: 'process exited', restarting },
+		can_upload: false,
+		can_export: false,
+		setup_required: null
+	});
+	await event(page, 'sidecar://status', unreachable(true));
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Neu starten' })).toHaveCount(0);
+	await event(page, 'sidecar://status', unreachable(false));
+	await expect(page.getByRole('status')).toContainText('Gerade nicht verfügbar');
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Neu starten' }).click();
+	await expect
+		.poll(() => capture.commands.some(({ command }) => command === 'restart_sidecar'))
+		.toBe(true);
 
 	// Only after the "Deposit" gate releases does the start button become active.
 	await event(page, 'sidecar://status', READY);
@@ -102,17 +135,92 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
 });
 
+test('First start: setup opens while detection is still starting', async ({ context, page }) => {
+	// The shell reports missing models from its own folder; the service itself
+	// can take a minute to start on a slow machine, and the setup must not wait.
+	await harness(context, { setup: true, ready: false });
+	await open(page);
+
+	await expect(page).toHaveURL(/\/setup$/);
+	await expect(page.getByRole('checkbox', { name: 'Namenserkennung' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: /Herunterladen · 784 MB/ })).toBeEnabled();
+
+	// "Set up later" shows the pending setup, not "Getting ready".
+	await page.getByRole('link', { name: 'Später einrichten' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Einrichtung steht aus' })).toBeVisible();
+	await expect(page.getByRole('status').filter({ hasText: 'Wird vorbereitet' })).toHaveCount(0);
+});
+
+test('Bundled detection and German let the user leave setup with an empty download folder', async ({
+	context,
+	page
+}) => {
+	const { capture } = await harness(context, {
+		setup: true,
+		ready: false,
+		models: MODELS,
+		sidecar: (_method, path) =>
+			path === '/health'
+				? {
+						status: 'ok',
+						setup_required: false,
+						models: {
+							ner: { state: 'ready', source: 'bundled' },
+							de: { state: 'ready', source: 'bundled' }
+						}
+					}
+				: undefined
+	});
+	await open(page);
+	await expect(page).toHaveURL(/\/setup$/);
+	await page.evaluate(() =>
+		(window as unknown as { __FREIGEBEN__(setup: boolean): void }).__FREIGEBEN__(false)
+	);
+	await page.getByRole('button', { name: 'Loslegen' }).click();
+	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+	expect(capture.commands.some(({ command }) => command === 'models_download')).toBe(false);
+});
+
+test('Setup remembers English selected before the sidecar connects', async ({ context, page }) => {
+	const { capture } = await harness(context, { setup: true, ready: false });
+	await open(page);
+	await page.getByLabel('Sprache der App').selectOption('en');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	expect(capture.requests.filter(({ path }) => path === '/settings')).toHaveLength(0);
+
+	const saved = page.waitForResponse(
+		(response) => response.url().endsWith('/settings') && response.request().method() === 'PUT'
+	);
+	await page.evaluate(() => (window as unknown as Record<string, () => void>).__FREIGEBEN__());
+	expect(await (await saved).json()).toMatchObject({ general: { language: 'en' } });
+	await expect(page.getByLabel('App language')).toHaveValue('en');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+});
+
 test('Initial setup: a tampered file is rejected and reported', async ({ context, page }) => {
 	await harness(context, { setup: true });
 	await open(page, '/setup');
 
-	await page.getByRole('button', { name: /Herunterladen und prüfen/ }).click();
+	await page.getByRole('button', { name: /Herunterladen ·/ }).click();
 	await event(page, 'models://progress', progress('ner', 'downloading', 1000, 597_386_105));
 	await event(
 		page,
 		'models://progress',
 		progress('ner', 'failed', 0, 597_386_105, 'hash_mismatch')
 	);
+	await expect(page.getByText('fehlgeschlagen', { exact: true })).toBeVisible();
+	// Like the shell, the reloaded overview reports the part as missing but keeps its error.
+	await page.evaluate(() => {
+		const runtime = window as unknown as {
+			__models__: { components: { id: string; error: unknown }[] };
+		};
+		runtime.__models__ = {
+			...runtime.__models__,
+			components: runtime.__models__.components.map((part) =>
+				part.id === 'ner' ? { ...part, error: { code: 'hash_mismatch', message: '' } } : part
+			)
+		};
+	});
 	await event(page, 'models://progress', progress(null, 'failed', 0, 0, 'hash_mismatch'));
 
 	await expect(
@@ -121,9 +229,11 @@ test('Initial setup: a tampered file is rejected and reported', async ({ context
 			.filter({ hasText: 'wich von ihrer Prüfsumme ab und wurde verworfen' })
 			.first()
 	).toBeVisible();
+	await expect(page.getByText('fehlgeschlagen', { exact: true })).toBeVisible();
+	await expect(page.getByText('wartet · 597 MB')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Loslegen' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Zur Auswahl' }).click();
-	await expect(page.getByRole('button', { name: /Herunterladen und prüfen/ })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /Herunterladen ·/ })).toBeEnabled();
 });
 
 test('Initial setup: model package from file – rejected then accepted', async ({
@@ -149,7 +259,7 @@ test('Initial setup: model package from file – rejected then accepted', async 
 		MODELS_INSTALLED
 	);
 	await fromFile.click();
-	await expect(page.getByText('Modellpaket geprüft und installiert.')).toBeVisible();
+	await expect(page.getByText('Modellpaket installiert.')).toBeVisible();
 	await expect(page.getByText('installiert').first()).toBeVisible();
 });
 

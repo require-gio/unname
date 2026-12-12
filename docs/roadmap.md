@@ -67,8 +67,11 @@ In the running app:
 - **Screen capture**: screenshots, QuickTime, Zoom/Teams.
 - **iCloud and cloud folders**: a file with "Remove download", saving to iCloud
   Drive, OneDrive and Dropbox.
-- **Windows**: `tauri build`; drop onto the window, the file and folder dialogs,
-  "Paste from clipboard"; Alt+N and Alt+M in the real WebView.
+- **Windows**: drop onto the window, the file and folder dialogs, "Paste from
+  clipboard"; Alt+N and Alt+M in the real WebView2; a scan through Tesseract;
+  saving next to the originals and into OneDrive; "Hide window in screen
+  sharing" with a screenshot and a Teams share; the taskbar progress and the
+  notification. `tauri build` and installing the unsigned setup.exe work (0.1.0).
 - **Saving**: next to the originals under the macOS sandbox, the fallback to the
   folder dialog, "Open folder", "Edit again" after a restart.
 - **Restoring**: drop an AI file, "Open" in the responsible program, "Save as …".
@@ -98,6 +101,15 @@ Whatever these checks find should be fixed and covered by a test.
   `network.client`; only if it does is dropping that entitlement worthwhile.
 - **`scripts/performance.py` on two devices** before the worker matrix is
   aligned to performance cores.
+- **Windows below the minimum** (2026-12-12, release 0.1.0, i3-7020U with 2
+  cores, 4 GB RAM, SATA SSD, 1920×1080 at 125 %): the sidecar takes 60 s from
+  start to handshake, 57 s of it unpacking the 189 MB onefile binary into
+  469 MB; `/health` then answers in 0.4 s. It listens on `127.0.0.1` only. Ended
+  hard, it leaves its unpack folder in `job-temp.noindex` (three after the
+  first setup); closing its stdin ends it cleanly in about 6 s and removes the
+  folder. The smoke budgets miss there: opening the code menu with 1,000 codes
+  takes 3.4 s (budget 1.5 s), and 118 of 120 frames while scrolling the
+  10,000-row table exceed 50 ms (budget 3).
 - **CI VM baseline**: adopt the `ci-vm` baseline from the first CI run.
 
 ## Decisions
@@ -114,6 +126,14 @@ Whatever these checks find should be fixed and covered by a test.
 
 ## Code work
 
+- **Windows sidecar as a onedir folder**, like macOS: the onefile binary unpacks
+  itself on every start (a minute on a slow laptop) and leaves 469 MB behind
+  each time the shell ends it hard – on every restart and every quit.
+- **Windows clipboard**: restored text goes to the plain clipboard there, so
+  Clipboard History (Win+V) and cloud sync keep the real names; mark it as
+  excluded from both and clear it after 120 s as on the Mac.
+- **Windows shortcuts**: the app menu exists only on macOS, so Ctrl+, and
+  Ctrl+O do nothing on Windows.
 - **Keychain**: the secret of the translation table in the OS keychain, with a
   migration of the existing file.
 - **Faster saving of scans**, and a **hint at the first scan** that text

@@ -24,16 +24,16 @@ export function gateNotice(status: {
 	if (status.outside) return { position: 'outside', restart: false };
 	const { snapshot } = status;
 	if (snapshot.can_upload && snapshot.can_export) return null;
-	if (snapshot.status.state === 'ready' && snapshot.setup_required === true) {
+	// While the service still starts, the shell already knows from its model
+	// folder that setup is pending; a failed start stays a failure.
+	if (
+		(snapshot.status.state === 'ready' || snapshot.status.state === 'starting') &&
+		snapshot.setup_required === true
+	) {
 		return { position: 'setup', restart: false };
 	}
-	// Service responded but the finding for the models is still pending –
-	// typically right after a restart following installation.
-	if (
-		snapshot.status.state === 'ready' &&
-		snapshot.setup_required === null &&
-		snapshot.can_export
-	) {
+	// Export can stay available while the shell waits for updated detection models.
+	if (snapshot.status.state === 'ready' && snapshot.can_export) {
 		return { position: 'starts', restart: false };
 	}
 	switch (snapshot.status.state) {

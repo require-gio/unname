@@ -44,13 +44,8 @@
 		})
 	);
 
-	// History and settings are read-only; they run as soon as a connection exists,
-	// even if saving is currently locked.
 	$effect(() => {
-		const connection = sidecarGate.connection;
-		void history.load(connection);
-		if (!connection) return;
-		void settings.load(connection);
+		void history.load(sidecarGate.connection);
 	});
 
 	// The home page masking follows the saved default – regardless of who loaded

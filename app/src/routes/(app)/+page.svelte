@@ -77,21 +77,25 @@
 	});
 </script>
 
-<div class="mx-auto flex max-w-[960px] flex-col gap-7 px-10 pt-16 pb-10">
-	<div class="flex max-w-190 flex-col gap-3">
-		<h1 class="font-serif text-display-lg font-normal tracking-[-0.015em] text-balance text-ink">
+<!-- Sized so the whole board fits a 13-inch screen without scrolling; `short` tightens it further. -->
+<div
+	class="mx-auto flex max-w-[960px] flex-col gap-4 px-10 pt-8 pb-8 short:gap-3.5 short:pt-6 short:pb-5"
+>
+	<div class="flex max-w-180 flex-col gap-2.5 short:gap-2">
+		<h1
+			class="font-serif text-display font-normal tracking-[-0.015em] text-balance text-ink short:text-[34px] short:leading-[1.04]"
+		>
 			{t('start.title.start')}<em class="text-link">{t('start.title.emphasized')}</em>{t(
 				'start.title.end'
 			)}
 		</h1>
-		<p class="max-w-160 text-title text-pretty text-muted">{t('start.text')}</p>
+		<p class="max-w-160 text-lead text-pretty text-muted">{t('start.text')}</p>
 	</div>
 
 	<Segmented
 		options={inputKinds}
 		bind:value={start.kind}
 		label={t('start.input')}
-		size="lg"
 		class="self-start"
 	/>
 

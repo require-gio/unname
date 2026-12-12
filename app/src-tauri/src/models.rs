@@ -175,6 +175,64 @@ impl ComponentDef {
     }
 }
 
+/// When a download batch restarts the sidecar: once, as soon as the last of its
+/// components that need a restart is installed.
+///
+/// The sidecar builds its detection once per process, so a new name detection
+/// or language needs a restart. Restarting after each of them cost a full start
+/// every time – about a minute on a 2-core laptop with the Windows onefile
+/// build – and cut short the start still under way. Components that need no
+/// restart (text recognition, second opinion) keep loading while the user can
+/// already start.
+pub struct RestartPlan {
+    waiting: Mutex<Vec<String>>,
+    pending: AtomicBool,
+}
+
+impl RestartPlan {
+    /// `components`: the batch; those already `installed` are not waited for.
+    pub fn new(components: &[ComponentDef], installed: impl Fn(&str) -> bool) -> Self {
+        Self {
+            waiting: Mutex::new(
+                components
+                    .iter()
+                    .filter(|component| {
+                        component.needs_sidecar_restart() && !installed(&component.id)
+                    })
+                    .map(|component| component.id.clone())
+                    .collect(),
+            ),
+            pending: AtomicBool::new(false),
+        }
+    }
+
+    pub fn needs_restart(&self) -> bool {
+        !self
+            .waiting
+            .lock()
+            .expect("Modell-Sperre vergiftet")
+            .is_empty()
+    }
+
+    /// A component was installed; `true` means restart now.
+    pub fn installed(&self, component: &ComponentDef) -> bool {
+        if !component.needs_sidecar_restart() {
+            return false;
+        }
+        let mut waiting = self.waiting.lock().expect("Modell-Sperre vergiftet");
+        waiting.retain(|id| id != &component.id);
+        let now = waiting.is_empty();
+        self.pending.store(!now, Ordering::SeqCst);
+        now
+    }
+
+    /// The batch ended; `true` if an installed component still waits for its
+    /// restart because the batch failed or was cancelled before the rest.
+    pub fn finished(&self) -> bool {
+        self.pending.swap(false, Ordering::SeqCst)
+    }
+}
+
 impl Manifest {
     pub fn bundled() -> Result<Self, String> {
         Self::parse(MANIFEST_JSON)
@@ -745,6 +803,18 @@ impl ModelStore {
         self.marker(id).is_some()
     }
 
+    /// Name detection and at least one language are installed here: the same
+    /// rule as the sidecar's `setup_required`, applied to this folder only.
+    pub fn essentials_installed(&self) -> bool {
+        let any_installed = |kind: &str| {
+            self.manifest
+                .components
+                .iter()
+                .any(|component| component.kind == kind && self.installed(&component.id))
+        };
+        any_installed("ner") && any_installed("language")
+    }
+
     pub fn choice(&self) -> SourceChoice {
         fs::read(self.root.join(SOURCE_FILE))
             .ok()
@@ -883,7 +953,8 @@ impl ModelStore {
 
     /// Loads the selected components sequentially, checks and installs them.
     /// `emit` receives every intermediate state, `installed` receives every
-    /// completed component (the shell then restarts the sidecar). On the first
+    /// completed component (the shell restarts the sidecar once per batch,
+    /// see `RestartPlan`). On the first
     /// error, the task ends; started files remain for a new attempt, a
     /// differing file does not.
     pub async fn download(
@@ -1092,12 +1163,15 @@ impl ModelStore {
 
     /// Installs a model package (`<bestandteil>/<datei>` in the Zip). All files
     /// are first unpacked and verified; installation occurs only if no file
-    /// deviates.
+    /// deviates. The shell closes intake in `before_install` and uses `installed`
+    /// to restart even when a later component fails to install.
     pub fn import_package(
         &self,
         guard: &TaskGuard,
         package: &Path,
         emit: &(dyn Fn(ModelsEvent) + Send + Sync),
+        before_install: impl FnOnce(&[ComponentDef]),
+        mut installed: impl FnMut(&ComponentDef),
     ) -> Result<Vec<ComponentDef>, ModelFailure> {
         let invalid = |message: String| failure("invalid_package", message);
         let file = File::open(package).map_err(io_failure)?;
@@ -1155,12 +1229,14 @@ impl ModelStore {
                     "Das Paket enthält keine bekannten Modelle.",
                 ));
             }
+            before_install(&found);
             for component in &found {
                 let total = component.download_size();
                 let event = ModelsEvent::new(Some(&component.id), "installing", total, total);
                 self.record(&event);
                 emit(event);
                 self.install(component, &import_root.join(&component.id))?;
+                installed(component);
                 let event = ModelsEvent::new(Some(&component.id), "installed", total, total);
                 self.record(&event);
                 emit(event);
@@ -1464,7 +1540,7 @@ pub mod shell {
 
     use super::*;
     use crate::diagnostics::{DiagnosticsLog, Severity};
-    use crate::sidecar::SidecarState;
+    use crate::sidecar::{set_models_installing, SidecarState};
 
     fn emit(app: &AppHandle, event: ModelsEvent) {
         if let Err(error) = app.emit(MODELS_EVENT, &event) {
@@ -1487,7 +1563,8 @@ pub mod shell {
 
     /// After name detection or language changes, the sidecar restarts: it
     /// builds its detection model once per process. Text detection runs on
-    /// every call, so no restart is needed.
+    /// every call, so no restart is needed. The callers restart once per
+    /// batch (`RestartPlan`).
     fn installed(app: &AppHandle, component: &ComponentDef) {
         app.state::<DiagnosticsLog>().record(
             "model_install",
@@ -1495,9 +1572,6 @@ pub mod shell {
             format!("Modell {} geprüft und installiert.", component.id),
             json!({ "bestandteil": component.id, "bytes": component.download_size() }),
         );
-        if component.needs_sidecar_restart() {
-            app.state::<SidecarState>().request_restart();
-        }
     }
 
     fn rejected(app: &AppHandle, error: &ModelFailure) {
@@ -1529,6 +1603,8 @@ pub mod shell {
         let components = store.select(&ids)?;
         let policy = DownloadPolicy::for_choice(store.manifest(), &store.choice())?;
         let guard = store.begin()?;
+        let restart = RestartPlan::new(&components, |id| store.installed(id));
+        set_models_installing(&app, restart.needs_restart());
         tauri::async_runtime::spawn(async move {
             let store = app.state::<ModelStore>();
             let result = store
@@ -1537,9 +1613,19 @@ pub mod shell {
                     &components,
                     &policy,
                     &|event| emit(&app, event),
-                    &|component| installed(&app, component),
+                    &|component| {
+                        installed(&app, component);
+                        if restart.installed(component) {
+                            app.state::<SidecarState>().request_restart();
+                            set_models_installing(&app, false);
+                        }
+                    },
                 )
                 .await;
+            if restart.finished() {
+                app.state::<SidecarState>().request_restart();
+            }
+            set_models_installing(&app, false);
             drop(guard);
             if let Err(error) = &result {
                 rejected(&app, error);
@@ -1577,12 +1663,27 @@ pub mod shell {
         let worker = app.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
             let store = worker.state::<ModelStore>();
-            let installed_components =
-                store.import_package(&guard, &path, &|event| emit(&worker, event))?;
-            for component in &installed_components {
-                installed(&worker, component);
+            let mut needs_restart = false;
+            let result = store.import_package(
+                &guard,
+                &path,
+                &|event| emit(&worker, event),
+                |parts| {
+                    set_models_installing(
+                        &worker,
+                        parts.iter().any(ComponentDef::needs_sidecar_restart),
+                    )
+                },
+                |component| {
+                    installed(&worker, component);
+                    needs_restart |= component.needs_sidecar_restart();
+                },
+            );
+            if needs_restart {
+                worker.state::<SidecarState>().request_restart();
             }
-            Ok::<_, ModelFailure>(())
+            set_models_installing(&worker, false);
+            result.map(|_| ())
         })
         .await
         .map_err(|error| failure("io", error.to_string()))?;
@@ -1983,6 +2084,76 @@ mod tests {
     }
 
     #[test]
+    fn a_batch_restarts_the_sidecar_once_after_its_last_language() {
+        let manifest = Manifest::bundled().expect("models.lock.json");
+        let component = |id: &str| {
+            manifest
+                .components
+                .iter()
+                .find(|component| component.id == id)
+                .cloned()
+                .expect(id)
+        };
+        let (ner, de, en, ocr) = (
+            component("ner"),
+            component("de"),
+            component("en"),
+            component("ocr"),
+        );
+
+        let batch = [ner.clone(), de.clone(), en.clone(), ocr.clone()];
+        let plan = RestartPlan::new(&batch, |_| false);
+        assert!(!plan.installed(&ner));
+        assert!(!plan.installed(&de));
+        assert!(plan.installed(&en), "the last one restarts");
+        assert!(!plan.installed(&ocr), "text recognition needs no restart");
+        assert!(!plan.finished(), "nothing left over");
+
+        // Already installed components are not waited for.
+        let plan = RestartPlan::new(&batch, |id| id == "ner");
+        assert!(!plan.installed(&de));
+        assert!(plan.installed(&en));
+
+        // Cancelled after name detection: the restart follows at the end.
+        let plan = RestartPlan::new(&[ner.clone(), de.clone()], |_| false);
+        assert!(!plan.installed(&ner));
+        assert!(plan.finished());
+        assert!(!plan.finished(), "only once");
+
+        // Only components that need no restart: none at all.
+        let plan = RestartPlan::new(std::slice::from_ref(&ocr), |_| false);
+        assert!(!plan.installed(&ocr));
+        assert!(!plan.finished());
+    }
+
+    #[test]
+    fn essentials_need_name_detection_and_a_language() {
+        let manifest = manifest_for("http://127.0.0.1:9", &[("model.int8.onnx", b"m")]);
+        let root = tempfile::tempdir().unwrap();
+        let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
+        let mark_installed = |id: &str| {
+            let folder = store.root().join(id);
+            fs::create_dir_all(&folder).unwrap();
+            let marker = InstallMarker {
+                component: id.to_string(),
+                revision: "test".to_string(),
+                installed_at: now_iso8601(),
+                checked_at: None,
+            };
+            write_marker(&folder, &marker).unwrap();
+        };
+
+        assert!(!store.essentials_installed());
+        mark_installed("de");
+        assert!(
+            !store.essentials_installed(),
+            "a language alone is not enough"
+        );
+        mark_installed("ner");
+        assert!(store.essentials_installed());
+    }
+
+    #[test]
     fn tampered_file_is_discarded() {
         let genuine = b"echtes modell".to_vec();
         let server = serve(vec![(
@@ -2157,7 +2328,16 @@ mod tests {
 
         let guard = store.begin().unwrap();
         let installed = store
-            .import_package(&guard, &path, &|_| {})
+            .import_package(
+                &guard,
+                &path,
+                &|_| {},
+                |parts| {
+                    assert!(parts.iter().any(ComponentDef::needs_sidecar_restart));
+                    assert!(parts.iter().all(|part| !store.installed(&part.id)));
+                },
+                |part| assert!(store.installed(&part.id)),
+            )
             .expect("Import");
         drop(guard);
         assert_eq!(
@@ -2193,7 +2373,9 @@ mod tests {
         fs::write(&path, &package).unwrap();
         let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
         let guard = store.begin().unwrap();
-        let error = store.import_package(&guard, &path, &|_| {}).unwrap_err();
+        let error = store
+            .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
+            .unwrap_err();
         assert_eq!(error.code, "hash_mismatch");
         assert!(
             !store.installed("ner"),
@@ -2204,7 +2386,7 @@ mod tests {
         fs::write(&path, b"kein zip").unwrap();
         assert_eq!(
             store
-                .import_package(&guard, &path, &|_| {})
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
                 .unwrap_err()
                 .code,
             "invalid_package"
@@ -2212,7 +2394,7 @@ mod tests {
         fs::write(&path, zip_bytes(&[("andere/datei.txt", b"x")])).unwrap();
         assert_eq!(
             store
-                .import_package(&guard, &path, &|_| {})
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
                 .unwrap_err()
                 .code,
             "package_empty"
@@ -2231,7 +2413,9 @@ mod tests {
         let store = ModelStore::open(models.clone(), manifest.clone()).unwrap();
         {
             let guard = store.begin().unwrap();
-            store.import_package(&guard, &path, &|_| {}).unwrap();
+            store
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
+                .unwrap();
             assert!(store.verify(&guard).unwrap().is_empty());
         }
         assert!(store.overview().components[0].checked_at.is_some());
@@ -2337,9 +2521,13 @@ mod tests {
         let store = ModelStore::open(root, Manifest::bundled().unwrap()).unwrap();
         let guard = store.begin().unwrap();
         let installed = store
-            .import_package(&guard, &package, &|event| {
-                eprintln!("{:?} {} {}", event.component, event.state, event.received)
-            })
+            .import_package(
+                &guard,
+                &package,
+                &|event| eprintln!("{:?} {} {}", event.component, event.state, event.received),
+                |_| {},
+                |_| {},
+            )
             .expect("Import");
         assert!(!installed.is_empty());
         assert!(store.verify(&guard).unwrap().is_empty());
