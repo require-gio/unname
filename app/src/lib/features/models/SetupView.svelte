@@ -13,7 +13,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { size } from '#lib/settings/dialog.js';
-	import { isLocale, type Locale } from '#lib/i18n/translate.js';
+	import { isLocale } from '#lib/i18n/translate.js';
 	import {
 		componentText,
 		errorKey,
@@ -28,10 +28,12 @@
 		loadTo
 	} from '#lib/models/setup.js';
 	import { istModelError, type ModelPart } from '#lib/sidecar/models.js';
+	import { gateNotice } from '#lib/sidecar/gate-notice.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
 	import { models } from '#lib/state/models.svelte.js';
+	import GateBanner from '#lib/features/shell/GateBanner.svelte';
 	import Checksums from './Checksums.svelte';
 	import SourceChoice from './SourceChoice.svelte';
 
@@ -41,12 +43,6 @@
 	onMount(() => {
 		const registered = models.listen();
 		return () => void registered.then((abmelden) => abmelden());
-	});
-
-	// The app language can be selected here.
-	$effect(() => {
-		const connection = sidecarGate.connection;
-		if (connection) void settings.load(connection);
 	});
 
 	const overview = $derived(models.overview);
@@ -75,18 +71,17 @@
 	const neededPresent = $derived(overview ? neededThere(overview, existing) : false);
 	/** The gate decided: uploading is allowed. */
 	const ready = $derived(sidecarGate.snapshot.setup_required === false && sidecarGate.mayUpload);
+	const needsRestart = $derived(gateNotice(sidecarGate)?.restart);
+	const detectionInstalled = $derived(
+		neededPresent &&
+			!parts.some((part) => (part.kind === 'ner' || part.kind === 'language') && running(part))
+	);
 	const stillInBackground = $derived(parts.some(running));
 
 	const languages = [
 		{ value: 'de' as const, label: 'Deutsch' },
 		{ value: 'en' as const, label: 'English' }
 	];
-
-	async function selectLanguage(fresh: Locale): Promise<void> {
-		const connection = sidecarGate.connection;
-		if (connection) await settings.change(connection, { general: { language: fresh } });
-		else i18n.set(fresh);
-	}
 
 	function showError(error: unknown): void {
 		toast.error(t(errorKey(istModelError(error) ? error.code : undefined)));
@@ -183,7 +178,7 @@
 					options={languages}
 					onchange={(event) => {
 						const fresh = event.currentTarget.value;
-						if (isLocale(fresh)) void selectLanguage(fresh);
+						if (isLocale(fresh)) settings.selectLanguage(fresh);
 					}}
 				/>
 			</span>
@@ -328,12 +323,27 @@
 			</div>
 		{/if}
 
+		{#if needsRestart}
+			<GateBanner />
+		{/if}
+
 		{#if loaded === null || (!models.running && !neededPresent)}
 			<div class="flex flex-wrap items-center justify-between gap-4">
 				<Button variant="link" icon="folder" disabled={models.running} onclick={fromFile}>
 					{t('setup.fromFile')}
 				</Button>
-				{#if overview && ids.length === 0 && neededPresent}
+				{#if !overview || ids.length > 0 || !neededPresent}
+					<Button
+						variant={ready ? 'secondary' : 'primary'}
+						size="lg"
+						icon="herunterladen"
+						disabled={!overview || ids.length === 0 || onlyFile || models.running}
+						onclick={start}
+					>
+						{onlyFile ? t('setup.onlyFile') : t('setup.start', { size: size(rest, locale) })}
+					</Button>
+				{/if}
+				{#if ready || (!needsRestart && neededPresent && ids.length === 0)}
 					<Button
 						variant="primary"
 						size="lg"
@@ -344,34 +354,24 @@
 					>
 						{t('setup.getStarted')}
 					</Button>
-				{:else}
-					<Button
-						variant="primary"
-						size="lg"
-						icon="herunterladen"
-						disabled={!overview || ids.length === 0 || onlyFile || models.running}
-						onclick={start}
-					>
-						{onlyFile ? t('setup.onlyFile') : t('setup.start', { size: size(rest, locale) })}
-					</Button>
 				{/if}
 			</div>
-		{:else}
+		{:else if !needsRestart}
 			<div
 				role="status"
 				class="flex flex-wrap items-center justify-between gap-4 rounded-lg border-[1.5px] border-accent bg-tint-1 px-5 py-4 halo-accent"
 			>
 				<span class="flex flex-col gap-0.5">
 					<span class="font-semibold">
-						{neededPresent ? t('setup.ready') : t('setup.loads')}
+						{detectionInstalled ? t('setup.ready') : t('setup.loads')}
 					</span>
 					<span class="text-label text-muted">
 						<!-- Detection restarts with the new models; on a slow machine that takes a while. -->
-						{#if neededPresent && !ready}
+						{#if detectionInstalled && !ready}
 							{t('setup.ready.starting')}
-						{:else if neededPresent && stillInBackground}
+						{:else if detectionInstalled && stillInBackground}
 							{t('setup.ready.background')}
-						{:else if neededPresent}
+						{:else if detectionInstalled}
 							{t('setup.ready.all')}
 						{:else}
 							{t('setup.loads.text')}
@@ -386,13 +386,15 @@
 						variant="primary"
 						iconRight="next"
 						disabled={!ready}
-						busy={neededPresent && !ready}
+						busy={detectionInstalled && !ready}
 						onclick={() => goto(resolve('/(app)'))}
 					>
 						{t('setup.getStarted')}
 					</Button>
 				</span>
 			</div>
+		{:else if models.running}
+			<Button class="self-end" onclick={cancel}>{t('setup.cancel')}</Button>
 		{/if}
 
 		<details class="rounded-lg border border-line bg-surface px-4.5 py-3.5">

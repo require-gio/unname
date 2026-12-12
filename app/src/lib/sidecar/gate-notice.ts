@@ -32,13 +32,8 @@ export function gateNotice(status: {
 	) {
 		return { position: 'setup', restart: false };
 	}
-	// Service responded but the finding for the models is still pending –
-	// typically right after a restart following installation.
-	if (
-		snapshot.status.state === 'ready' &&
-		snapshot.setup_required === null &&
-		snapshot.can_export
-	) {
+	// Export can stay available while the shell waits for updated detection models.
+	if (snapshot.status.state === 'ready' && snapshot.can_export) {
 		return { position: 'starts', restart: false };
 	}
 	switch (snapshot.status.state) {

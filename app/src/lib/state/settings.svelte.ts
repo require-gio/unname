@@ -1,12 +1,14 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
+import { toast } from 'svelte-sonner';
 import { setMode } from 'mode-watcher';
 import { istSection, type Section } from '#lib/settings/dialog.js';
-import { isLocale } from '#lib/i18n/translate.js';
+import { isLocale, type Locale } from '#lib/i18n/translate.js';
 import { fetchSettings, updateSettings } from '#lib/sidecar/api-v2.js';
 import type { SettingsResponse } from '#lib/sidecar/api.gen.js';
 import type { SidecarConnection } from '#lib/sidecar/types.js';
-import { i18n } from './i18n.svelte.js';
+import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
+import { i18n, t } from './i18n.svelte.js';
 
 /**
  * The settings from `GET` / `PUT /settings` and the settings dialog.
@@ -27,14 +29,32 @@ class Settings {
 	/** The dialog was opened here; “Close” will pop it from history. */
 	#gepusht = false;
 
-	async load(connection: SidecarConnection): Promise<SettingsResponse | null> {
-		try {
-			this.values = await fetchSettings(connection);
-			this.#apply(this.values);
-		} catch {
-			// Without a response keep the previous values—or defaults.
-		}
-		return this.values;
+	#pendingLanguage: Locale | null = null;
+	#sync = Promise.resolve();
+
+	selectLanguage(language: Locale): void {
+		this.#pendingLanguage = language;
+		i18n.set(language);
+		if (sidecarGate.connection) this.sync(sidecarGate.connection);
+	}
+
+	/** Serialize startup reads and language choices, including choices made before the handshake. */
+	sync(connection: SidecarConnection): void {
+		this.#sync = this.#sync.then(async () => {
+			if (connection !== sidecarGate.connection) return;
+			const language = this.#pendingLanguage;
+			try {
+				const values = language
+					? await updateSettings(connection, { general: { language } })
+					: await fetchSettings(connection);
+				if (connection !== sidecarGate.connection) return;
+				if (language === this.#pendingLanguage) this.#pendingLanguage = null;
+				this.set(values);
+			} catch {
+				if (language && connection === sidecarGate.connection)
+					toast.error(t('settings.error.notSaved'));
+			}
+		});
 	}
 
 	/** Apply only the specified sections and fields. */
@@ -59,7 +79,7 @@ class Settings {
 	}
 
 	#apply(values: SettingsResponse | null): void {
-		const language = values?.general?.language;
+		const language = this.#pendingLanguage ?? values?.general?.language;
 		if (isLocale(language) && language !== i18n.language) i18n.set(language);
 		const appearance = values?.general?.theme;
 		if (appearance) setMode(appearance);

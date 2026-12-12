@@ -206,6 +206,14 @@ impl RestartPlan {
         }
     }
 
+    pub fn needs_restart(&self) -> bool {
+        !self
+            .waiting
+            .lock()
+            .expect("Modell-Sperre vergiftet")
+            .is_empty()
+    }
+
     /// A component was installed; `true` means restart now.
     pub fn installed(&self, component: &ComponentDef) -> bool {
         if !component.needs_sidecar_restart() {
@@ -1155,12 +1163,15 @@ impl ModelStore {
 
     /// Installs a model package (`<bestandteil>/<datei>` in the Zip). All files
     /// are first unpacked and verified; installation occurs only if no file
-    /// deviates.
+    /// deviates. The shell closes intake in `before_install` and uses `installed`
+    /// to restart even when a later component fails to install.
     pub fn import_package(
         &self,
         guard: &TaskGuard,
         package: &Path,
         emit: &(dyn Fn(ModelsEvent) + Send + Sync),
+        before_install: impl FnOnce(&[ComponentDef]),
+        mut installed: impl FnMut(&ComponentDef),
     ) -> Result<Vec<ComponentDef>, ModelFailure> {
         let invalid = |message: String| failure("invalid_package", message);
         let file = File::open(package).map_err(io_failure)?;
@@ -1218,12 +1229,14 @@ impl ModelStore {
                     "Das Paket enthält keine bekannten Modelle.",
                 ));
             }
+            before_install(&found);
             for component in &found {
                 let total = component.download_size();
                 let event = ModelsEvent::new(Some(&component.id), "installing", total, total);
                 self.record(&event);
                 emit(event);
                 self.install(component, &import_root.join(&component.id))?;
+                installed(component);
                 let event = ModelsEvent::new(Some(&component.id), "installed", total, total);
                 self.record(&event);
                 emit(event);
@@ -1527,7 +1540,7 @@ pub mod shell {
 
     use super::*;
     use crate::diagnostics::{DiagnosticsLog, Severity};
-    use crate::sidecar::SidecarState;
+    use crate::sidecar::{set_models_installing, SidecarState};
 
     fn emit(app: &AppHandle, event: ModelsEvent) {
         if let Err(error) = app.emit(MODELS_EVENT, &event) {
@@ -1591,6 +1604,7 @@ pub mod shell {
         let policy = DownloadPolicy::for_choice(store.manifest(), &store.choice())?;
         let guard = store.begin()?;
         let restart = RestartPlan::new(&components, |id| store.installed(id));
+        set_models_installing(&app, restart.needs_restart());
         tauri::async_runtime::spawn(async move {
             let store = app.state::<ModelStore>();
             let result = store
@@ -1603,14 +1617,16 @@ pub mod shell {
                         installed(&app, component);
                         if restart.installed(component) {
                             app.state::<SidecarState>().request_restart();
+                            set_models_installing(&app, false);
                         }
                     },
                 )
                 .await;
-            drop(guard);
             if restart.finished() {
                 app.state::<SidecarState>().request_restart();
             }
+            set_models_installing(&app, false);
+            drop(guard);
             if let Err(error) = &result {
                 rejected(&app, error);
             }
@@ -1647,19 +1663,27 @@ pub mod shell {
         let worker = app.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
             let store = worker.state::<ModelStore>();
-            let installed_components =
-                store.import_package(&guard, &path, &|event| emit(&worker, event))?;
-            for component in &installed_components {
-                installed(&worker, component);
-            }
-            // A package installs all its components at once: one restart.
-            if installed_components
-                .iter()
-                .any(ComponentDef::needs_sidecar_restart)
-            {
+            let mut needs_restart = false;
+            let result = store.import_package(
+                &guard,
+                &path,
+                &|event| emit(&worker, event),
+                |parts| {
+                    set_models_installing(
+                        &worker,
+                        parts.iter().any(ComponentDef::needs_sidecar_restart),
+                    )
+                },
+                |component| {
+                    installed(&worker, component);
+                    needs_restart |= component.needs_sidecar_restart();
+                },
+            );
+            if needs_restart {
                 worker.state::<SidecarState>().request_restart();
             }
-            Ok::<_, ModelFailure>(())
+            set_models_installing(&worker, false);
+            result.map(|_| ())
         })
         .await
         .map_err(|error| failure("io", error.to_string()))?;
@@ -2304,7 +2328,16 @@ mod tests {
 
         let guard = store.begin().unwrap();
         let installed = store
-            .import_package(&guard, &path, &|_| {})
+            .import_package(
+                &guard,
+                &path,
+                &|_| {},
+                |parts| {
+                    assert!(parts.iter().any(ComponentDef::needs_sidecar_restart));
+                    assert!(parts.iter().all(|part| !store.installed(&part.id)));
+                },
+                |part| assert!(store.installed(&part.id)),
+            )
             .expect("Import");
         drop(guard);
         assert_eq!(
@@ -2340,7 +2373,9 @@ mod tests {
         fs::write(&path, &package).unwrap();
         let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
         let guard = store.begin().unwrap();
-        let error = store.import_package(&guard, &path, &|_| {}).unwrap_err();
+        let error = store
+            .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
+            .unwrap_err();
         assert_eq!(error.code, "hash_mismatch");
         assert!(
             !store.installed("ner"),
@@ -2351,7 +2386,7 @@ mod tests {
         fs::write(&path, b"kein zip").unwrap();
         assert_eq!(
             store
-                .import_package(&guard, &path, &|_| {})
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
                 .unwrap_err()
                 .code,
             "invalid_package"
@@ -2359,7 +2394,7 @@ mod tests {
         fs::write(&path, zip_bytes(&[("andere/datei.txt", b"x")])).unwrap();
         assert_eq!(
             store
-                .import_package(&guard, &path, &|_| {})
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
                 .unwrap_err()
                 .code,
             "package_empty"
@@ -2378,7 +2413,9 @@ mod tests {
         let store = ModelStore::open(models.clone(), manifest.clone()).unwrap();
         {
             let guard = store.begin().unwrap();
-            store.import_package(&guard, &path, &|_| {}).unwrap();
+            store
+                .import_package(&guard, &path, &|_| {}, |_| {}, |_| {})
+                .unwrap();
             assert!(store.verify(&guard).unwrap().is_empty());
         }
         assert!(store.overview().components[0].checked_at.is_some());
@@ -2484,9 +2521,13 @@ mod tests {
         let store = ModelStore::open(root, Manifest::bundled().unwrap()).unwrap();
         let guard = store.begin().unwrap();
         let installed = store
-            .import_package(&guard, &package, &|event| {
-                eprintln!("{:?} {} {}", event.component, event.state, event.received)
-            })
+            .import_package(
+                &guard,
+                &package,
+                &|event| eprintln!("{:?} {} {}", event.component, event.state, event.received),
+                |_| {},
+                |_| {},
+            )
             .expect("Import");
         assert!(!installed.is_empty());
         assert!(store.verify(&guard).unwrap().is_empty());

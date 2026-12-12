@@ -307,6 +307,7 @@ export async function harness(
 							};
 							return models();
 						case 'models_download':
+						case 'restart_sidecar':
 						case 'models_cancel':
 							return null;
 						case 'models_import_package': {
@@ -351,7 +352,8 @@ export async function harness(
 			};
 
 			// Startup complete: shell reports new state as in production.
-			runtime.__FREIGEBEN__ = () => {
+			runtime.__FREIGEBEN__ = (setupRequired = setup) => {
+				setup = setupRequired;
 				ready = true;
 				(runtime.__EMIT__ as (name: string, payload: unknown) => void)(
 					'sidecar://status',

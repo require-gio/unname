@@ -93,8 +93,39 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await event(page, 'models://progress', progress('de', 'installed', 14_639_490, 14_639_490));
 	await expect(page.getByText('2 von 2 fertig')).toBeVisible();
 	await expect(page.getByText('heruntergeladen · 597 MB')).toBeVisible();
-	await expect(page.getByText('Das Nötige ist da – Sie können schon loslegen.')).toBeVisible();
+	await expect(page.getByText('Die benötigten Erkennungsmodelle sind installiert.')).toBeVisible();
 	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
+
+	// The finished download survives automatic retries and offers recovery when they stop.
+	await page.evaluate(
+		(overview) => {
+			(window as unknown as Record<string, unknown>).__models__ = overview;
+		},
+		{
+			...MODELS,
+			components: MODELS.components.map((part) =>
+				part.id === 'ner' || part.id === 'de' ? { ...part, state: 'installed' } : part
+			)
+		}
+	);
+	await event(page, 'models://progress', progress(null, 'finished'));
+	const unreachable = (restarting: boolean) => ({
+		...READY,
+		status: { state: 'unreachable', reason: 'process exited', restarting },
+		can_upload: false,
+		can_export: false,
+		setup_required: null
+	});
+	await event(page, 'sidecar://status', unreachable(true));
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Neu starten' })).toHaveCount(0);
+	await event(page, 'sidecar://status', unreachable(false));
+	await expect(page.getByRole('status')).toContainText('Gerade nicht verfügbar');
+	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Neu starten' }).click();
+	await expect
+		.poll(() => capture.commands.some(({ command }) => command === 'restart_sidecar'))
+		.toBe(true);
 
 	// Only after the "Deposit" gate releases does the start button become active.
 	await event(page, 'sidecar://status', READY);
@@ -118,6 +149,52 @@ test('First start: setup opens while detection is still starting', async ({ cont
 	await page.getByRole('link', { name: 'Später einrichten' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'Einrichtung steht aus' })).toBeVisible();
 	await expect(page.getByRole('status').filter({ hasText: 'Wird vorbereitet' })).toHaveCount(0);
+});
+
+test('Bundled detection and German let the user leave setup with an empty download folder', async ({
+	context,
+	page
+}) => {
+	const { capture } = await harness(context, {
+		setup: true,
+		ready: false,
+		models: MODELS,
+		sidecar: (_method, path) =>
+			path === '/health'
+				? {
+						status: 'ok',
+						setup_required: false,
+						models: {
+							ner: { state: 'ready', source: 'bundled' },
+							de: { state: 'ready', source: 'bundled' }
+						}
+					}
+				: undefined
+	});
+	await open(page);
+	await expect(page).toHaveURL(/\/setup$/);
+	await page.evaluate(() =>
+		(window as unknown as { __FREIGEBEN__(setup: boolean): void }).__FREIGEBEN__(false)
+	);
+	await page.getByRole('button', { name: 'Loslegen' }).click();
+	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+	expect(capture.commands.some(({ command }) => command === 'models_download')).toBe(false);
+});
+
+test('Setup remembers English selected before the sidecar connects', async ({ context, page }) => {
+	const { capture } = await harness(context, { setup: true, ready: false });
+	await open(page);
+	await page.getByLabel('Sprache der App').selectOption('en');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	expect(capture.requests.filter(({ path }) => path === '/settings')).toHaveLength(0);
+
+	const saved = page.waitForResponse(
+		(response) => response.url().endsWith('/settings') && response.request().method() === 'PUT'
+	);
+	await page.evaluate(() => (window as unknown as Record<string, () => void>).__FREIGEBEN__());
+	expect(await (await saved).json()).toMatchObject({ general: { language: 'en' } });
+	await expect(page.getByLabel('App language')).toHaveValue('en');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
 
 test('Initial setup: a tampered file is rejected and reported', async ({ context, page }) => {

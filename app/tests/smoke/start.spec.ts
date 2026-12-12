@@ -267,10 +267,15 @@ test('Board “1 · New” fits a 13-inch screen without scrolling', async ({ co
 		await open(page);
 		await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
 		await page.evaluate(async () => document.fonts.ready);
-		const overflow = await page
-			.getByRole('main')
-			.evaluate((main) => main.scrollHeight - main.clientHeight);
-		expect(overflow, `${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(0);
+		for (const tab of ['Dokumente', 'Text']) {
+			const radio = page.getByRole('radio', { name: tab, exact: true });
+			await radio.click();
+			await expect(radio).toBeChecked();
+			const overflow = await page
+				.getByRole('main')
+				.evaluate((main) => main.scrollHeight - main.clientHeight);
+			expect(overflow, `${tab} at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(0);
+		}
 	}
 });
 

@@ -154,7 +154,7 @@
 				eingebettet
 				spellcheck={false}
 				placeholder={t('text.input.placeholder')}
-				class="min-h-62.5 flex-1"
+				class="min-h-60 flex-1 short:min-h-54"
 			/>
 		</div>
 
@@ -174,7 +174,7 @@
 				</span>
 			</div>
 			<div
-				class="h-49 overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink"
+				class="h-47 overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink short:h-41"
 				aria-live="polite"
 				aria-busy={running}
 			>

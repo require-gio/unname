@@ -52,6 +52,14 @@ describe('Shell gate notice', () => {
 		expect(GATE_TEXT.setup.lock).toBe('dropzone.locked.setup');
 	});
 
+	it('keeps waiting when models are present and a download still holds uploads', () => {
+		const snapshot = { ...ready, can_upload: false, setup_required: false };
+		expect(gateNotice({ snapshot, outside: false })).toEqual({
+			position: 'starts',
+			restart: false
+		});
+	});
+
 	it('shows setup pending while still starting once the shell knows models are missing', () => {
 		const starting = { ...LOCKED, setup_required: true };
 		expect(gateNotice({ snapshot: starting, outside: false })?.position).toBe('setup');
