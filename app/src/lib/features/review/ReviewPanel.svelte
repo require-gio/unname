@@ -64,13 +64,13 @@
 	const openCount = $derived(questions.filter((question) => !question.decision).length);
 
 	const subline = $derived.by(() => {
-		const sentence = t(openCount > 0 ? 'review.open.text' : 'review.done.text');
+		const sentence = openCount === 0 ? t('review.done.text') : '';
 		if (otherOpen === null) return sentence;
 		const other =
 			otherOpen > 0
 				? t('review.other.open', { n: otherOpen })
 				: t('review.other.done', { n: files - 1 });
-		return `${sentence} ${other}`;
+		return [sentence, other].filter(Boolean).join(' ');
 	});
 
 	function aiBox(question: Question) {
@@ -134,7 +134,7 @@
 					<h2 class="font-serif text-heading font-normal tracking-[-0.01em]">
 						{t('review.open.title', { n: openCount })}
 					</h2>
-					<p class="text-ui text-muted">{subline}</p>
+					{#if subline}<p class="text-ui text-muted">{subline}</p>{/if}
 					{#if suggestions > 0}
 						<Button
 							variant="tint"
@@ -180,32 +180,34 @@
 				{/if}
 
 				{#if byAi.length > 0}
-					<section aria-labelledby="ai-resolved" class="flex flex-col gap-2">
-						<h3
-							id="ai-resolved"
-							class="text-caption font-semibold tracking-[0.03em] text-muted uppercase"
+					<details class="group">
+						<summary
+							class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm py-2 pr-3 text-caption font-semibold tracking-[0.03em] text-muted uppercase [&::-webkit-details-marker]:hidden"
 						>
 							{t('review.aiResolved')}
-						</h3>
-						{#each byAi as question (question.finding.id)}
-							<DecidedRow
-								byAi
-								value={question.finding.text}
-								rationale={rationale(question)}
-								result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
-								action={t(
-									question.decision?.action === 'accept'
-										? 'question.anywayKeep'
-										: 'question.maskAnyway'
-								)}
-								onaction={() =>
-									ondecide(
-										question.finding.id,
-										question.decision?.action === 'accept' ? 'reject' : 'accept'
+							<Icon name="aufklappen" size={16} class="group-open:rotate-180" />
+						</summary>
+						<div class="flex flex-col gap-2">
+							{#each byAi as question (question.finding.id)}
+								<DecidedRow
+									byAi
+									value={question.finding.text}
+									rationale={rationale(question)}
+									result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
+									action={t(
+										question.decision?.action === 'accept'
+											? 'question.anywayKeep'
+											: 'question.maskAnyway'
 									)}
-							/>
-						{/each}
-					</section>
+									onaction={() =>
+										ondecide(
+											question.finding.id,
+											question.decision?.action === 'accept' ? 'reject' : 'accept'
+										)}
+								/>
+							{/each}
+						</div>
+					</details>
 				{/if}
 			{/if}
 		</div>

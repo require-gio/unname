@@ -4,8 +4,8 @@
 </script>
 
 <svelte:head>
-	<title>{t('setup.pageTitle')} · {t('app.name')}</title>
+	<title>{t('setup.pageTitle')} | {t('app.name')}</title>
 </svelte:head>
 
-<!-- Board "0 · Initial setup" – no sidebar (initial setup). -->
+<!-- Initial setup has no sidebar. -->
 <SetupView />

@@ -152,7 +152,7 @@
 	function caption(segment: Segment): string {
 		const name = segmentCaption(segment);
 		return segment.number !== undefined
-			? `${name} · ${t('question.number', { n: segment.number })}`
+			? `${name}, ${t('question.number', { n: segment.number })}`
 			: name;
 	}
 </script>

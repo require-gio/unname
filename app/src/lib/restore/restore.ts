@@ -58,7 +58,6 @@ export interface Count {
 /** Show a few other entries with titles; group the rest. */
 const WITH_TITLE = 2;
 
-/** “5 from here · 1 from “Lease contract (Scan)” · 2 from earlier entries”. */
 export function count(
 	counts: RestoreCounts,
 	origins: readonly RestoreOrigin[],
@@ -86,13 +85,12 @@ export function count(
 	};
 }
 
-/** “by AI · 24 KB · 8 codes found”. */
 export function fileMeta(file: RestoreFileResponse, t: Translator): string {
 	return [
 		t('restore.file.byAi'),
 		fileSize(file.source.size_bytes),
 		t('restore.file.found', { n: file.counts.restored + file.counts.unknown })
-	].join(' · ');
+	].join(', ');
 }
 
 /** Also restore invented names if the entry used them. */

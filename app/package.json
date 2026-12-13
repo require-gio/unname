@@ -32,13 +32,10 @@
 		"@eslint/js": "^10.0.1",
 		"@floating-ui/dom": "^1.8.0",
 		"@fontsource-variable/instrument-sans": "^5.3.0",
-		"@fontsource-variable/jetbrains-mono": "^5.3.0",
-		"@fontsource-variable/newsreader": "^5.3.0",
 		"@fontsource/arimo": "^5.3.0",
 		"@fontsource/caladea": "^5.3.0",
 		"@fontsource/carlito": "^5.3.0",
 		"@fontsource/cousine": "^5.3.0",
-		"@fontsource/instrument-serif": "^5.3.0",
 		"@fontsource/tinos": "^5.3.0",
 		"@lucide/svelte": "^1.28.0",
 		"@playwright/test": "1.62.1",
@@ -84,5 +81,8 @@
 		"runed": {
 			"@sveltejs/kit": "$@sveltejs/kit"
 		}
+	},
+	"allowScripts": {
+		"fsevents@2.3.3": true
 	}
 }

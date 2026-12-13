@@ -78,7 +78,10 @@
 				{entry.title}
 			</h1>
 			<p class="text-lead text-muted">
-				{meta?.text} · {t('entry.created', { time: timePoint(new Date(entry.created_at)) })}
+				<span class="block">{meta?.text}</span>
+				<span class="text-label"
+					>{t('entry.created', { time: timePoint(new Date(entry.created_at)) })}</span
+				>
 			</p>
 		</header>
 		<Card gap="lg" class="items-start gap-4">

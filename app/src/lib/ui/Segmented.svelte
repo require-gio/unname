@@ -17,7 +17,7 @@
 
 	/**
 	 * Horizontal choice of a few options.
-	 * Example: Dokumente | Text, Hell | Dunkel | System, Reversibel | Irreversibel …
+	 * Example: Dokumente | Text, Hell | Dunkel | System …
 	 *
 	 * Implemented as a radio group: arrow keys change selection, Tab leaves the group.
 	 *
@@ -61,7 +61,7 @@
 		variant === 'bar'
 			? 'h-9.5 gap-2 rounded-md px-2.75 text-label text-bar-muted hover:text-bar-ink aria-checked:bg-bar-on aria-checked:font-semibold aria-checked:text-bar-on-ink'
 			: variant === 'map'
-				? 'min-h-13 gap-2.5 rounded-md border border-transparent px-3 py-2 text-left text-ink aria-checked:border-line-strong aria-checked:bg-surface aria-checked:shadow-raised'
+				? 'min-h-13 justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-2 text-left text-ink aria-checked:border-line-strong aria-checked:bg-surface aria-checked:shadow-raised'
 				: cn(
 						'font-medium text-muted hover:text-ink aria-checked:bg-surface aria-checked:font-semibold aria-checked:text-ink aria-checked:shadow-raised',
 						size === 'lg' && 'gap-2 rounded-sm px-4.5 py-2.25 text-body',

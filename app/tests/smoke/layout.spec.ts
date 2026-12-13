@@ -598,8 +598,8 @@ test('Side-by-side: original and result per page, reference image', async ({ con
 	await pageLoaded(page);
 
 	await page.getByRole('radio', { name: 'Nebeneinander' }).click();
-	await expect(page.getByRole('img', { name: 'Seite 1 von 1 · Original' })).toBeVisible();
-	await expect(page.getByRole('img', { name: 'Seite 1 von 1 · Ergebnis' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Original, Seite 1 von 1' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Ergebnis, Seite 1 von 1' })).toBeVisible();
 	await expect(page.locator('[data-page]')).toHaveCount(2);
 	// Only the result column is overpainted; it is the only interactive side, as in the text.
 	await expect(page.locator('[data-page]').first().locator('[data-overpaint]')).toHaveCount(0);

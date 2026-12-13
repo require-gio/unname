@@ -98,7 +98,7 @@ describe('Saved view', () => {
 			['Rechnung_geschützt.pdf', '13 Stellen maskiert', 'reversible', 1],
 			[
 				'Vollmacht_Scan_geschützt.txt',
-				'6 Stellen maskiert · Als Text gespeichert – Code im Bild nicht sicher lesbar',
+				'6 Stellen maskiert, Als Text gespeichert – Code im Bild nicht sicher lesbar',
 				'reversible',
 				2
 			],
@@ -263,8 +263,8 @@ describe('Export history (draft AS3)', () => {
 		expect(confirmationKey({ ...anonymous, style: 'mask', anonymize: false })).toBe(
 			'irreversible:mask:-'
 		);
-		expect(methodText(anonymous, t)).toBe('Anonymisieren');
-		expect(methodText(pseudonym, t)).toBe('Reversibel · Erfundene Namen');
+		expect(methodText(anonymous, t)).toBe('Absolute Anonymisierung');
+		expect(methodText(pseudonym, t)).toBe('Pseudonymisierung (Erfundene Namen)');
 	});
 });
 
@@ -327,14 +327,14 @@ describe('entry report', () => {
 	it('includes technical term, counters, origin and review data in UI language', () => {
 		const text = entryReportAsText(entryReport(facts, t, (iso) => iso.slice(0, 10)));
 		expect(text).toContain('Prüfbericht – Rechnung');
-		expect(text).toContain('Methode: Irreversibel');
+		expect(text).toContain('Methode: Anonymisierung');
 		expect(text).toContain('Ersatz-Stil: Platzhalter');
 		expect(text).toContain('Kategorien: Konto-, Ausweis- & Zugangsdaten, Namen, Orte');
 		expect(text).toContain('Maskierte Stellen: 4');
 		expect(text).toContain('  Namen: 3');
 		expect(text).toContain('Beim Speichern ohne Entscheidung maskiert: 1');
 		expect(text).toContain(
-			'Irreversibel maskiert (Schwärzung – noch nicht anonym) · 4 Stellen maskiert · PDF-Prüfung: 2 Seiten gerendert'
+			'Dauerhaft maskiert (Schwärzung – noch nicht anonym), 4 Stellen maskiert, PDF-Prüfung: 2 Seiten gerendert'
 		);
 		expect(text).toContain('Befund – Datums- und Zeitangaben, Orts- und Regionsangaben');
 		expect(text).toContain('Auditeintrag: #7');

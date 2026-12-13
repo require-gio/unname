@@ -136,7 +136,6 @@ function knownPages(file: Pick<EntryFile, 'pages'>): number | null {
 }
 
 /**
- * "PDF-Scan · 8 Seiten", "3 Dateien · PDF, DOCX +1 · 12 Seiten", "Text".
  * Unknown page counts are left out; a batch total appears only when every
  * file has a known count.
  */
@@ -147,17 +146,17 @@ export function entryExtent(entry: Pick<Entry, 'kind' | 'files'>, t: Translator)
 	if (files.length === 1) {
 		const pages = knownPages(files[0]);
 		const format = formatLabel(files[0], t);
-		return pages === null ? format : `${format} · ${t('history.pages', { n: pages })}`;
+		return pages === null ? format : `${format} (${t('history.pages', { n: pages })})`;
 	}
 	const formats = [...new Set(files.map((file) => formatLabel(file, t)))];
 	let summary = formats.slice(0, 2).join(', ');
 	if (formats.length > 2) summary += ` ${t('history.format.more', { n: formats.length - 2 })}`;
-	const parts = [t('historyList.files', { n: files.length }), summary];
+	const parts = [`${t('historyList.files', { n: files.length })} (${summary})`];
 	const pages = files.map(knownPages);
 	if (pages.every((value) => value !== null)) {
 		parts.push(t('history.pages', { n: pages.reduce<number>((sum, value) => sum + value!, 0) }));
 	}
-	return parts.join(' · ');
+	return parts.join(', ');
 }
 
 function dayStart(time: Date): number {

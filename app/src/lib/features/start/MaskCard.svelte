@@ -4,7 +4,6 @@
 	import Popover from '#lib/ui/Popover.svelte';
 	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
-	import type { MessageKey } from '#lib/i18n/translate.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { start } from '#lib/state/start.svelte.js';
 	import MaskIllustration from './MaskIllustration.svelte';
@@ -19,17 +18,13 @@
 	const titleId = $props.id();
 	let open = $state(false);
 
-	const kind = $derived(
-		masking.all ? 'all' : masking.method === 'reversible' ? 'reversible' : 'irreversible'
+	const title = $derived(
+		masking.all
+			? 'masking.all'
+			: masking.method === 'reversible'
+				? 'masking.reversible'
+				: 'masking.irreversible'
 	);
-	const texts: Record<typeof kind, { title: MessageKey; text: MessageKey }> = {
-		reversible: { title: 'start.mask.reversible.title', text: 'start.mask.reversible.text' },
-		irreversible: {
-			title: 'start.mask.irreversible.title',
-			text: 'start.mask.irreversible.text'
-		},
-		all: { title: 'start.mask.all.title', text: 'start.mask.all.text' }
-	};
 </script>
 
 <section
@@ -39,13 +34,20 @@
 	<MaskIllustration method={masking.method} all={masking.all} />
 	<div class="flex min-w-0 flex-[1_1_300px] flex-col items-start gap-3 short:gap-2.5">
 		<h2 id={titleId} class="text-heading font-semibold tracking-[-0.015em]">
-			{t(texts[kind].title)}
+			{t(title)}
 		</h2>
-		<p class="max-w-120 text-lead text-pretty text-muted">{t(texts[kind].text)}</p>
-		<span class="mt-1 inline-flex" {@attach coachmark(1, 'help.start.masking', { page: 'right' })}>
-			<Popover bind:open label={t('masking.adjust')}>
+		<span
+			class="mt-1 inline-flex"
+			{@attach coachmark(1, 'help.masking.methods', { page: 'right' })}
+		>
+			<Popover bind:open label={t('masking.adjust')} class="w-[440px]">
 				{#snippet trigger(props)}
-					<Button {...props} icon="regler" iconRight={open ? 'zuklappen' : 'aufklappen'}>
+					<Button
+						{...props}
+						class="pr-5"
+						icon="regler"
+						iconRight={open ? 'zuklappen' : 'aufklappen'}
+					>
 						{t('masking.adjust')}
 					</Button>
 				{/snippet}

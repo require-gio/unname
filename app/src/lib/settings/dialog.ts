@@ -150,7 +150,7 @@ export function testSegments(text: string, match: readonly PatternTestHit[]): Se
 }
 
 /* ---------------------------------------------------------------------------
- * Name lists: “State today, 03:00” · “State 9 days ago”
+ * Name list update times
  * --------------------------------------------------------------------------- */
 
 function dayGap(by: Date, until: Date): number {
@@ -245,7 +245,7 @@ export interface DiagnosticsSource {
  */
 export function diagnosticsText(source: DiagnosticsSource, now: Date = new Date()): string {
 	const lines = [
-		'unname · Diagnosebericht',
+		'Diagnosebericht für unname',
 		`Erstellt: ${now.toISOString()}`,
 		'',
 		`Lokale Verarbeitung: ${source.status}`,

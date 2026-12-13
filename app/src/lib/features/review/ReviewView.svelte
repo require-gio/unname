@@ -23,10 +23,8 @@
 		resultSegments,
 		inParagraphs,
 		maskedPlaces,
-		maskedShare,
 		withSelection,
 		originalSegments,
-		percent,
 		segmentsFor,
 		type SegmentInput
 	} from '#lib/review/segments.js';
@@ -498,7 +496,6 @@
 
 	const current = $derived(currentFile ? entryView.current(currentFile) : true);
 	const places = $derived(maskedPlaces(currentFile?.result ?? null, questionsList));
-	const share = $derived(maskedShare(currentFile?.result ?? null, findings?.text.length ?? 0));
 	const count = $derived(
 		(findings?.counts.by_category ?? {}) as Partial<Record<CategoryId, number>>
 	);
@@ -551,7 +548,7 @@
 			visible === 'original'
 				? t('review.header.original', { name: info.name })
 				: protectedName(info.name, { addition: t('save.addition') });
-		return info.pages ? `${name} · ${t('file.pages', { n: info.pages })}` : name;
+		return info.pages ? `${name}, ${t('file.pages', { n: info.pages })}` : name;
 	});
 
 	const notice = $derived(
@@ -1133,6 +1130,8 @@
 		return () => void abmelden.then((ab) => ab());
 	});
 
+	const differsFromDefault = $derived(!!settings.values?.masking && !entryView.istStandard);
+
 	async function asStandard(): Promise<void> {
 		try {
 			await entryView.acceptAsStandard();
@@ -1159,23 +1158,12 @@
 		eyebrow
 		{count}
 		replaced={t('masking.places', { n: places })}
-		usability={currentFile?.result ? t('masking.share', { share: percent(share) }) : undefined}
-		scope={entryView.istStandard
-			? t('masking.applies.standard', { n: filesCount })
-			: t('masking.applies.onlyHere', { n: filesCount })}
-	>
-		{#snippet reference()}
-			{#if !entryView.istStandard}
-				<Button variant="link" size="sm" onclick={asStandard}>
-					{t('masking.asStandard')}
-				</Button>
-			{:else}
-				<Button variant="link" size="sm" onclick={() => settings.open('masking')}>
-					{t('common.changeStandard')}
-				</Button>
-			{/if}
-		{/snippet}
-	</MaskingControl>
+		scope={differsFromDefault ? t('masking.applies.onlyHere', { n: filesCount }) : undefined}
+		reference={differsFromDefault ? setDefault : undefined}
+	/>
+	{#snippet setDefault()}
+		<Button variant="link" size="sm" onclick={asStandard}>{t('masking.asStandard')}</Button>
+	{/snippet}
 {/snippet}
 
 <h1 class="sr-only">{entry?.title}</h1>
@@ -1281,7 +1269,7 @@
 					>
 						<span>{header}</span>
 						{#if currentFile?.findings && !current && !currentFile.applyError}
-							<span role="status" class="text-subtle">· {t('review.updated')}</span>
+							<span role="status" class="text-subtle">{t('review.updated')}</span>
 						{/if}
 					</p>
 					{#if map || flow || grid}

@@ -365,36 +365,6 @@ export function maskedPlaces(
 }
 
 /**
- * Share of text that will be masked (E6, spec §9.2) — based on original
- * sections of the apply response, counting overlaps only once.
- */
-export function maskedShare(
-	result: Pick<ApplyResult, 'applied_findings'> | null,
-	textLength: number
-): number {
-	if (!result || textLength <= 0) return 0;
-	const sections = result.applied_findings
-		.map((item) => ({ start: item.original_start, end: item.original_end }))
-		.sort((a, b) => a.start - b.start);
-	let sum = 0;
-	let boundary = 0;
-	for (const section of sections) {
-		const start = Math.max(section.start, boundary);
-		if (section.end > start) sum += section.end - start;
-		boundary = Math.max(boundary, section.end);
-	}
-	return Math.min(1, sum / textLength);
-}
-
-/** "8"; under one percent "< 1", so a remainder never becomes 0. */
-export function percent(share: number): string {
-	if (share <= 0) return '0';
-	const value = share * 100;
-	if (value < 1) return '< 1';
-	return String(Math.round(value));
-}
-
-/**
  * Highlight a selection in plain text while the selection menu is open:
  * focus is in the menu, so the browser selection would be invisible.
  * Code and retained places keep their appearance.

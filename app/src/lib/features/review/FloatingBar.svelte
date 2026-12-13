@@ -11,9 +11,7 @@
 	import { ZOOM_LEVELS, zoomStep, type ZoomLevel } from './zoom.js';
 
 	/**
-	 * Dark floating bar below the document:
-	 * result · side-by-side · original, masking menu with kind and count, zoom.
-	 * Stays dark in both modes.
+	 * The floating bar for view, masking and zoom stays dark in both themes.
 	 *
 	 * For fixed pages a “page width” toggle is added. Clicking the zoom display
 	 * fills the column; −/+ returns to the fixed steps.
@@ -38,7 +36,7 @@
 		/** Only fixed pages have a “page width” toggle. */
 		pageWidthPossible?: boolean;
 		menuOpen?: boolean;
-		/** Selected kind: Reversible, Irreversible or “mask all”. */
+		/** Localised name of the selected masking method. */
 		kind: string;
 		kindIcon: IconName;
 		places: number;
@@ -109,10 +107,9 @@
 					kind,
 					places: t('code.places', { n: places })
 				})}
-				class="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[11px] bg-bar-raised px-3 text-label text-bar-ink hover:bg-bar-on/15"
-				{@attach coachmark(3, 'help.review.menu', { page: 'top' })}
+				class="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[11px] bg-bar-raised pr-4 pl-3 text-label text-bar-ink hover:bg-bar-on/15"
+				{@attach coachmark(3, 'help.masking.methods', { page: 'top' })}
 			>
-				<span class="text-bar-muted">{t('masking.title')}</span>
 				<Icon name={kindIcon} size={15} strokeWidth={1.9} />
 				<span class="font-semibold">{kind}</span>
 				<span

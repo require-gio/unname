@@ -92,3 +92,6 @@ download-xpc/.swiftpm/
 
 # Upload-Ordner der Modellspiegel (scripts/models/modelle.py spiegel)
 modelle-upload/
+
+# output folder
+output

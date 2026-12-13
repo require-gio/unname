@@ -34,10 +34,7 @@ export function technicalInfo(status: SidecarStatus, t: Translator): string {
 	}
 }
 
-/**
- * OCR details for Settings › Technology, e.g. “Apple Vision · Revision 3 · macOS 27.2 (26B123)”
- * or “Tesseract 5.5.2 · deu, eng”.
- */
+/** OCR engine, version and availability for the technical settings. */
 export function ocr(ocr: OcrStatus | undefined, t: Translator): string {
 	if (!ocr) return t('settings.technical.ocr.value');
 	if (ocr.state === 'missing') return t('settings.technical.ocr.missing');
@@ -53,5 +50,5 @@ export function ocr(ocr: OcrStatus | undefined, t: Translator): string {
 				build: ocr.os_build ?? '–'
 			})
 		: t('settings.technical.ocr.vision.short');
-	return ocr.state === 'warming' ? `${value} · ${t('models.ocr.preparation')}` : value;
+	return ocr.state === 'warming' ? `${value}, ${t('models.ocr.preparation')}` : value;
 }

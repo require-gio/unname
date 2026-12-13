@@ -85,16 +85,13 @@
 				<li class="flex items-center gap-3 border-b border-line-soft px-4 py-3 last:border-b-0">
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate font-semibold">
-							{t(list.kind === 'persons' ? 'settings.names.people' : 'settings.names.companies')} ·
 							{list.source_name}
 						</span>
 						<span class="text-label text-muted">
-							{t('settings.names.num', { n: list.count })} · {listenState(
-								list.updated_at,
-								new Date(),
-								t,
-								locale
-							)}
+							{t(list.kind === 'persons' ? 'settings.names.people' : 'settings.names.companies')}, {t(
+								'settings.names.num',
+								{ n: list.count }
+							)}, {listenState(list.updated_at, new Date(), t, locale)}
 						</span>
 					</span>
 					<Badge tone={list.stale ? 'amber' : 'green'}>

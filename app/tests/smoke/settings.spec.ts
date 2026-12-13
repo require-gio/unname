@@ -135,7 +135,7 @@ test('Masking: default with example sentence, also from home popover', async ({
 	await expect(settings.getByText('<<PERSON_ba903855>>', { exact: true })).toHaveCount(2);
 	await expect(settings.getByRole('radio', { name: /Schwärzen/ })).toHaveCount(0);
 
-	await settings.getByRole('radio', { name: /Irreversibel/ }).click();
+	await settings.getByRole('radio', { name: /Anonymisierung/ }).click();
 	// In the example sentence and with the replacement style “Placeholder”.
 	await expect(settings.getByText('[Name]', { exact: true })).toHaveCount(2);
 	await expect
@@ -213,7 +213,7 @@ test('Document languages: per paragraph, languages, load language pack, countrie
 	).toBeDisabled();
 
 	// Countries: disable Austria, keep Germany as last.
-	await expect(settings.getByText('Schweiz · folgt')).toBeVisible();
+	await expect(settings.getByText('Schweiz (folgt)')).toBeVisible();
 	await settings.getByRole('button', { name: 'Österreich' }).click();
 	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE'] } });
 
@@ -449,7 +449,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	).toBeVisible();
 	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
 
-	await expect(settings.getByText('Personen · kunden.csv')).toBeVisible();
+	await expect(settings.getByText('kunden.csv')).toBeVisible();
 	await expect(settings.getByText('1.284 Namen', { exact: false })).toBeVisible();
 	await expect(settings.getByText('bitte aktualisieren')).toBeVisible();
 
@@ -489,12 +489,12 @@ test('Technical: empty diagnostic report, developer mode', async ({ context, pag
 	const settings = dialog(page);
 	await settings.getByRole('button', { name: 'Technik' }).click();
 
-	await expect(settings.getByText('bereit · nur auf diesem Gerät')).toBeVisible();
+	await expect(settings.getByText('Auf diesem Gerät bereit')).toBeVisible();
 	await settings.getByRole('button', { name: 'Diagnosebericht kopieren' }).click();
 	await expect(page.getByText(/Diagnosebericht kopiert/)).toBeVisible();
 	const report = String(lastCopy(capture)?.text);
 	expect(lastCopy(capture)?.kind).toBe('plain');
-	expect(report).toContain('unname · Diagnosebericht');
+	expect(report).toContain('Diagnosebericht für unname');
 	expect(report).toContain('Neustarts: 0');
 
 	await settings.getByRole('button', { name: 'Entwicklermodus' }).click();

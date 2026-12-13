@@ -78,7 +78,7 @@
 
 <div class="flex flex-col gap-10">
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="Button · Varianten und Größen">
+		<Chapter title="Button, Varianten und Größen">
 			<div class="flex flex-col gap-3">
 				{#each ['sm', 'md', 'lg'] as const as size (size)}
 					<div class="flex flex-wrap items-center gap-2">
@@ -102,7 +102,7 @@
 			</div>
 		</Chapter>
 
-		<Chapter title="IconButton · HelpButton · Tooltip">
+		<Chapter title="IconButton, HelpButton, Tooltip">
 			<div class="flex flex-wrap items-center gap-2">
 				<IconButton label={t('sidebar.collapse')} icon="sidebar" />
 				<IconButton label={t('common.close')} icon="close" variant="quiet" />
@@ -124,7 +124,7 @@
 			<div class="flex flex-wrap items-start gap-6 pt-6 pl-1">
 				<span
 					class="rounded-md border border-dashed border-line-dash px-3 py-2 text-label text-muted"
-					{@attach coachmark(1, 'help.start.masking', { page: 'right' })}
+					{@attach coachmark(1, 'help.masking.methods', { page: 'right' })}
 				>
 					Ziel einer Hilfe-Marke (? schaltet sie ein)
 				</span>
@@ -133,7 +133,7 @@
 	</div>
 
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="Segmented · hell, Leiste, Karte">
+		<Chapter title="Segmented, hell, Leiste, Karte">
 			<div class="flex flex-col items-start gap-3">
 				<Segmented
 					label="Was soll geschützt werden?"
@@ -198,7 +198,7 @@
 			</div>
 		</Chapter>
 
-		<Chapter title="Switch · Chip · ChipAuswahl">
+		<Chapter title="Switch, Chip, ChipAuswahl">
 			<div class="flex flex-col gap-4">
 				<div class="flex flex-wrap items-center gap-4">
 					<Switch bind:checked={switchA} label="Klein an" />
@@ -230,7 +230,7 @@
 	</div>
 
 	<div class="grid grid-cols-3 gap-10">
-		<Chapter title="Badge · flach">
+		<Chapter title="Badge, flach">
 			<div class="flex flex-col gap-2.5">
 				<div class="flex flex-wrap gap-1.5">
 					{#each BADGE_TONES as tone (tone)}<Badge {tone}>{tone}</Badge>{/each}
@@ -243,7 +243,7 @@
 				</div>
 			</div>
 		</Chapter>
-		<Chapter title="FileBadge · klein, mittel, groß">
+		<Chapter title="FileBadge, klein, mittel, groß">
 			<div class="flex flex-col gap-2.5">
 				{#each ['small', 'mittel', 'large'] as const as size (size)}
 					<div class="flex flex-wrap items-center gap-2">
@@ -262,7 +262,7 @@
 		</Chapter>
 	</div>
 
-	<Chapter title="Card · Töne">
+	<Chapter title="Card, Töne">
 		<div class="grid grid-cols-6 gap-3">
 			{#each CARD_TONES as tone (tone)}
 				<Card {tone}
@@ -274,7 +274,7 @@
 	</Chapter>
 
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="OptionCards · Raster mit Standard, Sprache">
+		<Chapter title="OptionCards, Raster mit Standard, Sprache">
 			<OptionCards
 				label="Standard-Maskierung"
 				bind:value={method}
@@ -283,16 +283,12 @@
 					{
 						value: 'reversible',
 						title: t('masking.reversible'),
-						text: t('masking.reversible.explanation'),
-						example: 'Sabine Hofer → <<PERSON_ba903855>>',
-						technicalTerm: t('masking.reversible.technicalTerm')
+						example: 'Sabine Hofer → <<PERSON_ba903855>>'
 					},
 					{
 						value: 'irreversible',
 						title: t('masking.irreversible'),
-						text: t('masking.irreversible.explanation'),
-						example: 'Sabine Hofer → [Name]',
-						technicalTerm: t('masking.irreversible.technicalTerm')
+						example: 'Sabine Hofer → [Name]'
 					}
 				]}
 			/>
@@ -306,7 +302,7 @@
 				]}
 			/>
 		</Chapter>
-		<Chapter title="OptionCards · Liste">
+		<Chapter title="OptionCards, Liste">
 			<OptionCards
 				layout="list"
 				label={t('masking.style')}
@@ -352,7 +348,7 @@
 	</div>
 
 	<div class="grid grid-cols-3 gap-10">
-		<Chapter title="Field · TextInput · Select">
+		<Chapter title="Field, TextInput, Select">
 			<div class="flex flex-col gap-3">
 				<Field label="Quelle" notice="Nur während eines Downloads offen.">
 					{#snippet children({ id, describedby })}
@@ -390,7 +386,7 @@
 				</div>
 			</div>
 		</Chapter>
-		<Chapter title="Textarea · Dokument, Codes">
+		<Chapter title="Textarea, Dokument, Codes">
 			<div class="flex flex-col gap-3">
 				<Textarea font="document" aria-label="Ihr Text" rows={3} bind:value={documentText} />
 				<Textarea
@@ -402,7 +398,7 @@
 				/>
 			</div>
 		</Chapter>
-		<Chapter title="Progress · Meter">
+		<Chapter title="Progress, Meter">
 			<div class="flex flex-col gap-4">
 				<Progress label="Läuft" value={64} />
 				<Progress label="Fertig" value={100} tone="ink" />
@@ -424,7 +420,7 @@
 	</div>
 
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="Popover · Menu · Dialog · ConfirmDialog · Toast">
+		<Chapter title="Popover, Menu, Dialog, ConfirmDialog, Toast">
 			<div class="flex flex-wrap items-center gap-2">
 				<Popover bind:open={popoverOpen} label={t('masking.adjust')}>
 					{#snippet trigger(props)}
@@ -434,7 +430,7 @@
 				</Popover>
 				<Menu
 					bind:open={menuOpen}
-					title="Name · 4 Stellen"
+					title="Name (4 Stellen)"
 					entries={[
 						{ label: t('code.onlyHereKeep'), onselect: () => {} },
 						{ label: t('code.allKeep', { category: 'Namen' }), onselect: () => {} }
@@ -474,7 +470,7 @@
 				onconfirm={() => {}}
 			/>
 		</Chapter>
-		<Chapter title="Kbd · Spinner · Skeleton · Logo">
+		<Chapter title="Kbd, Spinner, Skeleton, Logo">
 			<div class="flex flex-wrap items-center gap-4">
 				<Kbd>⏎</Kbd>
 				<Kbd>Alt</Kbd><Kbd>N</Kbd>
@@ -496,7 +492,7 @@
 		</Chapter>
 	</div>
 
-	<Chapter title="DropZone · hero, kompakt, inline, gesperrt">
+	<Chapter title="DropZone, hero, kompakt, inline, gesperrt">
 		<div class="grid grid-cols-[1.4fr_1fr] items-start gap-4">
 			<DropZone
 				text={t('dropzone.text')}
@@ -563,9 +559,9 @@
 	</Chapter>
 
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="CoachMark · alle Seiten">
+		<Chapter title="CoachMark, alle Seiten">
 			<div class="flex flex-wrap items-start gap-6 py-2">
-				<CoachMark number={1} page="bottom" text={t('help.start.masking')} />
+				<CoachMark number={1} page="bottom" text={t('help.masking.methods')} />
 				<CoachMark number={2} page="top" text={t('help.restore.storage')} />
 				<CoachMark number={3} page="right" text={t('help.review.mark')} />
 				<CoachMark number={4} page="left" text={t('help.history.retention', { days: 30 })} />

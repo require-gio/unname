@@ -120,10 +120,10 @@ describe('Title and count', () => {
 		const result = makeResult('x', [
 			place({ original_start: 0, original_end: 1, output_start: 0, output_end: 1 })
 		]);
-		expect(outputCount(result, t)).toBe('1 Stelle maskiert · keine Fragen');
+		expect(outputCount(result, t)).toBe('1 Stelle maskiert, keine Fragen');
 		result.labels.masked_without_decision = 2;
 		expect(outputCount(result, t)).toBe(
-			'1 Stelle maskiert · 2 unsichere Stellen vorsichtshalber maskiert'
+			'1 Stelle maskiert, 2 unsichere Stellen vorsichtshalber maskiert'
 		);
 	});
 });

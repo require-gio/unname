@@ -69,7 +69,7 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	await expect(page.getByText('bisher 2 Stellen gefunden', { exact: false })).toBeVisible();
 	await expect(page.getByText('Namen werden erkannt')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Bisher gefunden' })).toContainText('Namen');
-	await expect(page.getByText('Maskierung: reversibel (Ihr Standard)')).toBeVisible();
+	await expect(page.getByText('Maskierung: Pseudonymisierung (Ihr Standard)')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toHaveCount(0);
 	await expect(page.getByText('Dieses Format wird nicht unterstützt.')).toBeVisible();
 
@@ -80,7 +80,7 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 		'aria-current',
 		'page'
 	);
-	await expect(history).toContainText('PDF · 2 Seiten');
+	await expect(history).toContainText('PDF (2 Seiten)');
 	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
 
 	// The UI only shows the ID, never a path.
@@ -93,6 +93,7 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Bereit zum Prüfen', level: 1 })).toBeVisible();
 	await expect(page.getByText('1 braucht Ihren Blick')).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Dateien' })).not.toContainText('Seiten');
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toHaveAttribute(
 		'href',
 		'/entry/e-1/review'
@@ -201,7 +202,7 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 		.getByRole('heading', { name: 'Pseudonymisiert', exact: true })
 		.locator('../..');
 	await expect(outputCard).toContainText(codeA);
-	await expect(outputCard).toContainText('2 Stellen maskiert · keine Fragen');
+	await expect(outputCard).toContainText('2 Stellen maskiert, keine Fragen');
 
 	// Live masking does not persist; the “when in doubt, mask” rule applies here.
 	const mask = capture.requests.find((a) => a.path === '/text/mask');
@@ -265,7 +266,7 @@ test('Board “1 · New” fits a 13-inch screen without scrolling', async ({ co
 	]) {
 		await page.setViewportSize(viewport);
 		await open(page);
-		await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+		await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 		await page.evaluate(async () => document.fonts.ready);
 		for (const tab of ['Dokumente', 'Text']) {
 			const radio = page.getByRole('radio', { name: tab, exact: true });
@@ -283,13 +284,20 @@ test('Adjust masking changes example and default', async ({ context, page }) => 
 	const { capture } = await harness(context);
 	await open(page);
 
-	await expect(page.getByRole('heading', { name: 'Namen werden pseudonymisiert' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Pseudonymisierung' })).toBeVisible();
 	await page.getByRole('button', { name: 'Maskierung anpassen' }).click();
-	await page.getByRole('radio', { name: /^Irreversibel/ }).click();
+	const all = page.getByRole('switch', { name: 'Absolute Anonymisierung' });
+	await expect(all).toHaveCount(0);
+	await page.getByRole('button', { name: 'Maskierungsarten erklären' }).click();
+	const note = page.getByRole('note');
+	await expect(note).toContainText('Pseudonymisierung');
+	await expect(note).toContainText('Anonymisierung');
+	await note.click();
+	await expect(note).toHaveCount(0);
+	await page.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	await expect(all).toBeVisible();
 
-	await expect(
-		page.getByRole('heading', { name: 'Namen werden irreversibel maskiert' })
-	).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Anonymisierung' })).toBeVisible();
 	await expect
 		.poll(() => capture.requests.find((a) => a.method === 'PUT')?.body)
 		.toEqual({ masking: { ...STANDARD, method: 'irreversible', style: 'placeholder' } });
@@ -302,10 +310,14 @@ test('Sidebar collapses and stays; "?" shows notices', async ({ context, page })
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
 	await expect(page.getByRole('note').filter({ hasText: 'nach 30 Tagen gelöscht' })).toBeVisible();
 	await expect(
-		page.getByRole('note').filter({ hasText: 'ob Namen wiederherstellbar bleiben' })
+		page.getByRole('note').filter({ hasText: 'Bei der Pseudonymisierung' })
 	).toBeVisible();
-	await page.keyboard.press('Escape');
+	await page.getByRole('note').first().click();
 	await expect(page.getByRole('note')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
+	await page.getByRole('radio', { name: 'Text' }).click();
+	await expect(page.getByRole('note')).toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'Text' })).toBeChecked();
 
 	await page.getByRole('button', { name: 'Seitenleiste einklappen' }).click();
 	await expect(page.getByRole('button', { name: 'Seitenleiste ausklappen' })).toBeVisible();
@@ -318,7 +330,7 @@ test('First start shows notices automatically (first-run behavior)', async ({ co
 	await harness(context, { firstStart: true });
 	await open(page);
 
-	const notice = page.getByRole('note').filter({ hasText: 'ob Namen wiederherstellbar bleiben' });
+	const notice = page.getByRole('note').filter({ hasText: 'Bei der Pseudonymisierung' });
 	await expect(notice).toBeVisible();
 	await expect(page.getByRole('note').filter({ hasText: 'nach 30 Tagen gelöscht' })).toBeVisible();
 	// Notices only explain; the page remains usable.

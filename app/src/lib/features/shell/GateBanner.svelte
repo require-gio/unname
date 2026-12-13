@@ -48,7 +48,7 @@
 				<span class={cn('font-semibold', notice.position !== 'failure' && 'text-ink')}
 					>{t(text.title)}</span
 				>
-				· {t(text.text)}
+				<span class="block">{t(text.text)}</span>
 			</p>
 			{#if notice.restart}
 				<Button size="sm" busy={restartRunning} onclick={restart}>{t('gate.restart')}</Button>

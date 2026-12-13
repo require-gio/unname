@@ -5,14 +5,27 @@
 
 	/**
 	 * Layer for all registered help hints; appears once in the layout.
-	 * Escape hides the help again.
+	 * Clicking anywhere or pressing Escape dismisses the hints.
 	 */
+	function dismiss(event: MouseEvent) {
+		if (!help.on || (event.target instanceof Element && event.target.closest('[data-help-toggle]')))
+			return;
+		help.ausschalten();
+	}
+
+	// The Word preview forwards pointer presses, and native selects can consume the click.
+	function dismissOnPress(event: PointerEvent) {
+		if (event.target instanceof HTMLIFrameElement || event.target instanceof HTMLSelectElement) {
+			help.ausschalten();
+		}
+	}
+
 	function hotkey(event: KeyboardEvent) {
 		if (help.on && event.key === 'Escape' && !event.defaultPrevented) help.ausschalten();
 	}
 </script>
 
-<svelte:window onkeydown={hotkey} />
+<svelte:window onkeydown={hotkey} onpointerdowncapture={dismissOnPress} onclickcapture={dismiss} />
 
 {#if help.on}
 	{#each help.marken as mark (mark.id)}

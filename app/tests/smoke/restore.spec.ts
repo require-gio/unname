@@ -264,10 +264,10 @@ test('File from AI: saved, preview, open, save as, delete', async ({ context, pa
 
 	const input = page.getByRole('list', { name: 'Antwort der KI' });
 	await expect(input).toContainText('Zahlungserinnerung_Entwurf.docx');
-	await expect(input).toContainText('von der KI · 24 KB · 4 Codes gefunden');
+	await expect(input).toContainText('von der KI, 24 KB, 4 Codes gefunden');
 	const fresh = output(page).getByRole('list', { name: 'Mit echten Namen' });
 	await expect(fresh).toContainText('Zahlungserinnerung_Entwurf_mit_Namen.docx');
-	await expect(fresh).toContainText('neue Datei · die Datei der KI bleibt unverändert');
+	await expect(fresh).toContainText('Neue Datei. Die Datei der KI bleibt unverändert.');
 	await expect(output(page)).toContainText('Vorschau');
 	await expect(output(page)).toContainText('Sehr geehrte Frau Hofer,');
 	await expect(page.getByRole('status', { name: 'Zählung' })).toContainText('3 Codes ersetzt');

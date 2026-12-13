@@ -102,22 +102,28 @@
 									/>
 								{/snippet}
 								<p class="font-semibold break-words text-ink">{row.title}</p>
-								<dl class="flex flex-col gap-1 text-label text-muted">
-									<div>
-										<dt class="sr-only">{t('history.reference')}</dt>
+								<dl
+									class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-label text-ink-2"
+								>
+									<div class="contents">
+										<dt class="text-muted">{t('history.reference')}</dt>
 										<dd class="font-mono break-all text-ink-2 select-text">#{row.reference}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.column.created')}</dt>
-										<dd>{t('history.info.created', { time: row.created.full })}</dd>
+									<div class="contents">
+										<dt class="text-muted">{t('history.column.created')}</dt>
+										<dd>{row.created.full}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.column.extent')}</dt>
+									<div class="contents">
+										<dt class="text-muted">{t('history.column.extent')}</dt>
 										<dd>{row.extent}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.info.storage')}</dt>
-										<dd>{notice ?? t('history.info.storageUnknown')}</dd>
+									<div class="contents">
+										<dt class="text-muted">{t('history.info.storage')}</dt>
+										<dd>
+											{#each notice ?? [t('history.info.storageUnknown')] as line (line)}
+												<span class="block">{line}</span>
+											{/each}
+										</dd>
 									</div>
 								</dl>
 							</Popover>

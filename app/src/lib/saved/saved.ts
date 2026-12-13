@@ -154,7 +154,7 @@ export function savedLines(
 				id: file.id,
 				number: numberBy(file.id),
 				name: output.name ?? file.name,
-				meta: parts.join(' · '),
+				meta: parts.join(', '),
 				label: output.label ? labelFrom(output.label) : null,
 				inventedNames: output.contains_surrogates ?? false,
 				unchanged: false
@@ -182,8 +182,7 @@ export function savedNum(source: Source): number {
 }
 
 /**
- * “28 places masked · 2 decided by you · 1 resolved by local AI”.
- * Null values are omitted except for masked places.
+ * Omit zero counts except for the total number of masked places.
  */
 export function summary(source: Source, t: Translator): string[] {
 	const outputs = asSaving(source).files.map((file) => file.output);
@@ -267,12 +266,9 @@ export function reportFileName(entry: Pick<Entry, 'title'>, t: Translator): stri
 	return `${t('report.file', { title: title || t('report.title') })}.txt`;
 }
 
-/**
- * “Anonymize”, “Reversible · Invented Names”, “Irreversible · Redact” —
- * how a save masked data, for the export history.
- */
+/** Describe the method used for each save in the export history. */
 export function methodText(masking: MaskingSpec, t: Translator): string {
 	if (masking.anonymize) return t('masking.all');
 	const method = t(masking.method === 'reversible' ? 'masking.reversible' : 'masking.irreversible');
-	return `${method} · ${t(`masking.style.${masking.style}`)}`;
+	return `${method} (${t(`masking.style.${masking.style}`)})`;
 }

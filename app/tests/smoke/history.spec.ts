@@ -53,9 +53,9 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 		navigation(page).getByRole('link', { name: 'Alle Einträge, 20 Einträge' })
 	).toHaveAttribute('href', '/history?view=all');
 	await expect(last(page).getByRole('link')).toHaveCount(3);
-	// Reference distinguishes identical titles.
-	await expect(last(page).getByRole('link').first()).toContainText(`#${ref(0)}`);
-	await expect(last(page).getByRole('link').first()).toContainText('PDF-Scan · 4 Seiten');
+	// Short references are reserved for the full history.
+	await expect(last(page).getByRole('link').first()).not.toContainText(`#${ref(0)}`);
+	await expect(last(page).getByRole('link').first()).toContainText('PDF-Scan (4 Seiten)');
 
 	await navigation(page)
 		.getByRole('link', { name: /^Alle Einträge/ })
@@ -94,6 +94,25 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 	await page.getByRole('searchbox', { name: /suchen/ }).fill('scan');
 	const allowed = new Set(['/entries', '/storage', '/settings', '/health']);
 	expect(capture.requests.filter((a) => !allowed.has(a.path))).toEqual([]);
+});
+
+test('entry details separate the reference, extent, storage and deletion date', async ({
+	context,
+	page
+}) => {
+	await harness(context, { entries: () => many(1) });
+	await open(page, '/history?view=all');
+	const name = `Details zu Dokument #${ref(0)}`;
+	await table(page).getByRole('button', { name }).click();
+	const details = page.getByRole('dialog', { name });
+	await expect(details.locator('dt')).toHaveText(['Referenz', 'Erstellt', 'Umfang', 'Speicherung']);
+	await expect(details.locator('dd').first()).toHaveText(`#${ref(0)}`);
+	await expect(details.getByText('PDF-Scan (4 Seiten)')).toBeVisible();
+	await expect(details.locator('dd').last().locator('span')).toHaveText([
+		/MB gespeichert$/,
+		/^Löschung am /
+	]);
+	await expect(details).not.toContainText('\u00b7');
 });
 
 test('over 50 entries: search also works beyond the first page, counters remain', async ({

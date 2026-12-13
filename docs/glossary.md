@@ -89,7 +89,10 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Stelle | place | a position in a document where a finding sits |
 | Stufe | level | |
 | Stil | style | the masking style (codes, placeholders, …) |
-| Methode | method | reversible or irreversible masking |
+| Methode | method | the selected masking method |
+| Pseudonymisierung | pseudonymisation | recoverable masking (`reversible` in the API) |
+| Anonymisierung | anonymisation | permanent masking of selected categories (`irreversible` in the API) |
+| Absolute Anonymisierung | absolute anonymisation | permanent masking with every category selected. The sidecar assigns the result label after checking residual risk. |
 | Zeile / Spalte | line / column | `line` also names a table row in layout code |
 | Blatt | sheet | |
 | Fenster | window / viewport | `window` for the app window; `viewport` for the visible range in layout code, because `window` is a browser global |

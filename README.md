@@ -101,7 +101,6 @@ is licensed under the MIT license.
 
 This application is too: [LICENSE](LICENSE) (MIT).
 
-The bundled fonts (Instrument Sans, Instrument Serif, Newsreader, JetBrains
-Mono) are licensed under the SIL Open Font License 1.1 and may be redistributed
-— a precondition for putting them into a signed installer. The license texts are
-in [THIRD_PARTY_NOTICES/fonts/](THIRD_PARTY_NOTICES/fonts/).
+Instrument Sans is the app’s interface font. The document previews also bundle
+fonts that match the metrics of the originals. The font manifest and license
+texts are in [THIRD_PARTY_NOTICES/fonts/](THIRD_PARTY_NOTICES/fonts/).

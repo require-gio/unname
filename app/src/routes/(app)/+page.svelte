@@ -81,22 +81,13 @@
 <div
 	class="mx-auto flex max-w-[960px] flex-col gap-4 px-10 pt-8 pb-8 short:gap-3.5 short:pt-6 short:pb-5"
 >
-	<div class="flex max-w-180 flex-col gap-2.5 short:gap-2">
-		<h1
-			class="font-serif text-display font-normal tracking-[-0.015em] text-balance text-ink short:text-[34px] short:leading-[1.04]"
-		>
-			{t('start.title.start')}<em class="text-link">{t('start.title.emphasized')}</em>{t(
-				'start.title.end'
-			)}
-		</h1>
-		<p class="max-w-160 text-lead text-pretty text-muted">{t('start.text')}</p>
-	</div>
+	<h1 class="sr-only">{t('sidebar.new')}</h1>
 
 	<Segmented
 		options={inputKinds}
 		bind:value={start.kind}
 		label={t('start.input')}
-		class="self-start"
+		class="self-center"
 	/>
 
 	{#if start.kind === 'documents'}
@@ -118,9 +109,8 @@
 					<ul class="flex flex-col gap-1 text-label text-muted">
 						{#each dropzone.message.rejected as file, index (index)}
 							<li>
-								<span class="font-medium text-ink">{file.name}</span> · {t(
-									ablehnungsText(file.code)
-								)}
+								<span class="block font-medium text-ink">{file.name}</span>
+								{t(ablehnungsText(file.code))}
 							</li>
 						{/each}
 					</ul>

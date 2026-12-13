@@ -179,8 +179,9 @@
 					hervorgehoben={file.status === 'running'}
 				>
 					{#snippet metaContent()}
-						{file.meta.text}{#if file.meta.questions}{file.meta.text ? ' · ' : ''}<strong
-								class="font-semibold text-amber-ink-2">{file.meta.questions}</strong
+						{file.meta.text}
+						{#if file.meta.questions}
+							<strong class="ml-1.5 font-semibold text-amber-ink-2">{file.meta.questions}</strong
 							>{/if}
 					{/snippet}
 					{#snippet right()}

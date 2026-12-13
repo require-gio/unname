@@ -14,11 +14,12 @@
 		<div class="flex flex-col gap-1">
 			<span class="font-sans text-label font-semibold text-ink">
 				{t(componentText(part).name)}
-				<span class="font-normal text-subtle">· {part.origin} · {part.license}</span>
+				<span class="block font-normal text-subtle">{part.origin} ({part.license})</span>
 			</span>
 			{#each part.files as file (file.path)}
 				<span class="whitespace-nowrap">
-					{file.path}{#if file.url}&nbsp;· {addressShort(file.url)}{/if}
+					{file.path}{#if file.url}
+						<span class="text-subtle">({addressShort(file.url)})</span>{/if}
 				</span>
 				<span class="whitespace-nowrap text-subtle">sha256 {file.sha256}</span>
 			{/each}

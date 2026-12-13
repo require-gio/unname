@@ -118,14 +118,13 @@
 		}
 	}
 
-	/** Example: "11/14/2026, 5:20 PM · Reversible · Codes · 3 files" for a previous saving. */
 	function savingMeta(saving: Saving): string {
 		const parts = [
 			saving.time ? timePoint(new Date(saving.time)) : null,
 			methodText(saving.masking, t),
 			t('historyList.files', { n: savedNum(saving) })
 		];
-		return parts.filter((part) => part !== null).join(' · ');
+		return parts.filter((part) => part !== null).join(', ');
 	}
 
 	const backTarget = $derived(resolve('/(app)/entry/[id]/restore', { id: entry.id }));
@@ -183,11 +182,10 @@
 							<span class="font-mono text-caption text-ink" title={folder}
 								>{folderShort(folder)}</span
 							>
-							·
 						{/if}
-						{t('saved.originals')}
+						<span class="block">{t('saved.originals')}</span>
 						{#if last?.time && earlier.length > 0}
-							· {t('saved.last', { time: timePoint(new Date(last.time)) })}
+							<span class="block">{t('saved.last', { time: timePoint(new Date(last.time)) })}</span>
 						{/if}
 					</span>
 				</div>
@@ -211,9 +209,8 @@
 			>
 				<Icon name="info" size={15} class="mt-0.5 shrink-0" />
 				<span
-					><span class="font-semibold">{t('saved.sinceSaving')}</span> · {t(
-						'saved.sinceSaving.text'
-					)}</span
+					><span class="block font-semibold">{t('saved.sinceSaving')}</span>
+					{t('saved.sinceSaving.text')}</span
 				>
 			</p>
 		{/if}
@@ -240,8 +237,7 @@
 		</ul>
 
 		<p class="flex flex-wrap items-center gap-x-1.5 text-meta text-subtle">
-			<span>{parts.join(' · ')}</span>
-			<span aria-hidden="true">·</span>
+			<span>{parts.join(', ')}</span>
 			<Button
 				variant="link"
 				size="sm"

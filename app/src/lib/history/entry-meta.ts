@@ -4,8 +4,7 @@ import type { MessageKey, Translator } from '#lib/i18n/translate.js';
 import type { Entry, EntryFile, EntryView } from '#lib/sidecar/api.gen.js';
 
 /**
- * Help for entry views: where opening an entry leads, its meta line
- * ("3 Dateien · gespeichert", "Text · kopiert") and a file's state.
+ * Entry views use these helpers for routing, summaries and file status.
  * Navigation and overall history view are in `#lib/history/history.ts`.
  * The title comes from the sidecar and contains no personal names
  * (principle 9); we only display it here.
@@ -56,19 +55,16 @@ function statusKey(entry: Entry): { key: MessageKey; tone: MetaTone } {
 	}
 }
 
-/**
- * "3 files · saved", "text · copied" — and after restore
- * "3 files · 1 restore"
- */
+/** After a restore, its count takes the place of the saved or copied status. */
 export function historyMeta(entry: Entry, t: Translator): { text: string; tone: MetaTone } {
 	const { key, tone } = statusKey(entry);
 	const restored =
 		(entry.restores ?? 0) > 0 &&
 		(key === 'historyList.status.saved' || key === 'historyList.status.copied');
 	const status = restored ? t('historyList.restorations', { n: entry.restores ?? 0 }) : t(key);
-	if (entry.kind === 'text') return { text: `${t('historyList.text')} · ${status}`, tone };
+	if (entry.kind === 'text') return { text: `${t('historyList.text')} (${status})`, tone };
 	const n = entry.files?.length ?? 0;
-	return { text: n > 0 ? `${t('historyList.files', { n })} · ${status}` : status, tone };
+	return { text: n > 0 ? `${t('historyList.files', { n })} (${status})` : status, tone };
 }
 
 /** Is any entry still processing? If so, the history asks. */

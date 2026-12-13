@@ -134,20 +134,20 @@ describe('metadata', () => {
 
 	it('describes single files, batches and texts without inventing counts', () => {
 		expect(entryExtent(entry({ files: [file({ ocr_used: true, pages: 8 })] }), t)).toBe(
-			'PDF-Scan · 8 Seiten'
+			'PDF-Scan (8 Seiten)'
 		);
-		expect(entryExtent(entry({ files: [file({ pages: 1 })] }), t)).toBe('PDF · 1 Seite');
+		expect(entryExtent(entry({ files: [file({ pages: 1 })] }), t)).toBe('PDF (1 Seite)');
 		expect(entryExtent(entry({ files: [file({ format: 'docx', pages: null })] }), t)).toBe('DOCX');
 		expect(entryExtent(entry({ files: [file({ pages: 0 })] }), t)).toBe('PDF');
 		expect(entryExtent(entry({ kind: 'text', files: [] }), t)).toBe('Text');
 		expect(entryExtent(entry({ files: [] }), t)).toBe('Keine Dateien');
 
 		const complete = entry({ files: [file({ pages: 2 }), file({ format: 'docx', pages: 3 })] });
-		expect(entryExtent(complete, t)).toBe('2 Dateien · PDF, DOCX · 5 Seiten');
+		expect(entryExtent(complete, t)).toBe('2 Dateien (PDF, DOCX), 5 Seiten');
 
 		// One unknown page count: no total that only looks complete.
 		const partial = entry({ files: [file({ pages: 2 }), file({ format: 'docx', pages: null })] });
-		expect(entryExtent(partial, t)).toBe('2 Dateien · PDF, DOCX');
+		expect(entryExtent(partial, t)).toBe('2 Dateien (PDF, DOCX)');
 
 		const mixed = entry({
 			files: [
@@ -157,7 +157,7 @@ describe('metadata', () => {
 				file({ format: 'png', ocr_used: true })
 			]
 		});
-		expect(entryExtent(mixed, t)).toBe('4 Dateien · PDF, DOCX +2 weitere · 8 Seiten');
+		expect(entryExtent(mixed, t)).toBe('4 Dateien (PDF, DOCX +2 weitere), 8 Seiten');
 	});
 
 	it('never uses file names', () => {

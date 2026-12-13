@@ -50,6 +50,15 @@ describe('Dictionaries', () => {
 		expect(Object.keys(en).filter((key) => !(key in de))).toEqual([]);
 	});
 
+	it('keeps middle dots out of interface copy', () => {
+		for (const dictionary of [de, en]) {
+			const joined = Object.entries(dictionary).filter(([, message]) =>
+				JSON.stringify(message).includes('\u00b7')
+			);
+			expect(joined).toEqual([]);
+		}
+	});
+
 	it('English is translated, not copied', () => {
 		// Only proper nouns, formats and symbols may be identical.
 		const same = (Object.keys(de) as MessageKey[]).filter((key) => {

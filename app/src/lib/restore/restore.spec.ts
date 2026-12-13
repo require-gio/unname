@@ -109,7 +109,7 @@ describe('File', () => {
 			source: { name: 'Zahlungserinnerung_Entwurf.docx', format: 'docx', size_bytes: 24 * 1024 },
 			counts: counts({ restored: 7, unknown: 1 })
 		} as RestoreFileResponse;
-		expect(fileMeta(file, t)).toBe('von der KI · 24 KB · 8 Codes gefunden');
+		expect(fileMeta(file, t)).toBe('von der KI, 24 KB, 8 Codes gefunden');
 	});
 
 	it('translates error codes from the shell and sidecar into sentences', () => {

@@ -18,7 +18,6 @@ export const en: Record<MessageKey, Message> = {
 	'common.view': 'View',
 	'common.edit': 'Edit',
 	'common.moreSettings': 'More settings',
-	'common.changeStandard': 'Change default',
 	'common.standard': 'Default',
 	'common.back': 'Back',
 	'common.copy': 'Copy',
@@ -26,8 +25,8 @@ export const en: Record<MessageKey, Message> = {
 	// On-demand help
 	'help.show': 'Show help',
 	'help.title': 'Help',
-	'help.start.masking':
-		'This is where you decide whether names stay recoverable – or whether everything is anonymised.',
+	'help.masking.methods':
+		'Pseudonymisation lets you restore names using the local mapping table, for example in an AI reply. Anonymisation permanently masks the details you select.',
 	'help.history.retention':
 		'Entries are deleted after {days} days, together with the stored copies of the originals. You can change this under Settings › History.',
 	'help.history.never':
@@ -37,7 +36,6 @@ export const en: Record<MessageKey, Message> = {
 		'Something missing? Select the text – a small menu only asks what kind it is.',
 	'help.review.mark.page':
 		'Something missing? Drag across the words – double-click takes a word, triple-click the line.',
-	'help.review.menu': 'What gets masked overall is set here under »Masking«.',
 	'help.restore.storage': 'The reply is translated in memory only and never stored.',
 	'help.restore.view':
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
@@ -59,12 +57,12 @@ export const en: Record<MessageKey, Message> = {
 	'historyList.status.saved': 'saved',
 	'historyList.status.copied': 'copied',
 	'historyList.status.failed': 'failed',
-	'historyList.status.irreversible': 'irreversible',
+	'historyList.status.irreversible': 'permanently masked',
 	'historyList.status.level3': 'anonymous',
 	'historyList.status.changed': 'changed since saving',
 	'historyList.notice.size': '{size} stored',
-	'historyList.notice.deletion': 'deleted on {date}',
-	'historyList.notice.never': 'not deleted automatically',
+	'historyList.notice.deletion': 'Deletion on {date}',
+	'historyList.notice.never': 'No automatic deletion',
 	'historyList.text': 'Text',
 	'historyList.restorations': { one: '{n} translation back', other: '{n} translations back' },
 	'historyList.error': 'Your history is not available right now.',
@@ -115,8 +113,7 @@ export const en: Record<MessageKey, Message> = {
 	'history.retry': 'Try again',
 	'history.back': 'Back to history',
 	'history.info.label': 'Details for {title} #{reference}',
-	'history.info.created': 'Created {time}',
-	'history.info.storage': 'Storage and deletion',
+	'history.info.storage': 'Storage',
 	'history.info.storageUnknown': 'Storage use not known right now',
 	'history.rename.action': 'Rename {title} #{reference}',
 	'history.rename.title': 'Rename entry',
@@ -147,23 +144,9 @@ export const en: Record<MessageKey, Message> = {
 	'gate.setup.open': 'Set up',
 
 	// Home (Board “1 · New”)
-	'start.title.start': 'Remove personal data – ',
-	'start.title.emphasized': 'without anything',
-	'start.title.end': ' leaving this device.',
-	'start.text':
-		'Names, addresses, account numbers and more are detected and masked. Beforehand you see exactly what the result will look like.',
 	'start.input': 'What should be protected?',
 	'start.input.documents': 'Documents',
 	'start.input.text': 'Text',
-	'start.mask.reversible.title': 'Names are pseudonymised',
-	'start.mask.reversible.text':
-		'»Sabine Hofer« becomes a code. The real names can be restored later – for example in a reply from an AI.',
-	'start.mask.irreversible.title': 'Names are masked irreversibly',
-	'start.mask.irreversible.text':
-		'»Sabine Hofer« becomes [Name]. This cannot be restored. Places and dates stay as they are.',
-	'start.mask.all.title': 'Documents are anonymised',
-	'start.mask.all.text':
-		'Everything is masked, including places and dates. A file only counts as »anonymous« once the residual risk check finds nothing more.',
 	'start.mask.saveError': 'The masking applies now, but could not be saved as your default.',
 	'start.example.original': 'Invoice.pdf',
 	'start.example.protected': 'Invoice_protected.pdf',
@@ -183,7 +166,7 @@ export const en: Record<MessageKey, Message> = {
 	'text.insert': 'Paste from clipboard',
 	'text.clipboard.empty': 'There is no text on the clipboard.',
 	'text.output.reversible': 'Pseudonymised',
-	'text.output.irreversible': 'Masked irreversibly',
+	'text.output.irreversible': 'Permanently masked',
 	'text.live': 'updates as you type',
 	'text.running': 'updating …',
 	'text.empty': 'Your text appears here – without personal data.',
@@ -283,7 +266,7 @@ export const en: Record<MessageKey, Message> = {
 		one: '{n} code found',
 		other: '{n} codes found'
 	},
-	'restore.file.new': 'new file · the file from the AI stays unchanged',
+	'restore.file.new': 'New file. The original AI file is preserved.',
 	'restore.file.savedIn': 'saved in {place}',
 	'restore.file.noNew': 'No known code – no new file is created.',
 	'restore.file.open': 'Open',
@@ -322,17 +305,17 @@ export const en: Record<MessageKey, Message> = {
 	'restore.file.cloud.go': 'Save anyway',
 
 	// Labels — the sidecar assigns them (`#lib/sidecar/result-policy.ts`)
-	'label.reversible': 'Reversibly masked',
+	'label.reversible': 'Pseudonymised',
 	'label.reversible.explanation':
 		'Codes instead of names. The real names can be restored using the translation table.',
 	'label.reversible.technicalTerm': 'Pseudonymisation',
-	'label.irreversible': 'Irreversibly masked',
+	'label.irreversible': 'Permanently masked',
 	'label.irreversible.explanation':
 		'Placeholders instead of names, not recoverable. Places and dates may still give clues.',
 	'label.irreversible.technicalTerm': 'Redaction – not yet anonymous',
 	'label.level3': 'Anonymous',
 	'label.level3.explanation':
-		'Irreversible with »Anonymise«: everything is masked, including places and dates. Only shown when the residual risk check finds nothing – otherwise it stays »Irreversibly masked«.',
+		'Absolute anonymisation also masks places and dates. A file receives this label when the residual risk check finds no remaining clues.',
 	'label.level3.technicalTerm': 'Anonymisation (only without findings)',
 	'label.inReviewReport': 'In the review report: {technicalTerm}',
 	'label.inventedNames': 'contains invented names',
@@ -340,40 +323,26 @@ export const en: Record<MessageKey, Message> = {
 	// masking
 	'masking.title': 'Masking',
 	'masking.kind': 'Type of masking',
+	'masking.help': 'Explain masking methods',
 	'masking.adjust': 'Adjust masking',
-	'masking.reversible': 'Reversible',
+	'masking.reversible': 'Pseudonymisation',
 	'masking.reversible.short': 'recoverable',
-	'masking.reversible.explanation':
-		'Names become codes. The real names can be restored later – e.g. in a reply from an AI.',
-	'masking.reversible.technicalTerm': 'Technical term: pseudonymisation',
-	'masking.irreversible': 'Irreversible',
+	'masking.irreversible': 'Anonymisation',
 	'masking.irreversible.short': 'not recoverable',
-	'masking.irreversible.explanation':
-		'Names become placeholders such as [Name]. Nobody can restore them.',
-	'masking.irreversible.technicalTerm': 'Technical term: redaction',
-	'masking.all': 'Anonymise',
+	'masking.all': 'Absolute anonymisation',
 	'masking.all.from': 'Mask everything – including places and dates.',
-	'masking.all.fromReversible':
-		'Mask everything – including places and dates. Switching this on changes to »Irreversible«.',
 	'masking.all.on':
 		'Everything is masked, including places and dates. »Anonymous« only appears on the file once the residual risk check finds nothing more.',
-	'masking.all.technicalTerm':
-		'Technical term: anonymisation – only without residual risk findings',
 	'masking.whatGetsMasked': 'What is masked',
 	'masking.personDetails': 'Personal details',
 	'masking.circumstances': 'Circumstances',
 	'masking.circumstances.label': 'Circumstances:',
 	'masking.applies.new': 'Applies to everything new – can be changed while reviewing.',
-	'masking.applies.entry': 'Applies to all {n} files in this entry.',
-	'masking.applies.standard': {
-		one: 'Your default · applies to this file.',
-		other: 'Your default · applies to all {n} files.'
-	},
 	'masking.applies.onlyHere': {
 		one: 'Applies to this file only.',
 		other: 'Applies to these {n} files only.'
 	},
-	'masking.asStandard': 'Use as default',
+	'masking.asStandard': 'Set as default',
 	'masking.asStandard.ok': 'Now also applies to everything new.',
 	'masking.asStandard.error': 'The default could not be saved right now.',
 	'masking.places': {
@@ -381,7 +350,6 @@ export const en: Record<MessageKey, Message> = {
 		one: '{n} spot masked',
 		other: '{n} spots masked'
 	},
-	'masking.share': '{share} % of the text masked',
 	'masking.always': 'always',
 	'masking.whatHappens': 'What is masked?',
 	'masking.style': 'What does the replacement look like?',
@@ -430,32 +398,30 @@ export const en: Record<MessageKey, Message> = {
 	'category.other_indirect.plural': 'other characteristics',
 
 	// questions and decisions (Board “Components”)
-	'question.suspicion': 'Looks like {was} – but was not detected',
-	'question.uncertain': 'Detected as {was} – but uncertain',
-	'question.as.names': 'a name',
-	'question.asA.names': 'a name',
-	'question.as.phone': 'a phone number',
-	'question.asA.phone': 'a phone number',
-	'question.as.email': 'an email address',
-	'question.asA.email': 'an email address',
-	'question.as.contact': 'contact details',
-	'question.asA.contact': 'contact details',
-	'question.as.addresses': 'an address',
-	'question.asA.addresses': 'an address',
-	'question.as.numbers': 'a reference number',
-	'question.asA.numbers': 'a reference number',
-	'question.as.web': 'a web address',
-	'question.asA.web': 'a web address',
-	'question.as.finance_ids': 'an account or ID number',
-	'question.asA.finance_ids': 'an account or ID number',
-	'question.as.organizations': 'a company',
-	'question.asA.organizations': 'a company',
-	'question.as.locations': 'a place',
-	'question.asA.locations': 'a place',
-	'question.as.dates': 'a date',
-	'question.asA.dates': 'a date',
-	'question.as.other_indirect': 'a personal detail',
-	'question.asA.other_indirect': 'a personal detail',
+	'question.suspicion.names': 'Possible name',
+	'question.suspicion.phone': 'Phone number?',
+	'question.suspicion.email': 'Possible email',
+	'question.suspicion.contact': 'Contact details?',
+	'question.suspicion.addresses': 'Possible address',
+	'question.suspicion.numbers': 'Reference number?',
+	'question.suspicion.web': 'Web address?',
+	'question.suspicion.finance_ids': 'ID number?',
+	'question.suspicion.organizations': 'Possible company',
+	'question.suspicion.locations': 'Possible place',
+	'question.suspicion.dates': 'Possible date',
+	'question.suspicion.other_indirect': 'Personal detail?',
+	'question.uncertain.names': 'Check name',
+	'question.uncertain.phone': 'Check phone',
+	'question.uncertain.email': 'Check email',
+	'question.uncertain.contact': 'Check contact',
+	'question.uncertain.addresses': 'Check address',
+	'question.uncertain.numbers': 'Check reference',
+	'question.uncertain.web': 'Check URL',
+	'question.uncertain.finance_ids': 'Check ID',
+	'question.uncertain.organizations': 'Check company',
+	'question.uncertain.locations': 'Check place',
+	'question.uncertain.dates': 'Check date',
+	'question.uncertain.other_indirect': 'Check detail',
 	'question.mask': 'Mask',
 	'question.keep': 'Keep',
 	'question.suggestion': 'Suggestion',
@@ -475,7 +441,7 @@ export const en: Record<MessageKey, Message> = {
 	'ai.short.organization_or_product': 'Company or product',
 	'ai.short.location': 'Place',
 	'ai.short.term': 'Term, not a name',
-	'ai.rationale': '{short} · {percent} %',
+	'ai.rationale': '{short} ({percent}%)',
 	'question.open': { one: '{n} open question', other: '{n} open questions' },
 
 	// codes in document
@@ -544,9 +510,6 @@ export const en: Record<MessageKey, Message> = {
 		'None of the files could be checked. The reasons are shown next to the files.',
 	'detection.masking': 'Masking: {kind}',
 	'detection.masking.standard': 'Masking: {kind} (your default)',
-	'detection.kind.reversible': 'reversible',
-	'detection.kind.irreversible': 'irreversible',
-	'detection.kind.all': 'anonymise',
 	'detection.review': 'Review',
 	'detection.cancelled': 'Detection was cancelled.',
 	'detection.cancelError': 'Cancelling did not work. Please try again.',
@@ -591,10 +554,10 @@ export const en: Record<MessageKey, Message> = {
 	'review.page.error': 'The page image could not be loaded.',
 	'review.page.hidden': 'Invisible text',
 	'review.page.hidden.title': 'Invisible text – not visible in the original but part of the file',
-	'review.page.result': 'Page {n} of {total} · result',
+	'review.page.result': 'Result, page {n} of {total}',
 	'review.flow': 'Word document',
-	'review.flow.original': 'Word document · original',
-	'review.flow.result': 'Word document · result',
+	'review.flow.original': 'Original Word document',
+	'review.flow.result': 'Masked Word document',
 	'review.flow.error': 'The document could not be displayed. It is shown as text.',
 	'review.flow.fonts': {
 		one: 'The font {names} is missing on this device and has been substituted – lines and pages may break differently than in Word.',
@@ -607,7 +570,7 @@ export const en: Record<MessageKey, Message> = {
 	},
 	'review.header.sideBySide.flow': 'Original and result, page by page',
 	'review.grid': 'Table {name}',
-	'review.grid.original': 'Table {name} · original',
+	'review.grid.original': 'Original sheet {name}',
 	'review.grid.sheets': 'Sheets',
 	'review.grid.hidden': 'hidden',
 	'review.grid.conditional':
@@ -617,7 +580,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.grid.error': 'The table could not be displayed. It is shown as text.',
 	'review.grid.loads': 'Loading rows …',
 	'review.header.sideBySide.grid': 'Original and result, cell by cell – scroll together',
-	'review.page.original': 'Page {n} of {total} · original',
+	'review.page.original': 'Original, page {n} of {total}',
 	'review.masking.button': 'Masking: {kind}, {places} – change',
 	'review.zoom.small': 'Zoom out',
 	'review.zoom.larger': 'Zoom in',
@@ -625,7 +588,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.zoom.pageWidth': 'Fit page width',
 	'review.zoom.button': '{value} – fit page width on/off',
 	'review.zoom.width': 'Width',
-	'review.header.original': '{name} · original',
+	'review.header.original': '{name} (original)',
 	'review.header.sideBySide': 'Original and result, paragraph by paragraph – scroll together',
 	'review.header.sideBySide.page': 'Original and result, page by page',
 	'review.column.original': 'Original',
@@ -671,7 +634,6 @@ export const en: Record<MessageKey, Message> = {
 		one: '{n} spot needs your attention',
 		other: '{n} spots need your attention'
 	},
-	'review.open.text': 'Everything else is done.',
 	'review.done.text': 'This file is done.',
 	'review.other.open': {
 		one: 'Something is still open in one other file.',
@@ -684,8 +646,8 @@ export const en: Record<MessageKey, Message> = {
 	'review.acceptAi': 'Accept all AI suggestions',
 	'review.aiResolved': 'Resolved by the local AI',
 	'review.notice.open': {
-		one: '{n} open spot will be masked when saving – better protected when in doubt.',
-		other: '{n} open spots will be masked when saving – better protected when in doubt.'
+		one: '{n} open spot will be masked when saving.',
+		other: '{n} open spots will be masked when saving.'
 	},
 	'review.notice.done': 'All spots decided.',
 	'review.questionsOpen': { one: '{n} question open', other: '{n} questions open' },
@@ -715,7 +677,7 @@ export const en: Record<MessageKey, Message> = {
 	'save.locked.nothing': 'There is no file to save yet.',
 	'save.locked.expired': 'Reload the expired originals first.',
 	'save.locked.unavailable': 'Choose the originals of the unreadable files first.',
-	'save.confirm.title': 'Save irreversibly?',
+	'save.confirm.title': 'Save with permanent masking?',
 	'save.confirm.text': {
 		one: 'The file is masked with no way back.',
 		other: 'The {n} files are masked with no way back.'
@@ -723,7 +685,7 @@ export const en: Record<MessageKey, Message> = {
 	'save.confirm.sequence.names':
 		'The real names will no longer be in the saved files and cannot be restored.',
 	'save.confirm.sequence.original': 'The originals stay unchanged.',
-	'save.confirm.go': 'Save irreversibly',
+	'save.confirm.go': 'Save with permanent masking',
 	'save.error': 'Saving did not work. Nothing was saved.',
 	'save.error.pdf':
 		'»{name}« could not be saved safely: the PDF check still found text that should be gone. Nothing was saved.',
@@ -787,7 +749,7 @@ export const en: Record<MessageKey, Message> = {
 	'returnPath.empty': 'There is no text on the clipboard.',
 	'returnPath.file': 'Or drag a file from the AI here – Word, Excel, Markdown, text',
 	'returnPath.selectFile': 'Choose file',
-	'final.irreversible.title': 'Irreversibly masked – not recoverable',
+	'final.irreversible.title': 'Permanently masked',
 	'final.irreversible.text':
 		'The real names are no longer in these files and cannot be restored. That is why there is nothing to translate back here.',
 	'final.level3.title': 'Anonymous – not recoverable',
@@ -802,7 +764,7 @@ export const en: Record<MessageKey, Message> = {
 	'report.entry.created': 'Created',
 	'report.entry.saved': 'Saved',
 	'report.entry.generated': 'Created with',
-	'report.entry.version': 'unname {version} · {profile}',
+	'report.entry.version': 'unname {version} ({profile})',
 	'report.masking': 'Masking',
 	'report.masking.kind': 'Method',
 	'report.masking.style': 'Replacement style',
@@ -850,7 +812,7 @@ export const en: Record<MessageKey, Message> = {
 		'One or several at once. The originals stay unchanged – protection always goes into a new copy.',
 	'dropzone.files': 'Choose files',
 	'dropzone.folder': 'Whole folder',
-	'dropzone.formats': 'PDF, Word, Excel, CSV, text, photos and scans · up to 50 MB per file',
+	'dropzone.formats': 'PDF, Word, Excel, CSV, text, photos and scans (up to 50 MB per file)',
 	'dropzone.release': 'Release to add',
 	'dropzone.locked': 'Adding files is not possible right now',
 	'dropzone.further': 'Drag more documents here',
@@ -901,9 +863,9 @@ export const en: Record<MessageKey, Message> = {
 	'component.needed': 'required',
 	'component.recommended': 'recommended',
 	'component.installed': 'installed',
-	'component.reviewed': 'downloaded · {size}',
+	'component.reviewed': '{size} downloaded',
 	'component.loads': '{percent} % of {size}',
-	'component.waits': 'waiting · {size}',
+	'component.waits': 'waiting ({size})',
 	'component.skipped': 'not selected',
 
 	// Dialoge
@@ -974,7 +936,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.languages.review': 'Check documents in {language}',
 	'settings.languages.last': 'At least one language stays switched on.',
 	'settings.languages.installed': 'installed',
-	'settings.languages.loads': 'loading · {percent} %',
+	'settings.languages.loads': 'loading ({percent}%)',
 	'settings.languages.load': 'Download language pack …',
 	'settings.languages.continue': 'Resume',
 	'settings.languages.missing':
@@ -1009,7 +971,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.secondOpinion.policy.suggest': 'Nothing – suggestions only',
 	'settings.secondOpinion.policy.suggest.text':
 		'You decide every uncertain spot yourself. The AI shows its guess on each question; »Accept all AI suggestions« accepts them all at once.',
-	'settings.secondOpinion.policy.protect': 'Mask only · recommended',
+	'settings.secondOpinion.policy.protect': 'Mask only (recommended)',
 	'settings.secondOpinion.policy.protect.text':
 		'When the AI clearly recognises a name, a company or a place, it masks the spot itself. Whether something may stay visible is always your call.',
 	'settings.secondOpinion.policy.protect_and_keep': 'Mask and keep',
@@ -1026,8 +988,8 @@ export const en: Record<MessageKey, Message> = {
 		'Whatever stays open is masked when saving – protection wins when in doubt.',
 
 	'settings.models.total': {
-		one: 'on this device · {n} component',
-		other: 'on this device · {n} components'
+		one: '{n} component on this device',
+		other: '{n} components on this device'
 	},
 
 	// Load models (initial setup)
@@ -1042,7 +1004,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.done': '{done} of {total} done',
 	'setup.checksum': 'Every file is checked against its checksum – deviations are discarded.',
 	'setup.fromFile': 'No internet allowed? Install a model package from a file',
-	'setup.start': 'Download · {size}',
+	'setup.start': 'Download {size}',
 	'setup.onlyFile': 'Downloading from the internet is switched off',
 	'setup.ready': 'The required detection models are installed.',
 	'setup.ready.starting': 'Detection is starting – just a moment.',
@@ -1079,13 +1041,13 @@ export const en: Record<MessageKey, Message> = {
 	'models.needed': 'required',
 	'models.required': 'required',
 	'models.line.installed': 'installed',
-	'models.line.started': 'interrupted · {percent} % of {size}',
+	'models.line.started': 'Interrupted at {percent}% of {size}',
 	'models.line.skipped': 'not selected',
-	'models.line.reviewed': 'downloaded · {size}',
+	'models.line.reviewed': '{size} downloaded',
 	'models.line.percent': '{percent} % of {size}',
 	'models.line.review': 'installing …',
 	'models.line.error': 'failed',
-	'models.line.waits': 'waiting · {size}',
+	'models.line.waits': 'waiting ({size})',
 	'models.state.installed': 'installed',
 	'models.state.missing': 'missing',
 	'models.state.partial': 'interrupted',
@@ -1118,7 +1080,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.package.done': 'Model package installed.',
 	'models.notAvailable': 'The models cannot be shown right now.',
 	'models.existing.withoutDownload': 'shipped with the app or available locally',
-	'models.existing.reviewed': 'all confirmed by checksum · last checked {date}',
+	'models.existing.reviewed': 'All checksums verified. Last checked on {date}.',
 	'models.existing.unreviewed': 'confirmed by checksum',
 	'models.review': 'Check now',
 	'models.review.ok': 'All models match their checksums.',
@@ -1296,8 +1258,8 @@ export const en: Record<MessageKey, Message> = {
 		one: 'mapping from {entries} entries',
 		other: 'mappings from {entries} entries'
 	},
-	'settings.table.protected': 'encrypted · only on this device',
-	'settings.table.protected.date': 'encrypted · only on this device · key from {date}',
+	'settings.table.protected': 'Encrypted on this device',
+	'settings.table.protected.date': 'Encrypted on this device with the key from {date}',
 	'settings.table.text':
 		'Everything uses the same table. That is why »Translate back« recognises codes from every entry in your history – and the same name gets the same code everywhere.',
 	'settings.table.retention': 'Delete unused mappings',
@@ -1354,19 +1316,19 @@ export const en: Record<MessageKey, Message> = {
 	'settings.table.password.unequal': 'The two passwords are different.',
 
 	'settings.technical.detection': 'Detection',
-	'settings.technical.gliner': 'GLiNER multi-PII · all languages',
-	'settings.technical.spacy': 'spaCy ({name}) · fallback, German',
+	'settings.technical.gliner': 'GLiNER multi-PII (all languages)',
+	'settings.technical.spacy': 'spaCy ({name}) as the German fallback',
 	'settings.technical.unknown': 'not reported yet',
 	'settings.technical.sentences': 'Sentence splitting',
-	'settings.technical.sentences.value': 'spaCy · de',
+	'settings.technical.sentences.value': 'spaCy (de)',
 	'settings.technical.ocr': 'Text recognition in images',
-	'settings.technical.ocr.value': 'Tesseract · deu, eng',
-	'settings.technical.ocr.tesseract': 'Tesseract {version} · deu, eng',
-	'settings.technical.ocr.vision': 'Apple Vision · revision {revision} · macOS {os} ({build})',
+	'settings.technical.ocr.value': 'Tesseract (deu, eng)',
+	'settings.technical.ocr.tesseract': 'Tesseract {version} (deu, eng)',
+	'settings.technical.ocr.vision': 'Apple Vision (revision {revision}), macOS {os} ({build})',
 	'settings.technical.ocr.vision.short': 'Apple Vision',
 	'settings.technical.ocr.missing': 'not available',
 	'settings.technical.local': 'Local processing',
-	'settings.technical.local.ready': 'ready · on this device only',
+	'settings.technical.local.ready': 'Ready on this device',
 	'settings.technical.local.not': 'not ready',
 	'settings.technical.state.ready':
 		'Version {version}, PID {pid}, port {port}, reachable only via 127.0.0.1.',
@@ -1377,12 +1339,13 @@ export const en: Record<MessageKey, Message> = {
 	'settings.technical.state.starting': 'Process started, handshake still pending.',
 	'settings.technical.state.stopped': 'Process stopped deliberately.',
 	'settings.technical.basis': 'Based on',
-	'settings.technical.basis.value': 'unname {version} · based on Presidio (MIT)',
+	'settings.technical.basis.value': 'unname {version} based on Presidio (MIT)',
 	'settings.technical.diagnostics': 'Copy diagnostic report',
 	'settings.technical.copied': 'Diagnostic report copied – without content from documents.',
 	'settings.technical.developer': 'Developer mode',
 	'settings.technical.process': 'Process',
 	'settings.technical.restarts': 'Restarts',
+	'settings.technical.protocol': 'Protocol',
 	'settings.technical.service': 'Service',
 	'settings.technical.device': 'Device',
 	'settings.technical.worker': 'Document workers',

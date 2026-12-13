@@ -11,7 +11,7 @@ import type { Decision } from './state.js';
  *
  * | state                         | title                | entries                                 |
  * |-------------------------------|----------------------|------------------------------------------|
- * | masked                        | “Name · 6 characters”| Keep only here · Keep all names          |
+ * | masked                        | “Name (6 places)”    | Keep only here, Keep all names           |
  * | question, decided “mask”      | “Masked by you”      | Keep anyway                              |
  * | keep only here                | “Keep only here”     | Mask again                               |
  * | question, decided “keep”      | “Kept by you”        | Mask anyway                              |
@@ -78,7 +78,7 @@ export function codeMenu(segment: Segment, context: MenuContext, t: Translator):
 				entries.push(entry('code.allKeep', 'categoryFrom', { category: t(plural(category)) }));
 			}
 			return {
-				title: `${t(one(category))} · ${t('code.places', { n: context.places })}`,
+				title: `${t(one(category))} (${t('code.places', { n: context.places })})`,
 				entries
 			};
 		}
