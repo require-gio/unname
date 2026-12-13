@@ -160,6 +160,7 @@ describe('Review state', () => {
 		expect(asReview(status)).toEqual({
 			decisions: [{ finding_id: 'f_wachtel', action: 'accept', by: 'ai-suggestion' }],
 			manual: [],
+			redactions: [],
 			unresolved: 'mask'
 		});
 	});
@@ -332,6 +333,21 @@ describe('Second opinion', () => {
 describe('Segments of the review view', () => {
 	// In doubt masked: both open questions also appear in the answer.
 	const result = apply([code(HOFER), code(ADDRESS), code(LEITNER), code(WACHTEL), code(PATTERN)]);
+
+	it('keeps decided findings navigable alongside blacked-out words', () => {
+		const area = { page: 0, x0: 0.1, y0: 0.1, x1: 0.4, y1: 0.5 };
+		const saved = fromSaved({ redactions: [area] }, FINDINGS);
+		const status = decide(saved, 'f_leitner', 'reject');
+		expect(asReview(status).redactions).toEqual([area]);
+		const answer = apply([code(HOFER), code(ADDRESS), code(WACHTEL), code(PATTERN)]);
+		answer.text = answer.text.replace('Herrn', '•••••');
+		const segments = resultSegments(input(status, answer));
+		expect(segments.find((s) => s.id === 'f_leitner')).toMatchObject({
+			text: LEITNER.text,
+			source: { start: LEITNER.start, end: LEITNER.end }
+		});
+		expect(segments.map((s) => s.text).join('')).toContain('••••• Markus Leitner');
+	});
 
 	it('shows codes in result, open questions in original and retained categories', () => {
 		const segments = resultSegments(input(EMPTY_STATE, result));
@@ -576,7 +592,7 @@ describe('Menu at a single location', () => {
 			t
 		);
 		expect(menu?.entries.map((e) => e.action)).toEqual(['onlyHere']);
-		expect(menu?.title).toBe('Konto- oder Ausweisdaten (1 Stelle)');
+		expect(menu?.title).toBe('Konto- oder Ausweisdaten (eine Stelle)');
 	});
 
 	it('recognizes kept places, questions, categories and addenda', () => {
@@ -629,9 +645,10 @@ describe('Detection runs', () => {
 	});
 
 	it('counts "Bisher gefunden" in catalog order without zeros', () => {
-		expect(previousFound({ names: 12, finance_ids: 3, dates: 0 }, t)).toEqual([
+		expect(previousFound({ names: 12, finance_ids: 3, addresses: 1, dates: 0 }, t)).toEqual([
 			{ num: 3, label: 'Konto-, Ausweis- & Zugangsdaten' },
-			{ num: 12, label: 'Namen' }
+			{ num: 12, label: 'Namen' },
+			{ num: 1, label: 'Eine Anschrift' }
 		]);
 	});
 

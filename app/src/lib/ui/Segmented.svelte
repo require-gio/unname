@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { Attachment } from 'svelte/attachments';
 	import type { IconName } from './icons.js';
 
 	export interface SegmentOption<W extends string> {
@@ -7,6 +8,7 @@
 		icon?: IconName;
 		subline?: string;
 		title?: string;
+		attachment?: Attachment<HTMLElement>;
 	}
 </script>
 
@@ -34,6 +36,7 @@
 		variant = 'light',
 		size = 'md',
 		onlyActiveBeschriftet = false,
+		iconsOnly = false,
 		onwechsel,
 		class: className
 	}: {
@@ -43,6 +46,7 @@
 		variant?: 'light' | 'bar' | 'map';
 		size?: 'sm' | 'md' | 'lg';
 		onlyActiveBeschriftet?: boolean;
+		iconsOnly?: boolean;
 		onwechsel?: (value: T) => void;
 		class?: string;
 	} = $props();
@@ -83,12 +87,14 @@
 	{#each options as option (option.value)}
 		<RadioGroup.Item
 			value={option.value}
+			{@attach option.attachment}
 			title={option.title}
-			aria-label={onlyActiveBeschriftet ? option.label : undefined}
+			aria-label={onlyActiveBeschriftet || iconsOnly ? option.label : undefined}
 			class={cn(
 				'inline-flex min-w-0 cursor-pointer items-center font-sans transition-colors',
 				variant !== 'map' && 'whitespace-nowrap',
-				field
+				field,
+				iconsOnly && 'px-2'
 			)}
 		>
 			{#snippet children({ checked })}
@@ -112,7 +118,7 @@
 					{#if option.icon}
 						<Icon name={option.icon} size={iconSize} strokeWidth={1.8} />
 					{/if}
-					{#if !onlyActiveBeschriftet || checked}
+					{#if !iconsOnly && (!onlyActiveBeschriftet || checked)}
 						<span>{option.label}</span>
 					{/if}
 				{/if}

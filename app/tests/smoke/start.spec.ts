@@ -81,7 +81,7 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 		'page'
 	);
 	await expect(history).toContainText('PDF (2 Seiten)');
-	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offen, ein Eintrag' })).toBeVisible();
 
 	// The UI only shows the ID, never a path.
 	const submit = capture.commands.find((b) => b.command === 'submit_inputs');
@@ -90,9 +90,9 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	expect(create?.body).toEqual({ kind: 'documents', masking: JOB });
 
 	done = true;
-	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offen, ein Eintrag' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Bereit zum Prüfen', level: 1 })).toBeVisible();
-	await expect(page.getByText('1 braucht Ihren Blick')).toBeVisible();
+	await expect(page.getByText('Eine Stelle braucht Ihren Blick')).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Dateien' })).not.toContainText('Seiten');
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toHaveAttribute(
 		'href',
@@ -222,7 +222,7 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText(
 		'E-Mail-Entwurf'
 	);
-	await expect(page.getByRole('link', { name: 'Abgeschlossen, 1 Eintrag' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Abgeschlossen, ein Eintrag' })).toBeVisible();
 
 	// Board “1 · New” in text mode, light and dark variants.
 	await page.getByText(/^Kopiert/).waitFor({ state: 'hidden' });
@@ -246,11 +246,16 @@ test('Board “1 · New”: accessible and like the reference, light and dark', 
 
 	// “Zuletzt erstellt” shows the entry timestamps; they follow runtime.
 	const uhrzeiten = [page.getByRole('complementary', { name: 'Verlauf' }).locator('time')];
+	await expect(page.getByText(/Die Originale bleiben unverändert/)).toHaveCount(0);
 	await board(page, '1-new', { mask: uhrzeiten });
 
 	// The help notices belong to the board and must not be interfered with by axe.
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
-	await expect(page.getByRole('note')).toHaveCount(2);
+	await expect(page.getByRole('note')).toHaveCount(4);
+	await expect(
+		page.getByRole('note').filter({ hasText: 'Die Originale bleiben unverändert' })
+	).toBeVisible();
+	await expect(page.getByRole('note').filter({ hasText: 'Ideal für E-Mails' })).toBeVisible();
 	await board(page, '1-new-help', { mask: uhrzeiten });
 });
 
@@ -262,7 +267,8 @@ test('Board “1 · New” fits a 13-inch screen without scrolling', async ({ co
 	for (const viewport of [
 		{ width: 1440, height: 840 },
 		{ width: 1280, height: 740 },
-		{ width: 1536, height: 790 }
+		{ width: 1536, height: 790 },
+		{ width: 1920, height: 1080 }
 	]) {
 		await page.setViewportSize(viewport);
 		await open(page);

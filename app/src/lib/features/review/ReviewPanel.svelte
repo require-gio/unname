@@ -33,6 +33,7 @@
 		onsave,
 		onOtherFolder,
 		ondecide,
+		onshow,
 		onundo,
 		onsuggestions
 	}: {
@@ -52,6 +53,7 @@
 		again?: boolean;
 		onsave: () => void;
 		onOtherFolder: () => void;
+		onshow: (findingId: string) => void;
 		ondecide: (findingId: string, action: Action) => void;
 		onundo: (findingId: string) => void;
 		onsuggestions: () => void;
@@ -63,15 +65,13 @@
 	const byAi = $derived(questions.filter((question) => question.decision?.by === 'ai-suggestion'));
 	const openCount = $derived(questions.filter((question) => !question.decision).length);
 
-	const subline = $derived.by(() => {
-		const sentence = openCount === 0 ? t('review.done.text') : '';
-		if (otherOpen === null) return sentence;
-		const other =
-			otherOpen > 0
+	const subline = $derived(
+		otherOpen === null
+			? ''
+			: otherOpen > 0
 				? t('review.other.open', { n: otherOpen })
-				: t('review.other.done', { n: files - 1 });
-		return [sentence, other].filter(Boolean).join(' ');
-	});
+				: t('review.other.done', { n: files - 1 })
+	);
 
 	function aiBox(question: Question) {
 		const view = aiView(question.finding);
@@ -110,6 +110,15 @@
 	}
 </script>
 
+{#snippet showButton(question: Question)}
+	<button
+		type="button"
+		class="absolute inset-0 cursor-pointer rounded-lg hover:ring-1 hover:ring-accent/50"
+		aria-label={t('question.show', { value: question.finding.text })}
+		onclick={() => onshow(question.finding.id)}
+	></button>
+{/snippet}
+
 {#if open}
 	<aside
 		aria-label={t('review.reviewBar')}
@@ -131,7 +140,10 @@
 				<Spinner size={18} label={t('common.loads')} class="mt-2 text-subtle" />
 			{:else}
 				<div class="flex flex-col gap-2">
-					<h2 class="font-serif text-heading font-normal tracking-[-0.01em]">
+					<h2
+						class="flex items-center gap-2 font-serif text-heading font-normal tracking-[-0.01em]"
+					>
+						{#if openCount === 0}<Icon name="haken" size={22} strokeWidth={2.2} />{/if}
 						{t('review.open.title', { n: openCount })}
 					</h2>
 					{#if subline}<p class="text-ui text-muted">{subline}</p>{/if}
@@ -151,7 +163,7 @@
 				{#if byHand.length > 0}
 					<ul class="flex flex-col gap-2.5">
 						{#each byHand as question (question.finding.id)}
-							<li data-question={question.finding.id}>
+							<li class="relative" data-question={question.finding.id}>
 								{#if question.decision}
 									<DecidedRow
 										value={question.finding.text}
@@ -174,6 +186,7 @@
 										onkeep={() => ondecide(question.finding.id, 'reject')}
 									/>
 								{/if}
+								{@render showButton(question)}
 							</li>
 						{/each}
 					</ul>
@@ -189,22 +202,25 @@
 						</summary>
 						<div class="flex flex-col gap-2">
 							{#each byAi as question (question.finding.id)}
-								<DecidedRow
-									byAi
-									value={question.finding.text}
-									rationale={rationale(question)}
-									result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
-									action={t(
-										question.decision?.action === 'accept'
-											? 'question.anywayKeep'
-											: 'question.maskAnyway'
-									)}
-									onaction={() =>
-										ondecide(
-											question.finding.id,
-											question.decision?.action === 'accept' ? 'reject' : 'accept'
+								<div class="relative" data-question={question.finding.id}>
+									<DecidedRow
+										byAi
+										value={question.finding.text}
+										rationale={rationale(question)}
+										result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
+										action={t(
+											question.decision?.action === 'accept'
+												? 'question.anywayKeep'
+												: 'question.maskAnyway'
 										)}
-								/>
+										onaction={() =>
+											ondecide(
+												question.finding.id,
+												question.decision?.action === 'accept' ? 'reject' : 'accept'
+											)}
+									/>
+									{@render showButton(question)}
+								</div>
 							{/each}
 						</div>
 					</details>

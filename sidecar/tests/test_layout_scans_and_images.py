@@ -573,6 +573,50 @@ def _save(api: _Api, entry: str, masking: dict[str, Any]) -> dict[str, Any]:
     return response.json()
 
 
+def test_freehand_box_removes_scan_pixels_and_omits_the_ocr_word(
+    corpus: dict[str, Path],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    source = corpus["scan.pdf"]
+    ocr = SeeingOcr(source)
+    for api in _harness(tmp_path, ocr):
+        entry, job = _submit(api, source, "application/pdf")
+        layout = api.client.get(f"/jobs/{job}/layout", headers=AUTH).json()
+        text = api.client.get(f"/jobs/{job}/findings", headers=AUTH).json()["text"]
+        page = layout["pages"][0]
+        _, x0, y0, x1, y1, *_ = next(
+            word for word in layout["words"] if text[word[5] : word[6]] == "Lieferschein"
+        )
+        area = {
+            "page": 0,
+            "x0": (x0 - 1) / page["width"],
+            "x1": (x1 + 1) / page["width"],
+            "y0": (y0 - 1) / page["height"],
+            "y1": (y1 + 1) / page["height"],
+        }
+        preview = api.client.post(
+            f"/jobs/{job}/apply",
+            headers=AUTH,
+            json={"masking": CODES, "review": {"redactions": [area]}},
+        )
+        assert preview.status_code == 200, preview.text
+        assert preview.json()["text"].count("Lieferschein") == text.count("Lieferschein") - 1
+        ocr.codes = _code_boxes(preview.json()["placements"])
+        saved = _save(api, entry, CODES)
+        with fitz.open(saved["staged"][0]["path"]) as protected:
+            layer = protected[0].get_text()
+            assert layer.count("Lieferschein") == text.count("Lieferschein") - 1
+            assert "ARMLEHNSTUHL" in layer and "<<" in layer
+            assert protected[0].get_pixmap().pixel(int(x0 + 1), int(y0 + 1)) == (0, 0, 0)
+            # Inspect the underlying raster too. An opaque overlay alone would leave
+            # the scanned word recoverable by extracting the embedded image.
+            (image,) = protected[0].get_images()
+            raster = fitz.Pixmap(protected, image[0])
+            sx, sy = raster.width / page["width"], raster.height / page["height"]
+            clip = fitz.IRect(x0 * sx, y0 * sy, x1 * sx, y1 * sy)
+            assert raster.color_topusage(clip=clip)[0] == 1
+
+
 @pytest.mark.parametrize("masking", [CODES, PLACEHOLDER], ids=["codes", "platzhalter"])
 def test_saving_a_scan_keeps_a_pdf_and_round_trips_through_its_text_layer(
     corpus: dict[str, Path],  # noqa: F811

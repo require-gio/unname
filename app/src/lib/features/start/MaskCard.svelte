@@ -29,7 +29,7 @@
 
 <section
 	aria-labelledby={titleId}
-	class="flex flex-wrap items-center gap-8 rounded-xl border border-line bg-surface px-9 py-6 short:gap-6 short:py-4"
+	class="flex flex-wrap items-start gap-8 rounded-xl border border-line bg-surface px-9 py-6 short:gap-6 short:py-4"
 >
 	<MaskIllustration method={masking.method} all={masking.all} />
 	<div class="flex min-w-0 flex-[1_1_300px] flex-col items-start gap-3 short:gap-2.5">
@@ -38,7 +38,7 @@
 		</h2>
 		<span
 			class="mt-1 inline-flex"
-			{@attach coachmark(1, 'help.masking.methods', { page: 'right' })}
+			{@attach coachmark(3, 'help.masking.methods', { page: 'right' })}
 		>
 			<Popover bind:open label={t('masking.adjust')} class="w-[440px]">
 				{#snippet trigger(props)}

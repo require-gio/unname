@@ -220,11 +220,27 @@ export function resultSegments(input: SegmentInput): Segment[] {
 	const gap = (fromBy: number, fromUntil: number, sourceBy: number, sourceUntil: number) => {
 		if (fromUntil <= fromBy && sourceUntil <= sourceBy) return;
 		const piece = result.text.slice(fromBy, fromUntil);
-		if (piece !== input.text.slice(sourceBy, sourceUntil)) {
-			if (piece) segments.push({ kind: 'plain', text: piece });
+		const source = input.text.slice(sourceBy, sourceUntil);
+		if (piece === source) {
+			segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
 			return;
 		}
-		segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
+		if (input.status.redactions.length) {
+			// A rectangle replaces one Unicode character per bullet. Keep the
+			// original UTF-16 ranges for nearby decisions and sidebar navigation.
+			const before = Array.from(source);
+			const after = Array.from(piece);
+			if (after.length === before.length && after.every((c, i) => c === '•' || c === before[i])) {
+				let offset = 0;
+				for (const segment of pad(input.text, rest, sourceBy, sourceUntil)) {
+					const end = offset + Array.from(segment.text).length;
+					segments.push({ ...segment, text: after.slice(offset, end).join('') });
+					offset = end;
+				}
+				return;
+			}
+		}
+		if (piece) segments.push({ kind: 'plain', text: piece });
 	};
 
 	let fromCursor = 0;

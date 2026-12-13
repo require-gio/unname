@@ -728,3 +728,75 @@ test('Keyboard: Alt+N shows question in page view, zoom and page width', async (
 	await page.getByRole('button', { name: 'Verkleinern' }).click();
 	await expect(page.getByRole('toolbar').getByText('110 %')).toBeVisible();
 });
+
+test('Sidebar clicks reveal the matching question and decided row without changing the decision', async ({
+	context,
+	page
+}) => {
+	const { capture } = await layoutHarness(context, 3);
+	await open(page, '/entry/e-1/review');
+	await pageLoaded(page);
+	const scroller = page.getByRole('tabpanel');
+	const question = page.locator('[data-page="0"] g[data-id="f_tel"]');
+	const card = page.locator('[data-question="f_tel"]');
+	const jump = card.getByRole('button', { name: /im Dokument anzeigen/ });
+	const end = () => scroller.evaluate((element) => (element.scrollTop = element.scrollHeight));
+	await end();
+	await expect(question).not.toBeInViewport();
+	const calls = () => capture.requests.filter((r) => r.path === '/jobs/j-1/apply').length;
+	const count = calls();
+	await jump.click();
+	await expect(question).toBeInViewport();
+	await expect(question.locator('rect.stroke-accent').first()).toBeVisible();
+	expect(calls()).toBe(count);
+	await card.getByRole('button', { name: 'Maskieren' }).click();
+	await expect(card.getByRole('button', { name: 'Ändern' })).toBeVisible();
+	await end();
+	await jump.click();
+	await expect(question).toBeInViewport();
+});
+
+test('Freehand redaction on a later page at zoom requires confirmation and can be removed', async ({
+	context,
+	page
+}) => {
+	const { capture } = await layoutHarness(context, 3);
+	await open(page, '/entry/e-1/review');
+	await pageLoaded(page);
+	await page.getByRole('button', { name: 'Vergrößern' }).click();
+	const tool = page.getByRole('radio', { name: 'Bereich schwärzen' });
+	await tool.click();
+	await expect(tool).toBeChecked();
+	const surface = page.locator('[data-page="1"] [data-drawing]');
+	await surface.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	const frame = (await surface.boundingBox())!;
+	await page.mouse.move(frame.x + frame.width * 0.6, frame.y + frame.height * 0.55);
+	await page.mouse.down();
+	await page.mouse.move(frame.x + frame.width * 0.2, frame.y + frame.height * 0.4, { steps: 4 });
+	await page.mouse.up();
+	const box = page.locator('[data-page="1"] [data-redaction]');
+	await expect(box).toBeVisible();
+	const lastAreas = () => {
+		const last = capture.requests.filter((r) => r.path === '/jobs/j-1/apply').at(-1);
+		return (last?.body as { review: { redactions: unknown[] } })?.review.redactions;
+	};
+	await expect.poll(lastAreas).toEqual([
+		{
+			page: 1,
+			x0: expect.closeTo(0.2),
+			y0: expect.closeTo(0.4),
+			x1: expect.closeTo(0.6),
+			y1: expect.closeTo(0.55)
+		}
+	]);
+	await page.keyboard.press('Escape');
+	await expect(tool).not.toBeChecked();
+	await page.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
+	const dialog = page.getByRole('alertdialog');
+	await expect(dialog).toContainText('dauerhaft geschwärzt');
+	await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+	await box.click();
+	await dialog.getByRole('button', { name: 'Schwärzung entfernen' }).click();
+	await expect(box).toHaveCount(0);
+	await expect.poll(lastAreas).toEqual([]);
+});

@@ -61,7 +61,14 @@ from .masking import MaskingSpec, counts_by_category, label_facts
 from .processing import ProcessingResult
 from .profiles import runtime_entity_type
 from .services import PhaseOneServices
-from .workflow import WorkflowError, audit_decisions, dry_run, review_state, sync_entry
+from .workflow import (
+    WorkflowError,
+    audit_decisions,
+    dry_run,
+    review_redactions,
+    review_state,
+    sync_entry,
+)
 
 #: Suffix for the protected copy name, in the app language.
 NAME_SUFFIX = {"de": "_geschützt", "en": "_protected"}
@@ -207,7 +214,9 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
                     ) from error
                 review = submitted.get(item.id) or _stored_review(entry, item.id)
                 review = review.model_copy(update={"unresolved": "mask"})
-                result, _ = dry_run(services, text, detection, spec, review)
+                result, _ = dry_run(
+                    services, text, detection, spec, review, review_redactions(record, review)
+                )
                 plan = output_plan(
                     item.name,
                     document_format=item.format,
@@ -227,7 +236,7 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
                 )
 
             for part in prepared:
-                if part.result.applied_findings:
+                if part.result.applied_findings or part.result.redactions.areas:
                     part.exported = _export(services, part, staging)
 
         committed = services.vault().commit(
@@ -295,6 +304,7 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
 def _stored_review(entry: Entry, file_id: str) -> ReviewIn:
     stored = entry.review.get(file_id, FileReview())
     return ReviewIn(
+        redactions=list(stored.redactions),
         decisions=[
             ReviewDecisionIn(finding_id=item.finding_id, action=item.action, by=item.by)
             for item in stored.decisions
@@ -322,6 +332,9 @@ def _export(services: PhaseOneServices, part: _Prepared, staging: Path) -> Expor
         try:
             return _export_document(services, part, destination)
         except ReadbackError:
+            if part.result.redactions.areas:
+                # A text fallback cannot represent a manually redacted page.
+                raise
             # Image contains a code that is not reliably readable by humans or AI;
             # fall back to plain text and note the change in the view.
             part.plan = text_fallback(part.plan)
@@ -402,6 +415,7 @@ def _origins(review: Any) -> dict[str, int]:
 
     user = sum(1 for item in review.decisions if item.by == "user")
     ai = sum(1 for item in review.decisions if item.by == "ai-suggestion")
+    user += len(review.redactions)
     user += sum(1 for item in review.manual if item.corrects_finding_id is None)
     return {"user": user, "ai": ai}
 
@@ -425,14 +439,15 @@ def _file_output(spec: MaskingSpec, part: _Prepared) -> FileOutput:
         label=facts["label"] if exported is not None else None,
         contains_surrogates=bool(facts["contains_surrogates"]),
         protection_level=int(facts["protection_level"]),
-        masked=len(result.applied_findings),
+        masked=len(result.applied_findings) + len(result.redactions.areas),
+        redacted_areas=len(result.redactions.areas),
         masked_by_category=counts_by_category(report.applied_counts_by_entity),
         masked_by_entity=dict(report.applied_counts_by_entity),
         decided_by_user=origins["user"],
         decided_by_ai=origins["ai"],
         masked_without_decision=report.unresolved_masked_count,
         kept_here=int(facts["kept_here_count"]),
-        added_by_hand=report.manual_added_count,
+        added_by_hand=report.manual_added_count + len(result.redactions.areas),
         adjusted=report.adjusted_span_count,
         residual_risk=result.residual_risk.status.value,
         residual_classes=tuple(str(item) for item in result.residual_risk.classes),

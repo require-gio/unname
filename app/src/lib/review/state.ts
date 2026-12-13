@@ -1,6 +1,6 @@
 import type { MessageKey } from '#lib/i18n/translate.js';
 import { categoryForType } from '#lib/masking/catalog.js';
-import type { FileReview, FindingOut, ReviewIn } from '#lib/sidecar/api.gen.js';
+import type { FileReview, FindingOut, RedactionArea, ReviewIn } from '#lib/sidecar/api.gen.js';
 
 /**
  * Review state for a file in the review view.
@@ -38,9 +38,10 @@ export interface ManualEntry {
 export interface ReviewState {
 	readonly decisions: Readonly<Record<string, Decision>>;
 	readonly manual: readonly ManualEntry[];
+	readonly redactions: readonly RedactionArea[];
 }
 
-export const EMPTY_STATE: ReviewState = { decisions: {}, manual: [] };
+export const EMPTY_STATE: ReviewState = { decisions: {}, manual: [], redactions: [] };
 
 export type StateResult =
 	{ ok: true; status: ReviewState } | { ok: false; reason: MessageKey; status: ReviewState };
@@ -87,7 +88,7 @@ export function fromSaved(
 			end: entry.end,
 			...(entry.corrects_finding_id ? { corrected: entry.corrects_finding_id } : {})
 		}));
-	return { decisions, manual };
+	return { decisions, manual, redactions: review.redactions ?? [] };
 }
 
 /**
@@ -105,7 +106,7 @@ function aiEntschieden(findings: readonly FindingOut[]): ReviewState {
 			decisions[finding.id] = { action: assessment.suggestion, by: 'ai-suggestion' };
 		}
 	}
-	return Object.keys(decisions).length > 0 ? { decisions, manual: [] } : EMPTY_STATE;
+	return Object.keys(decisions).length > 0 ? { ...EMPTY_STATE, decisions } : EMPTY_STATE;
 }
 
 export function asReview(status: ReviewState): ReviewIn {
@@ -115,6 +116,7 @@ export function asReview(status: ReviewState): ReviewIn {
 			action: action,
 			by: by
 		})),
+		redactions: [...status.redactions],
 		manual: status.manual.map((entry) => ({
 			entity_type: entry.type,
 			start: entry.start,
@@ -140,6 +142,7 @@ export function undo(status: ReviewState, findingId: string): ReviewState {
 	const decisions = { ...status.decisions };
 	delete decisions[findingId];
 	return {
+		...status,
 		decisions,
 		// A boundary correction without a discarded target was rejected by the sidecar.
 		manual: status.manual.filter((entry) => entry.corrected !== findingId)
@@ -156,7 +159,7 @@ export function removeManualEntry(status: ReviewState, id: string): ReviewState 
 	if (!entry.corrected) return { ...status, manual };
 	const decisions = { ...status.decisions };
 	delete decisions[entry.corrected];
-	return { decisions, manual };
+	return { ...status, decisions, manual };
 }
 
 /**
@@ -291,6 +294,7 @@ export function correctBoundary(
 	return {
 		ok: true,
 		status: {
+			...status,
 			decisions: {
 				...status.decisions,
 				[findingId]: { action: 'reject', by: 'user' }

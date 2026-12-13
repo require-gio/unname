@@ -124,7 +124,7 @@ test('over 50 entries: search also works beyond the first page, counters remain'
 	await open(page, '/history?view=all');
 
 	await expect(table(page).getByRole('row')).toHaveCount(51);
-	await expect(page.getByText('60 Einträge', { exact: true })).toBeVisible();
+	await expect(page.getByText('60 Einträge', { exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Weitere anzeigen' }).click();
 	await expect(table(page).getByRole('row')).toHaveCount(61);
 	await expect(page.getByRole('button', { name: 'Weitere anzeigen' })).toHaveCount(0);
@@ -136,7 +136,7 @@ test('over 50 entries: search also works beyond the first page, counters remain'
 	const search = page.getByRole('searchbox', { name: /suchen/ });
 	await search.fill(`#${ref(57).toLowerCase()}`);
 	await expect(table(page).getByRole('row')).toHaveCount(2);
-	await expect(page.getByText('1 von 60 Einträgen')).toBeVisible();
+	await expect(page.getByText('Einer von 60 Einträgen')).toBeVisible();
 	await expect(table(page)).toContainText('Referenz stimmt genau');
 	await expect(
 		navigation(page).getByRole('link', { name: 'Alle Einträge, 60 Einträge' })

@@ -136,7 +136,7 @@ describe('metadata', () => {
 		expect(entryExtent(entry({ files: [file({ ocr_used: true, pages: 8 })] }), t)).toBe(
 			'PDF-Scan (8 Seiten)'
 		);
-		expect(entryExtent(entry({ files: [file({ pages: 1 })] }), t)).toBe('PDF (1 Seite)');
+		expect(entryExtent(entry({ files: [file({ pages: 1 })] }), t)).toBe('PDF (eine Seite)');
 		expect(entryExtent(entry({ files: [file({ format: 'docx', pages: null })] }), t)).toBe('DOCX');
 		expect(entryExtent(entry({ files: [file({ pages: 0 })] }), t)).toBe('PDF');
 		expect(entryExtent(entry({ kind: 'text', files: [] }), t)).toBe('Text');

@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
@@ -27,6 +27,7 @@ from .detection import (
     replace_back_to_front,
 )
 from .detection.pipeline import compact_value, iter_value_occurrences
+from .redactions import NO_REDACTIONS, RedactionPlan
 from .residual_risk import (
     ResidualRiskAnalyzer,
     ResidualRiskClass,
@@ -670,9 +671,16 @@ class ProcessingReport:
 
 
 @dataclass(frozen=True, slots=True)
-class ProcessingResult:
+class DocumentEdits:
+    """All edits used by placement, rendering and document export."""
+
     text: str
     applied_findings: tuple[AppliedFinding, ...]
+    redactions: RedactionPlan = field(default=NO_REDACTIONS, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingResult(DocumentEdits):
     residual_risk: ResidualRiskResult
     report: ProcessingReport
     offset_encoding: str = OFFSET_ENCODING
@@ -772,6 +780,7 @@ class TextProcessor:
         request: ProcessingRequest,
         *,
         commit: bool = True,
+        redactions: RedactionPlan = NO_REDACTIONS,
     ) -> ProcessingResult:
         """Compute the cleaned text.
 
@@ -874,6 +883,15 @@ class TextProcessor:
             manual_applied[item.entity_type] += 1
         selected.extend(repetitions)
 
+        # Do this after repetition expansion so a box affects only this occurrence,
+        # and before any code or surrogate can be staged in the translation table.
+        if redactions.areas:
+            selected = [
+                replace(item, mode=ProcessingMode.MASK, reversibility=Reversibility.NONE)
+                if redactions.covers(item.finding.start, item.finding.end)
+                else item
+                for item in selected
+            ]
         _validate_selected(selected, request)
         staging = None if commit else _Staging()
         plans = tuple(
@@ -881,7 +899,7 @@ class TextProcessor:
             for item in selected
         )
         cleaned_text = replace_back_to_front(
-            text,
+            redactions.masked_text(text),
             (
                 SpanReplacement(
                     plan.selected.finding.start,
@@ -901,6 +919,7 @@ class TextProcessor:
             request,
             selected,
             residual,
+            area_count=len(redactions.areas),
             kept_plain_entities=kept_plain,
             unresolved_suspicion_entities=unresolved_suspicion_entities,
         )
@@ -925,6 +944,7 @@ class TextProcessor:
             applied_findings=applied,
             residual_risk=residual,
             report=report,
+            redactions=redactions,
             pending_mappings=staging.pending if staging is not None else (),
         )
 
@@ -1306,20 +1326,25 @@ def _build_facts(
     selected: Sequence[_SelectedFinding],
     residual: ResidualRiskResult,
     *,
+    area_count: int,
     kept_plain_entities: Mapping[str, int],
     unresolved_suspicion_entities: Mapping[str, int],
 ) -> ProcessingFacts:
     mode_counts_counter = Counter(item.mode for item in selected)
-    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     by_entity: dict[str, Counter[ProcessingMode]] = {}
+    reversibility_by_mode = {item.mode: item.reversibility for item in selected}
+    irreversible = Counter(
+        item.entity_type for item in selected if item.reversibility is Reversibility.NONE
+    )
     for item in selected:
         by_entity.setdefault(item.entity_type, Counter())[item.mode] += 1
-    reversibility_by_mode = {
-        mode: next(item.reversibility for item in selected if item.mode is mode)
-        for mode in effective_modes
-    }
+    if area_count:
+        mode_counts_counter[ProcessingMode.MASK] += area_count
+        by_entity["AREA"] = Counter({ProcessingMode.MASK: area_count})
+        reversibility_by_mode[ProcessingMode.MASK] = Reversibility.NONE
+        irreversible["AREA"] = area_count
+    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     reversibilities = tuple(item.reversibility for item in selected)
-    irreversible = tuple(item for item in selected if item.reversibility is Reversibility.NONE)
     plaintext_entities = (
         set(request.overrides.keep_plain)
         | set(kept_plain_entities)
@@ -1340,9 +1365,7 @@ def _build_facts(
         has_reversible_changes=any(
             reversibility is not Reversibility.NONE for reversibility in reversibilities
         ),
-        has_irreversible_changes=any(
-            reversibility is Reversibility.NONE for reversibility in reversibilities
-        ),
+        has_irreversible_changes=bool(irreversible),
         has_vault_reversible_changes=any(
             reversibility is Reversibility.VAULT for reversibility in reversibilities
         ),
@@ -1357,13 +1380,11 @@ def _build_facts(
             )
             for item in selected
         ),
-        only_anonymization_eligible_modes=bool(selected)
-        and all(item.mode.anonymization_eligible for item in selected),
+        only_anonymization_eligible_modes=bool(effective_modes)
+        and all(mode.anonymization_eligible for mode in effective_modes),
         contains_surrogates=any(item.mode is ProcessingMode.SURROGATE for item in selected),
-        irreversible_count=len(irreversible),
-        irreversible_counts_by_entity=MappingProxyType(
-            dict(sorted(Counter(item.entity_type for item in irreversible).items()))
-        ),
+        irreversible_count=irreversible.total(),
+        irreversible_counts_by_entity=MappingProxyType(dict(sorted(irreversible.items()))),
         # Conservative: configured exceptions and confirmed plaintext findings,
         # plus any remaining suspicion spots, prevent a privacy guarantee.
         has_plaintext_overrides=bool(plaintext_entities),
@@ -1443,6 +1464,7 @@ __all__ = [
     "ENTITY_MINIMUM_LEVEL",
     "OFFSET_ENCODING",
     "AppliedFinding",
+    "DocumentEdits",
     "FindingKind",
     "ProcessingError",
     "ProcessingFacts",

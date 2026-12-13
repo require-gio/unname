@@ -564,7 +564,7 @@
 				<CoachMark number={1} page="bottom" text={t('help.masking.methods')} />
 				<CoachMark number={2} page="top" text={t('help.restore.storage')} />
 				<CoachMark number={3} page="right" text={t('help.review.mark')} />
-				<CoachMark number={4} page="left" text={t('help.history.retention', { days: 30 })} />
+				<CoachMark number={4} page="left" text={t('help.history.retention', { n: 30 })} />
 			</div>
 		</Chapter>
 		<Chapter title="Icon">

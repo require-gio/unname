@@ -188,9 +188,9 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 	const count = page.getByRole('status', { name: 'Zählung' });
 	await expect(count).toContainText('3 Codes ersetzt');
 	await expect(count).toContainText('2 von hier');
-	await expect(count).toContainText('1 aus »Mietvertrag (Scan)«');
+	await expect(count).toContainText('Einer aus »Mietvertrag (Scan)«');
 	await expect(count).toContainText(
-		'1 unbekannt – nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel'
+		'Ein Code unbekannt – nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel'
 	);
 	// Show board for restore step 5.
 	await board(page, '5-restore');

@@ -12,7 +12,6 @@
 	import { CATALOG, type CategoryId } from '#lib/masking/catalog.js';
 	import { sourceSection } from '#lib/review/selection.js';
 	import { anchorFrom, rectReference, schweben, type Reference } from '#lib/review/dom.js';
-	import { protectedName } from '#lib/review/detection.js';
 	import {
 		readTextPosition,
 		textAnchorRect,
@@ -41,7 +40,8 @@
 		LayoutPagedResponse,
 		EntryView,
 		LayoutSheetRowsResponse,
-		OccurrencesResponse
+		OccurrencesResponse,
+		RedactionArea
 	} from '#lib/sidecar/api.gen.js';
 	import {
 		fetchLayoutDocument,
@@ -71,6 +71,7 @@
 	import FileTabs from './FileTabs.svelte';
 	import FloatingBar, { type View } from './FloatingBar.svelte';
 	import DocxViewer from './layout/DocxViewer.svelte';
+	import type { RedactionTool } from './layout/RedactionLayer.svelte';
 	import PageViewer from './layout/PageViewer.svelte';
 	import PageFaithfulViewer from './layout/PageFaithfulViewer.svelte';
 	import TableViewer from './layout/TableViewer.svelte';
@@ -166,6 +167,7 @@
 			pendingPosition = sameFile
 				? { page: view?.page ?? 1, anchor: view?.anchor ?? null }
 				: { page: 1, anchor: null };
+			cursor = 'select';
 			restoredFile = file.id;
 			restoredEntry = entryView.id;
 			entryView.updateView({
@@ -184,6 +186,7 @@
 	});
 
 	function setRepresentation(value: string): void {
+		cursor = 'select';
 		rememberPosition();
 		const position = entryView.view;
 		representation =
@@ -389,6 +392,26 @@
 	let flowViewer = $state<ReturnType<typeof DocxViewer>>();
 	let gridViewer = $state<ReturnType<typeof TableViewer>>();
 
+	let cursor = $state<'select' | 'redact'>('select');
+	let removing = $state.raw<RedactionArea | null>(null);
+	const tool = $derived.by((): RedactionTool | undefined => {
+		const file = currentFile;
+		if (!file || !pagesView || spaceKey) return undefined;
+		return {
+			drawing: cursor === 'redact',
+			areas: file.status.redactions,
+			add(area) {
+				entryView.addRedaction(file, area);
+				toast(t('review.redaction.added'), {
+					action: { label: t('review.undo'), onClick: () => entryView.removeRedaction(file, area) }
+				});
+			},
+			remove(area) {
+				removing = area;
+			}
+		};
+	});
+
 	/* Selection menu (add later, expand, search) */
 	interface SelectionState {
 		mode: 'addLater' | 'expand' | 'shorten' | 'search';
@@ -495,7 +518,10 @@
 	}
 
 	const current = $derived(currentFile ? entryView.current(currentFile) : true);
-	const places = $derived(maskedPlaces(currentFile?.result ?? null, questionsList));
+	const places = $derived(
+		maskedPlaces(currentFile?.result ?? null, questionsList) +
+			(currentFile?.status.redactions.length ?? 0)
+	);
 	const count = $derived(
 		(findings?.counts.by_category ?? {}) as Partial<Record<CategoryId, number>>
 	);
@@ -543,12 +569,7 @@
 								: 'review.header.sideBySide'
 			);
 		}
-		const info = currentFile.info;
-		const name =
-			visible === 'original'
-				? t('review.header.original', { name: info.name })
-				: protectedName(info.name, { addition: t('save.addition') });
-		return info.pages ? `${name}, ${t('file.pages', { n: info.pages })}` : name;
+		return '';
 	});
 
 	const notice = $derived(
@@ -1012,7 +1033,7 @@
 	function decide(findingId: string, action: Action): void {
 		if (!currentFile) return;
 		entryView.decide(currentFile, findingId, action);
-		activeQuestion = findingId;
+		void showQuestion(findingId);
 	}
 
 	function acceptSuggestions(): void {
@@ -1033,15 +1054,26 @@
 			toast(t('review.open.title', { n: 0 }));
 			return;
 		}
-		const id = question.finding.id;
-		activeQuestion = id;
 		setBar(true);
-		void tick().then(async () => {
-			// The grid cell may not yet be in the DOM; scroll to it first.
-			if (gridView) await gridViewer?.show(id);
-			inDocument(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
+		void showQuestion(question.finding.id, true);
+	}
+
+	async function showQuestion(id: string, focusCard = false): Promise<void> {
+		pendingPosition = null;
+		pendingFocus = null;
+		placeOpen = false;
+		closeSelection(false);
+		activeQuestion = id;
+		await tick();
+		// A virtualised grid may need to load a different sheet before the cell exists.
+		const target = gridView
+			? await gridViewer?.show(id)
+			: inDocument(`[data-id="${CSS.escape(id)}"]`);
+		if (activeQuestion !== id) return;
+		target?.scrollIntoView({ block: 'center', inline: 'nearest' });
+		if (focusCard) {
 			document.querySelector<HTMLElement>(`[data-question="${CSS.escape(id)}"] button`)?.focus();
-		});
+		}
 	}
 
 	/* -- Keyboard ---------------------------------------------------------- */
@@ -1061,6 +1093,10 @@
 				openAddLater();
 				return;
 			}
+		}
+		if (event.key === 'Escape' && cursor === 'redact' && !removing && !maskingOpen) {
+			cursor = 'select';
+			return;
 		}
 		if (event.key === 'Escape' && selection) {
 			event.preventDefault();
@@ -1183,7 +1219,7 @@
 >
 	<section
 		aria-label={t('review.document')}
-		class="relative flex min-w-0 flex-[999_1_520px] flex-col bg-canvas"
+		class="@container/viewer relative flex min-w-0 flex-[999_1_520px] flex-col bg-canvas"
 	>
 		<!--
 			The top bar visually floats over the document but appears earlier in the DOM.
@@ -1267,7 +1303,7 @@
 						class="flex flex-wrap items-baseline gap-x-1.5 text-meta text-muted"
 						{@attach coachmark(1, 'help.review.code', { page: 'bottom' })}
 					>
-						<span>{header}</span>
+						{#if header}<span>{header}</span>{/if}
 						{#if currentFile?.findings && !current && !currentFile.applyError}
 							<span role="status" class="text-subtle">{t('review.updated')}</span>
 						{/if}
@@ -1499,6 +1535,7 @@
 									original={pagesOriginal}
 									result={pagesResult}
 									placements={currentFile.result?.placements}
+									{tool}
 									active={(placeOpen ? place?.segment.id : undefined) ??
 										activeQuestion ??
 										undefined}
@@ -1602,6 +1639,8 @@
 			bind:zoom
 			bind:pageWidth
 			pageWidthPossible={layoutView}
+			canRedact={pagesView && !!input}
+			bind:cursor
 			bind:menuOpen={maskingOpen}
 			bind:bar={barElement}
 			kind={kindLabel}
@@ -1633,7 +1672,11 @@
 		onsave={() => startSave()}
 		onOtherFolder={() => startSave(true)}
 		ondecide={decide}
-		onundo={(id) => currentFile && entryView.undo(currentFile, id)}
+		onshow={showQuestion}
+		onundo={(id) => {
+			if (currentFile) entryView.undo(currentFile, id);
+			void showQuestion(id);
+		}}
 		onsuggestions={acceptSuggestions}
 	/>
 </div>
@@ -1678,10 +1721,34 @@
 <p id={tastaturId} class="sr-only">{t('review.keyboard')}</p>
 
 <ConfirmDialog
+	bind:open={
+		() => removing !== null,
+		(value) => {
+			if (!value) removing = null;
+		}
+	}
+	title={t('review.redaction.remove.title')}
+	description={t('review.redaction.remove.text')}
+	confirm={t('review.redaction.remove')}
+	onconfirm={() => {
+		if (removing && currentFile) entryView.removeRedaction(currentFile, removing);
+	}}
+/>
+
+<ConfirmDialog
 	bind:open={confirmOpen}
 	title={t('save.confirm.title')}
-	description={t('save.confirm.text', { n: entryView.prepareFiles.length })}
-	sequences={[t('save.confirm.sequence.names'), t('save.confirm.sequence.original')]}
+	description={entryView.hasRedactions
+		? t('save.confirm.redactions')
+		: t('save.confirm.text', { n: entryView.prepareFiles.length })}
+	sequences={[
+		t(
+			entryView.masking.method === 'reversible'
+				? 'save.confirm.mixed'
+				: 'save.confirm.sequence.names'
+		),
+		t('save.confirm.sequence.original')
+	]}
 	confirm={t('save.confirm.go')}
 	onconfirm={() => void save(true, otherFolder)}
 />

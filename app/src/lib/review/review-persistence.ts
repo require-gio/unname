@@ -16,6 +16,7 @@ export function reviewIsStored(request: ApplyRequest, entry: Entry, fileId: stri
 				by: item.by ?? 'user'
 			}))
 			.sort((left, right) => left.finding_id.localeCompare(right.finding_id)),
+		redactions: (value?.redactions ?? []).map(({ page, x0, y0, x1, y1 }) => [page, x0, y0, x1, y1]),
 		manual: (value?.manual ?? [])
 			.map((item) => ({
 				entity_type: item.entity_type,

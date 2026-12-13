@@ -19,9 +19,9 @@ describe('translate', () => {
 	});
 
 	it('selects plural form according to language rules', () => {
-		expect(translate('de', 'historyList.files', { n: 1 })).toBe('1 Datei');
+		expect(translate('de', 'historyList.files', { n: 1 })).toBe('Eine Datei');
 		expect(translate('de', 'historyList.files', { n: 3 })).toBe('3 Dateien');
-		expect(translate('en', 'historyList.files', { n: 1 })).toBe('1 file');
+		expect(translate('en', 'historyList.files', { n: 1 })).toBe('One file');
 	});
 
 	it('has a custom form for zero', () => {

@@ -13,7 +13,6 @@ page image. Checks:
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +31,9 @@ from presidio_sidecar.layout import build_layout
 from presidio_sidecar.placement import plan_replacements, untouched_words
 from presidio_sidecar.processing import (
     AppliedFinding,
+    DocumentEdits,
     FindingKind,
     ProcessingMode,
-    ProcessingResult,
     Reversibility,
 )
 from presidio_sidecar.services import PhaseOneServices
@@ -170,18 +169,10 @@ def test_image_placements_are_in_pixels(corpus: dict[str, Path]) -> None:  # noq
 # -- View = Export --------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class _Processing:
-    """What plan and export read from the apply result: text and replacements."""
-
-    text: str
-    applied_findings: tuple[AppliedFinding, ...]
-
-
-def _processing(text: str, value: str, code: str) -> ProcessingResult:
+def _processing(text: str, value: str, code: str) -> DocumentEdits:
     start = text.index(value)
     output = text[:start] + code + text[start + len(value) :]
-    return _Processing(  # type: ignore[return-value]
+    return DocumentEdits(
         text=output,
         applied_findings=(
             AppliedFinding(

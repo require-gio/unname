@@ -112,13 +112,19 @@ describe('Saved view', () => {
 		expect(summary(saved, t)).toEqual([
 			'19 Stellen maskiert',
 			'2 von Ihnen entschieden',
-			'1 von der lokalen KI geklärt',
-			'1 im Zweifel maskiert'
+			'eine von der lokalen KI geklärt',
+			'eine im Zweifel maskiert'
 		]);
 		const withoutDecision = entry([
 			file('j-1', 'a.pdf', output({ decided_by_user: 0, masked_without_decision: 0 }))
 		]);
 		expect(summary(withoutDecision, t)).toEqual(['13 Stellen maskiert']);
+	});
+
+	it('shows the count once for a single file and keeps its output notices', () => {
+		const single = entry([file('j-1', 'Rechnung.pdf', output({ redacted_areas: 1 }))]);
+		expect(savedLines(single, t)[0].meta).toBe('ein Bereich dauerhaft geschwärzt');
+		expect(summary(single, t)[0]).toBe('13 Stellen maskiert');
 	});
 
 	it('shows restore only when something can be restored', () => {

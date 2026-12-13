@@ -148,7 +148,9 @@ export function savedLines(
 				}
 			];
 		}
-		const parts = [t('masking.places', { n: output.masked ?? 0 }), ...outputNotices(output, t)];
+		const parts = outputNotices(output, t);
+		// For a single file the summary already shows this exact count.
+		if (saving.files.length > 1) parts.unshift(t('masking.places', { n: output.masked ?? 0 }));
 		return [
 			{
 				id: file.id,
@@ -172,6 +174,7 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 	const parts: string[] = [];
 	if (output.readback_failed) parts.push(t('saved.fallback'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
+	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
 	return parts;
 }

@@ -98,6 +98,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Fenster | window / viewport | `window` for the app window; `viewport` for the visible range in layout code, because `window` is a browser global |
 | Zurück | back / restore | `back` for navigation (button, icon); `restore` for the feature |
 | Stand | state | `status` when the bare word would clash with Svelte's `$state` |
+| Schwärzung | redaction | Permanently removes content inside a marked area. |
 | Übermalung | overpaint | the black or white area drawn over a masked place |
 | Trennstelle | hyphenation point | |
 | Fachbegriff | technical term | |

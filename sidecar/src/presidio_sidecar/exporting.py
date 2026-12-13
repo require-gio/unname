@@ -56,6 +56,7 @@ from .placement import (
     plan_replacements,
     untouched_words,
 )
+from .redactions import PageArea
 
 # Redactions in PyMuPDF remove every character with a non-empty bounding-box
 # overlap. The compact glyph geometry prevents closely adjacent lines from being
@@ -363,6 +364,7 @@ class ImageRedaction:
     rect: tuple[int, int, int, int]
     fill: tuple[int, int, int] = (0, 0, 0)
     text: ImageText | None = None
+    freehand: bool = False
 
     def __post_init__(self) -> None:
         if len(self.rect) != 4 or not all(
@@ -446,6 +448,7 @@ def export_redacted_pdf(
     destination: Path | str,
     redactions: Iterable[PdfRedaction],
     *,
+    areas: Sequence[PageArea] = (),
     retained_text: Iterable[PdfRetainedText] = (),
     text_layer: Iterable[PdfTextLayerWord] = (),
     ocr_backend: OcrBackend | None = None,
@@ -466,7 +469,9 @@ def export_redacted_pdf(
         suffixes={".pdf"},
     )
     requested = tuple(redactions)
-    if not requested or not all(isinstance(item, PdfRedaction) for item in requested):
+    if (not requested and not areas) or not all(
+        isinstance(item, PdfRedaction) for item in requested
+    ):
         raise ExportValidationError("PDF-Export braucht mindestens eine gueltige Redaktion.")
     retained = tuple(retained_text)
     if not all(isinstance(item, PdfRetainedText) for item in retained):
@@ -498,9 +503,17 @@ def export_redacted_pdf(
             placed: dict[PdfRedaction, PdfRedaction] = {}
             # Codes on scanned pages set the text layer first, in reading order.
             codes: list[_PendingText] = []
-            for page_index, page_redactions in grouped.items():
+            boxes: dict[int, list[fitz.Rect]] = defaultdict(list)
+            for area in areas:
+                if not 0 <= area.page < document.page_count:
+                    raise ExportValidationError("Ungültige Seite für die Schwärzung.")
+                boxes[area.page].append(fitz.Rect(area.rect))
+            for page_index in sorted(grouped.keys() | boxes.keys()):
                 placed |= redact_pdf_page(
-                    document.load_page(page_index), page_redactions, scan_codes=codes
+                    document.load_page(page_index),
+                    grouped[page_index],
+                    areas=boxes[page_index],
+                    scan_codes=codes,
                 )
             requested = tuple(placed.get(item, item) for item in requested)
 
@@ -519,6 +532,7 @@ def export_redacted_pdf(
         verification = verify_redacted_pdf(
             temporary,
             (item.finding_text for item in requested),
+            areas=areas,
             positioned_redactions=requested,
             required_redactions=(item for item in requested if item.replacement),
             retained_text=retained,
@@ -615,6 +629,7 @@ def redact_pdf_page(
     redactions: Sequence[PdfRedaction],
     *,
     scan_codes: list[_PendingText] | None = None,
+    areas: Sequence[fitz.Rect] = (),
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Edit a page in memory: remove content, then draw areas and replacements.
 
@@ -629,7 +644,14 @@ def redact_pdf_page(
     """
 
     _validate_pdf_redaction_sources(page, redactions)
-    protected = _protected_pdf_words(page, redactions)
+    protected = tuple(
+        (box, word)
+        for box, word in _protected_pdf_words(page, redactions)
+        if not any(box.intersects(area) for area in areas)
+    )
+    for area in areas:
+        # Unlike line-based masks, remove the entire area, including vector art and pixels.
+        page.add_redact_annot(area, fill=False, cross_out=False)
     # Typography of the places: read before removal.
     styles = page_styles(page)
     for item in redactions:
@@ -647,8 +669,10 @@ def redact_pdf_page(
     if not applied:
         raise ExportError("PyMuPDF hat keine PDF-Redaktion angewendet.")
     placed = _draw_pdf_replacements(
-        page, redactions, [box for box, _ in protected], styles, scan_codes=scan_codes
+        page, redactions, [box for box, _ in protected] + list(areas), styles, scan_codes=scan_codes
     )
+    for area in areas:
+        page.draw_rect(area, color=None, fill=(0, 0, 0), width=0, overlay=True)
     _verify_protected_pdf_words(page, protected)
     return placed
 
@@ -824,6 +848,7 @@ def verify_redacted_pdf(
     *,
     positioned_redactions: Iterable[PdfRedaction] = (),
     required_redactions: Iterable[PdfRedaction] = (),
+    areas: Sequence[PageArea] = (),
     retained_text: Iterable[PdfRetainedText] = (),
     ocr_redactions: Iterable[PdfRedaction] = (),
     ocr_backend: OcrBackend | None = None,
@@ -842,7 +867,7 @@ def verify_redacted_pdf(
     supplied_required = tuple(required_redactions)
     retained = tuple(retained_text)
     supplied_ocr = tuple(ocr_redactions)
-    if not fragments or not all(
+    if (not fragments and not areas) or not all(
         isinstance(fragment, str) and fragment.strip() for fragment in fragments
     ):
         raise ExportValidationError("PDF-Pruefung braucht nicht-leere Resttextfragmente.")
@@ -854,7 +879,7 @@ def verify_redacted_pdf(
         raise ExportValidationError("PDF-OCR-Pruefung braucht positionierte Redaktionen.")
     if not all(isinstance(item, PdfRetainedText) for item in retained):
         raise ExportValidationError("Beibehaltener PDF-Text braucht positionierte Regionen.")
-    if retained and not positioned:
+    if retained and not positioned and not areas:
         raise ExportValidationError(
             "PDF-Klartextausnahmen brauchen lokal pruefbare Redaktionsboxen."
         )
@@ -939,6 +964,17 @@ def verify_redacted_pdf(
                 if pixmap.width < 1 or pixmap.height < 1 or not pixmap.samples:
                     raise PdfVerificationError("Eine PDF-Seite konnte nicht gerendert werden.")
                 rendered_pages += 1
+                for area in areas:
+                    if area.page != page.number:
+                        continue
+                    rect = fitz.Rect(area.rect)
+                    if page.get_text("text", clip=rect).strip():
+                        raise PdfVerificationError("Text in einer Schwärzung ist weiterhin lesbar.")
+                    # Inspect the interior, excluding antialiased boundary pixels.
+                    shown = rect * page.rotation_matrix
+                    x, y = int((shown.x0 + shown.x1) / 2), int((shown.y0 + shown.y1) / 2)
+                    if min(shown.width, shown.height) >= 3 and any(pixmap.pixel(x, y)):
+                        raise PdfVerificationError("Die Schwärzung fehlt in der gespeicherten PDF.")
 
             for item in retained:
                 if item.page_index >= document.page_count:
@@ -1159,7 +1195,7 @@ def verify_redacted_pdf(
     return ExportVerification(
         rendered_pages=rendered_pages,
         text_extraction_checked=True,
-        verified_targets=len(fragments),
+        verified_targets=len(fragments) + len(areas),
         readback_checked=len(readback),
     )
 
@@ -1562,6 +1598,8 @@ def draw_image_redactions(image: Image.Image, redactions: Sequence[ImageRedactio
     _validate_image_rectangles(image.size, redactions)
     draw = ImageDraw.Draw(image)
     for item in redactions:
+        if item.freehand:
+            continue
         left, top, right, bottom = item.rect
         draw.rectangle((left, top, right - 1, bottom - 1), fill=item.fill)
     # Texts after all areas: No area may cut into a code.
@@ -1581,6 +1619,11 @@ def draw_image_redactions(image: Image.Image, redactions: Sequence[ImageRedactio
             anchor="ls",
         )
         image.paste(text.color, (left, top, right, bottom), mask)
+    # A user-drawn box always takes precedence, even over a neighbouring code.
+    # OCR verification will block the export if this makes a code unreadable.
+    for item in redactions:
+        if item.freehand:
+            image.paste((0, 0, 0), item.rect)
 
 
 def export_plain_text(

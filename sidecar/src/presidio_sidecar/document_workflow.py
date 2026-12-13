@@ -39,7 +39,8 @@ from .extraction import (
     TextSegment,
 )
 from .placement import TextStyle
-from .processing import AppliedFinding, ProcessingMode, ProcessingResult
+from .processing import AppliedFinding, DocumentEdits, ProcessingMode
+from .redactions import PageArea
 
 
 class DocumentWorkflowError(ExportValidationError):
@@ -60,7 +61,7 @@ def export_processed_document(
     *,
     document: ExtractedDocument | None,
     source_text: str,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
     pdf_retained_spans: tuple[tuple[int, int], ...] = (),
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
@@ -81,22 +82,25 @@ def export_processed_document(
         DocumentFormat.CSV,
     }:
         return export_plain_text(source, destination, processing.text)
-    if not changes:
+    if not changes and not processing.redactions.areas:
         raise DocumentWorkflowError(
             "Ein formatgetreuer Export ohne angewendete Ersetzung ist nicht erforderlich."
         )
     if document.format is DocumentFormat.PDF:
-        redactions = _pdf_redactions(document, source_text, changes, source)
+        redactions = _pdf_redactions(document, source_text, changes, source) if changes else ()
         return export_redacted_pdf(
             source,
             destination,
             redactions,
+            areas=processing.redactions.areas,
             retained_text=_pdf_retained_text(
                 document,
                 source_text,
-                pdf_retained_spans,
+                tuple(
+                    span for span in pdf_retained_spans if not processing.redactions.covers(*span)
+                ),
             ),
-            text_layer=_pdf_text_layer(document, source_text, changes),
+            text_layer=_pdf_text_layer(document, source_text, changes, processing.redactions.spans),
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
             ocr_dpi=pdf_ocr_dpi,
@@ -117,7 +121,7 @@ def export_processed_document(
         return export_redacted_image(
             source,
             destination,
-            _image_redactions(document, source_text, changes),
+            _image_redactions(document, source_text, changes, processing.redactions.areas),
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
         )
@@ -129,7 +133,7 @@ def docx_result_bytes(
     *,
     document: ExtractedDocument,
     source_text: str,
-    processing: ProcessingResult | None,
+    processing: DocumentEdits | None,
 ) -> bytes:
     """In-memory result DOCX of the apply state.
 
@@ -145,7 +149,7 @@ def docx_result_bytes(
 
 def replacement_spans(
     source_text: str,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
 ) -> tuple[tuple[int, int, str], ...]:
     """Source range (Python offsets) and replacement text per applied location."""
 
@@ -158,7 +162,7 @@ def replacement_spans(
 def pdf_retained_spans(
     source_text: str,
     detection: DetectionResult,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
 ) -> tuple[tuple[int, int], ...]:
     """Detected spans intentionally kept in the current review state.
 
@@ -194,7 +198,7 @@ def pdf_retained_spans(
     return tuple(sorted(retained))
 
 
-def _changes(source_text: str, processing: ProcessingResult) -> tuple[_Change, ...]:
+def _changes(source_text: str, processing: DocumentEdits) -> tuple[_Change, ...]:
     changes: list[_Change] = []
     source_offsets = Utf16Offsets(source_text)
     output_offsets = Utf16Offsets(processing.text)
@@ -417,7 +421,7 @@ def pdf_page_geometry(source: Path, page_index: int) -> PageGeometry:
 def plan_placements(
     document: ExtractedDocument | None,
     source_text: str,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
     page_geometry: Callable[[int], PageGeometry],
     source: Path | None = None,
 ) -> list[dict[str, object]]:
@@ -468,9 +472,17 @@ def plan_placements(
         redactions = [redaction for _, redaction in page_entries]
         words = [fitz.Rect(word) for word in geometry.words]
         keep = untouched_words(words, [fitz.Rect(item.rect) for item in redactions])
+        areas = [
+            fitz.Rect(item.rect) for item in processing.redactions.areas if item.page == page_index
+        ]
         plans = plan_replacements(
             fitz.Rect(0, 0, geometry.width, geometry.height),
-            [words[index] for index in keep],
+            [
+                words[index]
+                for index in keep
+                if not any(words[index].intersects(area) for area in areas)
+            ]
+            + areas,
             redactions,
             geometry.styles,
         )
@@ -498,7 +510,7 @@ def plan_placements(
 def pdf_result_redactions(
     document: ExtractedDocument | None,
     source_text: str,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
     source: Path,
 ) -> tuple[PdfRedaction, ...]:
     """The redactions that saving would set for this state.
@@ -523,7 +535,7 @@ def pdf_result_redactions(
 def image_result_redactions(
     document: ExtractedDocument | None,
     source_text: str,
-    processing: ProcessingResult,
+    processing: DocumentEdits,
 ) -> tuple[ImageRedaction, ...]:
     """The pixel redactions that saving would draw for this state.
 
@@ -540,9 +552,9 @@ def image_result_redactions(
         except ExportValidationError:
             continue
         mappable.append(change)
-    if not mappable:
+    if not mappable and not processing.redactions.areas:
         return ()
-    return _image_redactions(document, source_text, tuple(mappable))
+    return _image_redactions(document, source_text, tuple(mappable), processing.redactions.areas)
 
 
 def image_page_geometry(document: ExtractedDocument) -> PageGeometry:
@@ -757,6 +769,7 @@ def _image_redactions(
     document: ExtractedDocument,
     source_text: str,
     changes: tuple[_Change, ...],
+    areas: tuple[PageArea, ...] = (),
 ) -> tuple[ImageRedaction, ...]:
     """Pixel redactions according to the placement plan – the same as in the view.
 
@@ -778,14 +791,16 @@ def _image_redactions(
         for change in changes
         for redaction in _image_change_redactions(document, source_text, change)
     ]
-    if not redactions:
+    if not redactions and not areas:
         raise DocumentWorkflowError("Bildexport hat keine Redaktionsboxen.")
     geometry = image_page_geometry(document)
     words = [fitz.Rect(word) for word in geometry.words]
     keep = untouched_words(words, [fitz.Rect(item.rect) for item in redactions])
+    boxes = [fitz.Rect(item.rect) for item in areas]
     plans = plan_replacements(
         fitz.Rect(0, 0, geometry.width, geometry.height),
-        [words[index] for index in keep],
+        [words[index] for index in keep if not any(words[index].intersects(box) for box in boxes)]
+        + boxes,
         redactions,
     )
 
@@ -819,6 +834,7 @@ def _image_redactions(
                 text=text,
             )
         )
+    result.extend(ImageRedaction(rect=pixels(box), freehand=True) for box in boxes)
     return tuple(result)
 
 
@@ -826,6 +842,7 @@ def _pdf_text_layer(
     document: ExtractedDocument,
     source_text: str,
     changes: tuple[_Change, ...],
+    redacted_spans: tuple[tuple[int, int], ...] = (),
 ) -> tuple[PdfTextLayerWord, ...]:
     """The OCR words that remain after masking.
 
@@ -834,7 +851,7 @@ def _pdf_text_layer(
     Pages with a text layer have no OCR words and remain untouched.
     """
 
-    spans = sorted((change.start, change.end) for change in changes)
+    spans = sorted([*redacted_spans, *((change.start, change.end) for change in changes)])
     starts = [start for start, _ in spans]
     reach: list[int] = []
     for _, end in spans:

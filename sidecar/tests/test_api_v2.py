@@ -228,7 +228,7 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
         documents_title(
             [TitleSource("Handwerkerrechnung_Meier.pdf"), TitleSource("Brief_Meier.docx")]
         )
-        == "Rechnung + 1 weitere"
+        == "Rechnung + ein weiteres Dokument"
     )
     assert documents_title([TitleSource("a.pdf"), TitleSource("b.pdf")]) == "2 Dokumente"
     # A detected company name is not a document type.
@@ -487,7 +487,7 @@ def test_entry_with_multiple_files_shows_progress_and_findings(api: Harness) -> 
 
     entry = api.client.get(f"/entries/{entry_id}", headers=AUTH).json()
     # Use the document type for the title, never the filename.
-    assert entry["title"] == "Rechnung + 1 weitere"
+    assert entry["title"] == "Rechnung + ein weiteres Dokument"
     assert "Hofer" not in entry["title"]
 
     findings = api.client.get(f"/jobs/{file_ids[0]}/findings", headers=AUTH).json()

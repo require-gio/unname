@@ -27,8 +27,11 @@ export const en: Record<MessageKey, Message> = {
 	'help.title': 'Help',
 	'help.masking.methods':
 		'Pseudonymisation lets you restore names using the local mapping table, for example in an AI reply. Anonymisation permanently masks the details you select.',
-	'help.history.retention':
-		'Entries are deleted after {days} days, together with the stored copies of the originals. You can change this under Settings › History.',
+	'help.history.retention': {
+		one: 'Entries are deleted after one day, together with the stored copies of the originals. You can change this under Settings › History.',
+		other:
+			'Entries are deleted after {n} days, together with the stored copies of the originals. You can change this under Settings › History.'
+	},
 	'help.history.never':
 		'Entries stay, with the stored copies of the originals, until you delete them. You can change this under Settings › History.',
 	'help.review.code': 'Click a code to keep that spot. Hovering over it shows the original.',
@@ -51,7 +54,7 @@ export const en: Record<MessageKey, Message> = {
 	'historyList.today': 'Today',
 	'historyList.yesterday': 'Yesterday',
 	'historyList.empty': 'Nothing in your history yet.',
-	'historyList.files': { one: '{n} file', other: '{n} files' },
+	'historyList.files': { one: 'One file', other: '{n} files' },
 	'historyList.status.processing': 'checking',
 	'historyList.status.review': 'to review',
 	'historyList.status.saved': 'saved',
@@ -64,13 +67,13 @@ export const en: Record<MessageKey, Message> = {
 	'historyList.notice.deletion': 'Deletion on {date}',
 	'historyList.notice.never': 'No automatic deletion',
 	'historyList.text': 'Text',
-	'historyList.restorations': { one: '{n} translation back', other: '{n} translations back' },
+	'historyList.restorations': { one: 'one translation back', other: '{n} translations back' },
 	'historyList.error': 'Your history is not available right now.',
 
 	// history: navigation and overview
 	'history.title': 'History',
 	'history.nav.label': 'Entries',
-	'history.nav.count': { one: '{label}, {n} entry', other: '{label}, {n} entries' },
+	'history.nav.count': { one: '{label}, one entry', other: '{label}, {n} entries' },
 	'history.scope.open': 'Open',
 	'history.scope.completed': 'Completed',
 	'history.scope.all': 'All entries',
@@ -82,12 +85,12 @@ export const en: Record<MessageKey, Message> = {
 	'history.status.saved': 'Saved',
 	'history.status.copied': 'Copied',
 	'history.format.scan': '{format} scan',
-	'history.format.more': { one: '+{n} more', other: '+{n} more' },
-	'history.pages': { one: '{n} page', other: '{n} pages' },
+	'history.format.more': { one: '+one more', other: '+{n} more' },
+	'history.pages': { one: 'one page', other: '{n} pages' },
 	'history.extent.empty': 'No files',
 	'history.reference': 'Reference',
-	'history.count': { one: '{n} entry', other: '{n} entries' },
-	'history.result.filtered': { one: '{shown} of {n} entry', other: '{shown} of {n} entries' },
+	'history.result.shown': { one: 'One', other: '{n}' },
+	'history.result.filtered': { one: '{shown} of one entry', other: '{shown} of {n} entries' },
 	'history.search.label': 'Search by title, reference, date or format',
 	'history.search.placeholder': 'Title, reference, date …',
 	'history.search.clear': 'Clear search',
@@ -172,7 +175,7 @@ export const en: Record<MessageKey, Message> = {
 	'text.empty': 'Your text appears here – without personal data.',
 	'text.questions.no': 'no questions',
 	'text.questions.masked': {
-		one: '{n} uncertain spot masked as a precaution',
+		one: 'One uncertain spot masked as a precaution',
 		other: '{n} uncertain spots masked as a precaution'
 	},
 	'text.restore': 'Translate a reply back',
@@ -197,7 +200,7 @@ export const en: Record<MessageKey, Message> = {
 		'The text itself is not stored – only the fact that it was copied.',
 	'file.ready': 'ready to review',
 	'file.photo': 'Photo of a document',
-	'file.previousFound': { one: '{n} spot found so far', other: '{n} spots found so far' },
+	'file.previousFound': { one: 'One spot found so far', other: '{n} spots found so far' },
 	'file.cancelled': 'cancelled',
 	'file.expired': 'expired',
 	'file.unavailable': 'no longer readable',
@@ -237,14 +240,17 @@ export const en: Record<MessageKey, Message> = {
 	'restore.error': 'The codes could not be translated back right now.',
 	'restore.tooLarge': 'The reply is too long. As a file, it works.',
 	'restore.count': 'Count',
-	'restore.codes': { one: '{n} code', other: '{n} codes' },
+	'restore.codes': { one: 'One code', other: '{n} codes' },
 	'restore.replaced': 'replaced',
-	'restore.here': '{n} from here',
-	'restore.from': '{n} from »{title}«',
-	'restore.further': '{n} from other entries',
-	'restore.earlier': { one: '{n} from an earlier entry', other: '{n} from earlier entries' },
-	'restore.changed': '{n} of them spelled differently',
-	'restore.unknown': '{n} unknown',
+	'restore.here': { one: 'One from here', other: '{n} from here' },
+	'restore.from': { one: 'One from »{title}«', other: '{n} from »{title}«' },
+	'restore.further': { one: 'One from other entries', other: '{n} from other entries' },
+	'restore.earlier': { one: 'One from an earlier entry', other: '{n} from earlier entries' },
+	'restore.changed': {
+		one: 'One of them spelled differently',
+		other: '{n} of them spelled differently'
+	},
+	'restore.unknown': { one: 'One unknown', other: '{n} unknown' },
 	'restore.unknown.reason': 'not in the translation table: another device or an older key',
 	'restore.noCode': 'No code found – there is nothing in the reply to translate back.',
 	'restore.asFile': 'Save as file',
@@ -253,7 +259,10 @@ export const en: Record<MessageKey, Message> = {
 	'restore.saved': 'Saved.',
 	'restore.saveError': 'The reply could not be saved.',
 	'restore.copied': 'Copied – with the real names.',
-	'restore.copied.local': 'Copied – only on this Mac, removed again in {minuten} minutes.',
+	'restore.copied.local': {
+		one: 'Copied – only on this Mac, removed again in one minute.',
+		other: 'Copied – only on this Mac, removed again in {n} minutes.'
+	},
 	'restore.file.drop': 'Drag the file from the AI here',
 	'restore.file.formats':
 		'Word, Excel, Markdown or text. The codes are replaced directly in the file; the formatting stays.',
@@ -263,7 +272,7 @@ export const en: Record<MessageKey, Message> = {
 	'restore.file.byAi': 'from the AI',
 	'restore.file.found': {
 		zero: 'no code found',
-		one: '{n} code found',
+		one: 'One code found',
 		other: '{n} codes found'
 	},
 	'restore.file.new': 'New file. The original AI file is preserved.',
@@ -276,7 +285,7 @@ export const en: Record<MessageKey, Message> = {
 	'restore.file.shortened': 'The preview shows the beginning; the file contains everything.',
 	'restore.file.several': 'One file is translated back at a time – here, the first one.',
 	'restore.file.notReplaceable': {
-		one: '{n} code sits in a place that cannot be replaced safely (such as a field or sheet name).',
+		one: 'One code sits in a place that cannot be replaced safely (such as a field or sheet name).',
 		other: '{n} codes sit in places that cannot be replaced safely (such as fields or sheet names).'
 	},
 	'restore.file.saved': 'Saved – the file from the AI is unchanged.',
@@ -347,7 +356,7 @@ export const en: Record<MessageKey, Message> = {
 	'masking.asStandard.error': 'The default could not be saved right now.',
 	'masking.places': {
 		zero: 'No spot masked',
-		one: '{n} spot masked',
+		one: 'One spot masked',
 		other: '{n} spots masked'
 	},
 	'masking.always': 'always',
@@ -366,6 +375,16 @@ export const en: Record<MessageKey, Message> = {
 	'masking.style.remove.explanation': 'the spot disappears entirely',
 
 	// categories — chip, singular in menu title, plural in “Keep all …”
+	'detection.single.finance_ids': 'One account, ID or access detail',
+	'detection.single.names': 'One name',
+	'detection.single.addresses': 'One address',
+	'detection.single.contact': 'One contact',
+	'detection.single.numbers': 'One customer or file number',
+	'detection.single.web': 'One web address',
+	'detection.single.organizations': 'One company',
+	'detection.single.locations': 'One place',
+	'detection.single.dates': 'One date',
+	'detection.single.other_indirect': 'One other characteristic',
 	'category.finance_ids': 'Account, ID & access data',
 	'category.names': 'Names',
 	'category.addresses': 'Addresses',
@@ -427,6 +446,7 @@ export const en: Record<MessageKey, Message> = {
 	'question.suggestion': 'Suggestion',
 	'question.localAi': 'Local AI',
 	'question.safety': '{percent} %',
+	'question.show': 'Show “{value}” in the document',
 	'question.number': 'Question {n}',
 	'question.staysAsIs': 'stays as is',
 	'question.isMasked': 'will be masked',
@@ -442,14 +462,14 @@ export const en: Record<MessageKey, Message> = {
 	'ai.short.location': 'Place',
 	'ai.short.term': 'Term, not a name',
 	'ai.rationale': '{short} ({percent}%)',
-	'question.open': { one: '{n} open question', other: '{n} open questions' },
+	'question.open': { one: 'One open question', other: '{n} open questions' },
 
 	// codes in document
 	'code.original': 'Original: {text}',
 	'code.onlyHereKeep': 'Keep here only',
 	'code.allKeep': 'Keep all {category}',
 	'code.maskAgain': 'Mask again',
-	'code.places': { one: '{n} spot', other: '{n} spots' },
+	'code.places': { one: 'one spot', other: '{n} spots' },
 	'code.maskAll': 'Mask all {category}',
 	'code.caption': '{kind}: {original}',
 	'code.removed': 'Removed',
@@ -474,7 +494,7 @@ export const en: Record<MessageKey, Message> = {
 	'selection.kind.number': 'Number',
 	'selection.kind.other': 'Other',
 	'selection.everywhere': {
-		one: 'Will be masked in {n} spot.',
+		one: 'Will be masked in one spot.',
 		other: 'Will be masked in all {n} spots.'
 	},
 	'selection.everywhere.files': 'Will be masked in all {n} spots across {files} files.',
@@ -488,7 +508,7 @@ export const en: Record<MessageKey, Message> = {
 	'selection.noOccurrence': 'Does not occur as a whole word in this entry.',
 	'selection.result': {
 		zero: 'All occurrences were already masked or decided.',
-		one: '{n} additional spot masked.',
+		one: 'One additional spot masked.',
 		other: '{n} additional spots masked.'
 	},
 	'selection.result.files': '{n} additional spots masked in {files} files.',
@@ -525,6 +545,21 @@ export const en: Record<MessageKey, Message> = {
 	'review.files': 'Files',
 	'review.toTheOverview': 'Back to overview',
 	'review.further': 'Add more documents',
+	'review.cursor': 'Tool',
+	'review.cursor.select': 'Select text and extend masks',
+	'review.cursor.redact': 'Redact area',
+	'review.cursor.notice':
+		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
+	'review.redaction.added': 'Redaction added.',
+	'review.redaction.remove': 'Remove redaction',
+	'review.redaction.remove.title': 'Remove redaction?',
+	'review.redaction.remove.text': 'The area will be visible again. Other masks will stay in place.',
+	'save.confirm.redactions': 'The selected areas will be permanently blacked out in the copy.',
+	'save.confirm.mixed': 'Only the remaining pseudonyms can be restored.',
+	'saved.redactions': {
+		one: 'one area permanently redacted',
+		other: '{n} areas permanently redacted'
+	},
 	'review.bar': 'View and masking',
 	'review.view': 'View',
 	'review.view.result': 'Result',
@@ -543,7 +578,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.pageFaithful.loads': 'Setting pages …',
 	'review.pageFaithful.error': 'The pages could not be set. The document is shown as “Page”.',
 	'review.pageFaithful.unlocated': {
-		one: '{n} spot is not marked here – the engine set its paragraph differently. “Page” or “Text” shows it.',
+		one: 'One spot is not marked here – the engine set its paragraph differently. “Page” or “Text” shows it.',
 		other:
 			'{n} spots are not marked here – the engine set their paragraphs differently. “Page” or “Text” shows them.'
 	},
@@ -565,7 +600,7 @@ export const en: Record<MessageKey, Message> = {
 			'The fonts {names} are missing on this device and have been substituted – lines and pages may break differently than in Word.'
 	},
 	'review.flow.simplified': {
-		one: '{n} paragraph is shown simplified – its formatting could not be matched reliably.',
+		one: 'One paragraph is shown simplified – its formatting could not be matched reliably.',
 		other: '{n} paragraphs are shown simplified – their formatting could not be matched reliably.'
 	},
 	'review.header.sideBySide.flow': 'Original and result, page by page',
@@ -588,7 +623,6 @@ export const en: Record<MessageKey, Message> = {
 	'review.zoom.pageWidth': 'Fit page width',
 	'review.zoom.button': '{value} – fit page width on/off',
 	'review.zoom.width': 'Width',
-	'review.header.original': '{name} (original)',
 	'review.header.sideBySide': 'Original and result, paragraph by paragraph – scroll together',
 	'review.header.sideBySide.page': 'Original and result, page by page',
 	'review.column.original': 'Original',
@@ -631,10 +665,9 @@ export const en: Record<MessageKey, Message> = {
 	'review.reviewBar.expand': 'Expand panel',
 	'review.open.title': {
 		zero: 'All reviewed.',
-		one: '{n} spot needs your attention',
+		one: 'One spot needs your attention',
 		other: '{n} spots need your attention'
 	},
-	'review.done.text': 'This file is done.',
 	'review.other.open': {
 		one: 'Something is still open in one other file.',
 		other: 'Something is still open in {n} other files.'
@@ -646,15 +679,15 @@ export const en: Record<MessageKey, Message> = {
 	'review.acceptAi': 'Accept all AI suggestions',
 	'review.aiResolved': 'Resolved by the local AI',
 	'review.notice.open': {
-		one: '{n} open spot will be masked when saving.',
+		one: 'One open spot will be masked when saving.',
 		other: '{n} open spots will be masked when saving.'
 	},
-	'review.notice.done': 'All spots decided.',
-	'review.questionsOpen': { one: '{n} question open', other: '{n} questions open' },
+	'review.notice.done': 'All spots reviewed',
+	'review.questionsOpen': { one: 'One question open', other: '{n} questions open' },
 	'review.save': { one: 'Save file', other: 'Save all {n} files' },
 	'review.save.short': { one: 'Save', other: 'Save all {n}' },
 	'review.saveAgain': 'Save again',
-	'review.accepted': { one: '{n} decision accepted.', other: '{n} decisions accepted.' },
+	'review.accepted': { one: 'One decision accepted.', other: '{n} decisions accepted.' },
 	'review.undo': 'Undo',
 	'uploader.title': 'Drag more documents here',
 	'uploader.text': {
@@ -663,13 +696,12 @@ export const en: Record<MessageKey, Message> = {
 	},
 	'uploader.formats': 'PDF, Word, Excel, CSV, text, photos and scans',
 	'uploader.added': {
-		one: '{n} file added – it is being checked now.',
+		one: 'One file added – it is being checked now.',
 		other: '{n} files added – they are being checked now.'
 	},
 
 	// saved
 	'save.folder': 'protected',
-	'save.addition': '_protected',
 	'save.dialog': 'Choose a folder for the protected files',
 	'save.other': 'Save to another folder …',
 	'save.running': 'Saving …',
@@ -702,7 +734,7 @@ export const en: Record<MessageKey, Message> = {
 	'save.cloud': 'Saved. The folder is synced – so the masked copies are in the cloud as well.',
 
 	// saved (Board “4 · Saved”)
-	'saved.title': { zero: 'Nothing to save', one: '{n} file saved', other: '{n} files saved' },
+	'saved.title': { zero: 'Nothing to save', one: 'One file saved', other: '{n} files saved' },
 	'saved.in': 'in',
 	'saved.originals': 'Originals unchanged',
 	'saved.again': 'Edit again',
@@ -713,16 +745,16 @@ export const en: Record<MessageKey, Message> = {
 	'saved.fromImage': 'Text from the image',
 	'saved.fallback': 'Saved as text – code in the image not reliably readable',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
-	'saved.byYou': '{n} decided by you',
-	'saved.byAi': '{n} resolved by the local AI',
-	'saved.inDoubt': '{n} masked when in doubt',
+	'saved.byYou': { one: 'one decided by you', other: '{n} decided by you' },
+	'saved.byAi': { one: 'one resolved by the local AI', other: '{n} resolved by the local AI' },
+	'saved.inDoubt': { one: 'one masked when in doubt', other: '{n} masked when in doubt' },
 	'saved.report': 'Save review report',
 	'saved.report.title': 'Save review report',
 	'saved.report.ok': 'Review report saved.',
 	'saved.report.error': 'The review report could not be saved.',
 	'saved.reimport': 'Reloading originals …',
 	'saved.newImported': {
-		one: '{n} original reloaded – it is being checked now.',
+		one: 'One original reloaded – it is being checked now.',
 		other: '{n} originals reloaded – they are being checked now.'
 	},
 	'saved.missing': {
@@ -793,7 +825,7 @@ export const en: Record<MessageKey, Message> = {
 	'report.file.notSaved': 'not saved',
 	'report.file.unchanged': 'nothing to mask – no copy',
 	'report.file.pdf': {
-		one: 'PDF check: {n} page rendered',
+		one: 'PDF check: one page rendered',
 		other: 'PDF check: {n} pages rendered'
 	},
 	'report.file.checksum': 'SHA-256',
@@ -850,11 +882,11 @@ export const en: Record<MessageKey, Message> = {
 	'file.waits': 'waiting',
 	'file.running': 'checking',
 	'file.error': 'failed',
-	'file.pages': { one: '{n} page', other: '{n} pages' },
-	'file.found': { one: '{n} spot found', other: '{n} spots found' },
+	'file.pages': { one: 'One page', other: '{n} pages' },
+	'file.found': { one: 'One spot found', other: '{n} spots found' },
 	'file.questions': {
 		zero: 'no questions',
-		one: '{n} needs your attention',
+		one: 'One spot needs your attention',
 		other: '{n} need your attention'
 	},
 	'detection.previousFound': 'Found so far',
@@ -988,7 +1020,7 @@ export const en: Record<MessageKey, Message> = {
 		'Whatever stays open is masked when saving – protection wins when in doubt.',
 
 	'settings.models.total': {
-		one: '{n} component on this device',
+		one: 'One component on this device',
 		other: '{n} components on this device'
 	},
 
@@ -1085,7 +1117,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.review': 'Check now',
 	'models.review.ok': 'All models match their checksums.',
 	'models.review.deviation': {
-		one: '{n} model did not match its checksum and was removed.',
+		one: 'One model did not match its checksum and was removed.',
 		other: '{n} models did not match their checksums and were removed.'
 	},
 	'models.load': 'Download',
@@ -1124,7 +1156,7 @@ export const en: Record<MessageKey, Message> = {
 		'Are found reliably – even where automatic detection fails, for example in »Tischlerei Josef Brandstetter e.U.«.',
 	'settings.names.people': 'People',
 	'settings.names.companies': 'Companies',
-	'settings.names.num': { one: '{n} name', other: '{n} names' },
+	'settings.names.num': { one: 'One name', other: '{n} names' },
 	'settings.names.configured': 'From the nightly export',
 	'settings.names.current': 'up to date',
 	'settings.names.stale': 'please update',
@@ -1145,7 +1177,7 @@ export const en: Record<MessageKey, Message> = {
 		'The names from »{name}« are no longer searched for specifically. The file itself stays where it is.',
 	'names.state.today': 'As of today, {time}',
 	'names.state.yesterday': 'As of yesterday, {time}',
-	'names.state.days': { one: 'As of {n} day ago', other: 'As of {n} days ago' },
+	'names.state.days': { one: 'As of one day ago', other: 'As of {n} days ago' },
 
 	'settings.kind': 'Kind of detail',
 	'settings.kind.PERSON': 'Name',
@@ -1185,7 +1217,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.try': 'Try it out',
 	'settings.try.none': 'No match.',
 	'settings.try.match': {
-		one: '{n} match – this is how the sentence would be masked.',
+		one: 'One match – this is how the sentence would be masked.',
 		other: '{n} matches – this is how the sentence would be masked.'
 	},
 	'settings.try.draftInvalid':
@@ -1216,26 +1248,26 @@ export const en: Record<MessageKey, Message> = {
 		'The terms and patterns of the template replace the current ones.',
 	'settings.template.replace.terms': {
 		zero: 'There are no own terms yet.',
-		one: '{n} own term will be replaced.',
+		one: 'One own term will be replaced.',
 		other: '{n} own terms will be replaced.'
 	},
 	'settings.template.replace.pattern': {
 		zero: 'There are no own patterns yet.',
-		one: '{n} own pattern will be replaced.',
+		one: 'One own pattern will be replaced.',
 		other: '{n} own patterns will be replaced.'
 	},
 	'settings.template.replace.listen': 'Name lists stay as they are.',
 	'settings.template.replace.ja': 'Choose template',
 
 	'settings.history.retention': 'Delete history entries automatically',
-	'settings.history.days': { one: 'after {n} day', other: 'after {n} days' },
+	'settings.history.days': { one: 'after one day', other: 'after {n} days' },
 	'settings.history.text':
 		'The entry is deleted together with its file list and the stored copies of the originals. The mappings stay in the shared translation table – so older AI replies can still be translated back. Names in the history come from the type of document, never from personal names.',
 	'settings.history.clear': 'Clear history …',
 	'settings.history.clear.title': 'Clear history?',
 	'settings.history.clear.text': 'All entries disappear from the sidebar.',
 	'settings.history.clear.sequence1': {
-		one: '{n} entry is deleted with its file list and the stored copies of the originals.',
+		one: 'One entry is deleted with its file list and the stored copies of the originals.',
 		other: '{n} entries are deleted with their file lists and the stored copies of the originals.'
 	},
 	'settings.history.clear.sequence2': 'Saved files in the target folders stay unchanged.',
@@ -1245,7 +1277,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.history.cleared': 'History cleared.',
 	'settings.history.space': 'Space used',
 	'settings.history.space.value': {
-		one: '{size} for {n} entry',
+		one: '{size} for one entry',
 		other: '{size} for {n} entries'
 	},
 	'settings.history.space.free': '{free} free on the drive',
@@ -1254,16 +1286,18 @@ export const en: Record<MessageKey, Message> = {
 	'settings.history.space.error': 'The space used could not be determined just now.',
 
 	'settings.table.notAvailable': 'The translation table is not available right now.',
+	'settings.table.mappingCount': { one: 'One', other: '{n}' },
+	'settings.table.entries': { one: 'one entry', other: '{n} entries' },
 	'settings.table.mappings': {
-		one: 'mapping from {entries} entries',
-		other: 'mappings from {entries} entries'
+		one: 'mapping from {entries}',
+		other: 'mappings from {entries}'
 	},
 	'settings.table.protected': 'Encrypted on this device',
 	'settings.table.protected.date': 'Encrypted on this device with the key from {date}',
 	'settings.table.text':
 		'Everything uses the same table. That is why »Translate back« recognises codes from every entry in your history – and the same name gets the same code everywhere.',
 	'settings.table.retention': 'Delete unused mappings',
-	'settings.table.months': { one: 'after {n} month', other: 'after {n} months' },
+	'settings.table.months': { one: 'after one month', other: 'after {n} months' },
 	'settings.table.keep': 'Take it to another device',
 	'settings.table.keep.text': 'Table and key as a password-protected backup',
 	'settings.table.backup': 'Export backup',
@@ -1284,7 +1318,7 @@ export const en: Record<MessageKey, Message> = {
 		'Codes in earlier outputs and AI replies can no longer be translated back.',
 	'settings.table.sequence.mappings': {
 		zero: 'The table is already empty.',
-		one: '{n} mapping is lost.',
+		one: 'One mapping is lost.',
 		other: '{n} mappings are lost.'
 	},
 	'settings.table.sequence.newCodes': 'From now on, the same name gets a different code.',
@@ -1300,14 +1334,14 @@ export const en: Record<MessageKey, Message> = {
 	'settings.table.import.text': 'Enter the password of the backup, then choose the file.',
 	'settings.table.import.sequence1': 'The key and table on this device are replaced by the backup.',
 	'settings.table.import.sequence2': {
-		one: '{n} mapping that exists only on this device is lost.',
+		one: 'One mapping that exists only on this device is lost.',
 		other: '{n} mappings that exist only on this device are lost.'
 	},
 	'settings.table.import.go': 'Choose file and import …',
 	'settings.table.import.dialog': 'Choose backup',
 	'settings.table.import.filter': 'unname backup',
 	'settings.table.import.done': {
-		one: 'Backup imported: {n} mapping.',
+		one: 'Backup imported: one mapping.',
 		other: 'Backup imported: {n} mappings.'
 	},
 	'settings.table.password': 'Password',
@@ -1381,7 +1415,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// Menu bar and notification
 	'notice.done.title': 'unname',
-	'notice.done.text': { one: '{n} file checked', other: '{n} files checked' },
+	'notice.done.text': { one: 'One file checked', other: '{n} files checked' },
 	'menu.about': 'About unname',
 	'menu.settings': 'Settings …',
 	'menu.services': 'Services',

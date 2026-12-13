@@ -49,6 +49,7 @@ import type {
 	LayoutResponse,
 	OccurrencesResponse,
 	ProgressResponse,
+	RedactionArea,
 	RedetectFile
 } from '#lib/sidecar/api.gen.js';
 import { SidecarError } from '#lib/sidecar/client.js';
@@ -635,6 +636,18 @@ class EntryViewModel {
 		this.#changed(file, undo(file.status, findingId));
 	}
 
+	addRedaction(file: File, area: RedactionArea): void {
+		this.#changed(file, { ...file.status, redactions: [...file.status.redactions, area] });
+	}
+
+	removeRedaction(file: File, area: RedactionArea): void {
+		if (!file.status.redactions.includes(area)) return;
+		this.#changed(file, {
+			...file.status,
+			redactions: file.status.redactions.filter((candidate) => candidate !== area)
+		});
+	}
+
 	removeHand(file: File, id: string): void {
 		this.#changed(file, removeManualEntry(file.status, id));
 	}
@@ -806,13 +819,21 @@ class EntryViewModel {
 		return null;
 	}
 
+	get hasRedactions(): boolean {
+		return this.prepareFiles.some((file) =>
+			file.findings
+				? file.status.redactions.length > 0
+				: !!this.entry?.review?.[file.id]?.redactions?.length
+		);
+	}
+
 	/**
 	 * Does this save require confirmation? First irreversible save and again
 	 * when method or style changed since the last confirmation. The sidecar
 	 * checks the same condition.
 	 */
 	get confirmationNeeded(): boolean {
-		if (this.masking.method !== 'irreversible') return false;
+		if (this.masking.method !== 'irreversible' && !this.hasRedactions) return false;
 		const confirmed = this.entry?.irreversible_confirmed_for;
 		return confirmed !== confirmationKey(this.masking.asRequest());
 	}

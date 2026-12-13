@@ -38,6 +38,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .masking import MaskingSpec, ResultLabel
+from .redactions import RedactionArea
 from .registry_crypto import load_or_create_registry_key
 
 FORMAT_HEADER: Final = b"UNNAME-ENTRIES\x01"
@@ -105,6 +106,7 @@ class FileOutput(_Model):
     contains_surrogates: bool = False
     protection_level: int = Field(default=1, ge=1, le=3)
     masked: int = Field(default=0, ge=0)
+    redacted_areas: int = Field(default=0, ge=0)
     masked_by_category: dict[str, int] = Field(default_factory=dict)
     masked_by_entity: dict[str, int] = Field(default_factory=dict)
     #: Decisions by source (spec §4): user, AI suggestion and open questions that
@@ -168,6 +170,7 @@ class ManualState(_Model):
 
 
 class FileReview(_Model):
+    redactions: tuple[RedactionArea, ...] = ()
     decisions: tuple[DecisionState, ...] = ()
     manual: tuple[ManualState, ...] = ()
 
@@ -291,9 +294,9 @@ def _draft_content(entry: Entry) -> tuple[Any, ...]:
     """
 
     review = {
-        file_id: (frozenset(value.decisions), frozenset(value.manual))
+        file_id: (frozenset(value.decisions), frozenset(value.manual), frozenset(value.redactions))
         for file_id, value in entry.review.items()
-        if value.decisions or value.manual
+        if value.decisions or value.manual or value.redactions
     }
     return entry.masking, review, tuple(item.id for item in entry.files)
 

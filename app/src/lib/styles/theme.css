@@ -8,6 +8,11 @@
 /* Windows no taller than a 13-inch laptop screen (1280×800, or 1920×1080 at 125 %): the start page tightens so it fits without scrolling. */
 @custom-variant short (@media (max-height: 820px));
 
+/* Leave more space below the input than above, even on a tall display. */
+@utility input-board {
+	padding-top: clamp(2rem, 22svh - 6rem, 12rem);
+}
+
 @theme {
 	--color-*: initial;
 

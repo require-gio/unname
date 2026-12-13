@@ -60,7 +60,7 @@ describe('Meta line', () => {
 		const laufend = makeEntry({ ...basis, status: 'processing', files: [file(), file(), file()] });
 		expect(historyMeta(laufend, t)).toEqual({ text: '3 Dateien (wird geprüft)', tone: 'running' });
 		expect(historyMeta(makeEntry({ ...basis, status: 'failed' }), t)).toEqual({
-			text: '1 Datei (fehlgeschlagen)',
+			text: 'Eine Datei (fehlgeschlagen)',
 			tone: 'error'
 		});
 	});
@@ -74,7 +74,7 @@ describe('Meta line', () => {
 		const saved = (files: EntryFile[], masking: Entry['masking'] = { ...MASKING }) =>
 			historyMeta(makeEntry({ ...basis, status: 'saved', files: files, masking }), t).text;
 
-		expect(saved([file('reversible')])).toBe('1 Datei (gespeichert)');
+		expect(saved([file('reversible')])).toBe('Eine Datei (gespeichert)');
 		expect(saved([file('irreversible'), file('irreversible')], { ...irreversible })).toBe(
 			'2 Dateien (dauerhaft maskiert)'
 		);
@@ -90,7 +90,7 @@ describe('Meta line', () => {
 		const files = [file('reversible'), file('reversible'), file('reversible')];
 		expect(
 			historyMeta(makeEntry({ ...basis, status: 'saved', files: files, restores: 1 }), t).text
-		).toBe('3 Dateien (1 Rückübersetzung)');
+		).toBe('3 Dateien (eine Rückübersetzung)');
 		expect(
 			historyMeta(makeEntry({ ...basis, kind: 'text', status: 'copied', restores: 2 }), t).text
 		).toBe('Text (2 Rückübersetzungen)');
@@ -102,7 +102,7 @@ describe('Meta line', () => {
 			masking: { ...MASKING, method: 'irreversible', style: 'placeholder' },
 			restores: 1
 		});
-		expect(historyMeta(irreversible, t).text).toBe('1 Datei (dauerhaft maskiert)');
+		expect(historyMeta(irreversible, t).text).toBe('Eine Datei (dauerhaft maskiert)');
 	});
 
 	it('works without files using only the status', () => {
@@ -147,10 +147,10 @@ describe('continue after saving', () => {
 			draft_revision: 3,
 			saved_revision: 3
 		});
-		expect(historyMeta(saved, t)).toEqual({ text: '1 Datei (gespeichert)', tone: 'normal' });
+		expect(historyMeta(saved, t)).toEqual({ text: 'Eine Datei (gespeichert)', tone: 'normal' });
 		const changed = { ...saved, draft_revision: 4 };
 		expect(historyMeta(changed, t)).toEqual({
-			text: '1 Datei (seit dem Speichern geändert)',
+			text: 'Eine Datei (seit dem Speichern geändert)',
 			tone: 'question'
 		});
 	});

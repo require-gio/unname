@@ -64,10 +64,12 @@ export function previousFound(
 	totals: ProgressResponse['totals'] | undefined,
 	t: Translator
 ): { num: number; label: string }[] {
-	return CATALOG.filter((category) => (totals?.[category.id] ?? 0) > 0).map((category) => ({
-		num: totals![category.id],
-		label: t(`category.${category.id as CategoryId}`)
-	}));
+	return CATALOG.flatMap((category) => {
+		const id = category.id as CategoryId;
+		const num = totals?.[id] ?? 0;
+		if (!num) return [];
+		return [{ num, label: num === 1 ? t(`detection.single.${id}`) : t(`category.${id}`) }];
+	});
 }
 
 /** "Masking: reversible (your default)". */

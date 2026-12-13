@@ -461,7 +461,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	});
 
 	await expect(settings.getByText('wird zu [Kundennummer]')).toBeVisible();
-	await expect(settings.getByText('1 Treffer – so würde der Satz maskiert.')).toBeVisible();
+	await expect(settings.getByText('Ein Treffer – so würde der Satz maskiert.')).toBeVisible();
 
 	await settings.getByRole('button', { name: 'Muster hinzufügen' }).click();
 	await settings.getByLabel('Name', { exact: true }).fill('Alles');
@@ -474,7 +474,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 
 	await settings.getByLabel('Vorlage').selectOption({ label: 'Versicherung (Beispiel)' });
 	const followUp = page.getByRole('alertdialog', { name: 'Vorlage wählen?' });
-	await expect(followUp).toContainText('1 eigener Begriff wird ersetzt.');
+	await expect(followUp).toContainText('Ein eigener Begriff wird ersetzt.');
 	await followUp.getByRole('button', { name: 'Vorlage wählen' }).click();
 	await expect(settings.getByText('Schadennummer')).toBeVisible();
 	expect(capture.requests.some((a) => a.path === '/templates/beispiel-versicherung/apply')).toBe(

@@ -7,6 +7,7 @@
 	import { Dropzone } from '#lib/features/start/dropzone.svelte.js';
 	import Card from '#lib/ui/Card.svelte';
 	import DropZone from '#lib/ui/DropZone.svelte';
+	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
 	import { ablehnungsText } from '#lib/inputs/rejection.js';
 	import { samePreset } from '#lib/masking/rules.js';
@@ -56,8 +57,18 @@
 	);
 
 	const inputKinds = $derived([
-		{ value: 'documents' as const, label: t('start.input.documents'), icon: 'document' as const },
-		{ value: 'text' as const, label: t('start.input.text'), icon: 'text' as const }
+		{
+			value: 'documents' as const,
+			label: t('start.input.documents'),
+			icon: 'document' as const,
+			attachment: coachmark(1, 'dropzone.text')
+		},
+		{
+			value: 'text' as const,
+			label: t('start.input.text'),
+			icon: 'text' as const,
+			attachment: coachmark(2, 'text.notice', { page: 'right' })
+		}
 	]);
 
 	// Apply to all new items: after first load this becomes the default;
@@ -79,7 +90,7 @@
 
 <!-- Sized so the whole board fits a 13-inch screen without scrolling; `short` tightens it further. -->
 <div
-	class="mx-auto flex max-w-[960px] flex-col gap-4 px-10 pt-8 pb-8 short:gap-3.5 short:pt-6 short:pb-5"
+	class="mx-auto flex max-w-[960px] flex-col gap-4 px-10 input-board pb-8 short:gap-3.5 short:pb-5"
 >
 	<h1 class="sr-only">{t('sidebar.new')}</h1>
 
@@ -92,7 +103,6 @@
 
 	{#if start.kind === 'documents'}
 		<DropZone
-			text={t('dropzone.text')}
 			formats={t('dropzone.formats')}
 			active={dropzone.zieht}
 			locked={lock}

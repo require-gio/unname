@@ -39,7 +39,7 @@
 		</span>
 		{#if rationale}<span class="text-caption text-subtle">{rationale}</span>{/if}
 	</span>
-	<Button variant="link" size="sm" class="py-1.5 text-meta" onclick={onaction}>
+	<Button variant="link" size="sm" class="relative z-10 py-1.5 text-meta" onclick={onaction}>
 		{action ?? t('common.change')}
 	</Button>
 </div>
