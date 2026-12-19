@@ -715,7 +715,7 @@ export const en: Record<MessageKey, Message> = {
 	'save.confirm.go': 'Save with redactions',
 	'save.error': 'Saving did not work. Nothing was saved.',
 	'save.error.pdf':
-		'»{name}« could not be saved safely: the PDF check still found text that should be gone. Nothing was saved.',
+		'The protected copy of »{name}« didn’t pass the PDF check. No files were exported. Your edits are still available.',
 	'save.error.export': '»{name}« could not be saved safely. Nothing was saved.',
 	'save.error.target': 'The target folder could not be written to. Please choose another folder.',
 	'save.error.expired': 'Some originals are no longer loaded. Please reload them first.',

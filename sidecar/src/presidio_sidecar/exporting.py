@@ -53,6 +53,7 @@ from .placement import (
     PDF_REPLACEMENT_FONT,
     TextStyle,
     page_styles,
+    pdf_text_width,
     plan_replacements,
     untouched_words,
 )
@@ -607,7 +608,7 @@ def _insert_text_layer(
                     continue
                 rect = fitz.Rect(word.rect)
                 size = rect.height
-                length = fitz.get_text_length(word.text, PDF_REPLACEMENT_FONT, size)
+                length = pdf_text_width(word.text, PDF_REPLACEMENT_FONT, size)
                 if length <= 0:
                     continue
                 origin = fitz.Point(rect.x0, rect.y1 - size * _TEXT_LAYER_DESCENT)
@@ -703,20 +704,29 @@ def _protected_pdf_words(
     return tuple(words[index] for index in keep)
 
 
+# MuPDF can shift a word's origin by a fraction of a point when rewriting a
+# text run. Rounding each coordinate independently can turn that into a full
+# point at a rounding boundary.
+_PDF_WORD_TOLERANCE_PT: Final = 0.05
+
+
 def _verify_protected_pdf_words(
     page: fitz.Page, protected: Sequence[tuple[fitz.Rect, str]]
 ) -> None:
-    remaining = Counter(
-        (str(word[4]), round(word[0]), round(word[1])) for word in page.get_text("words")
-    )
+    remaining: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for word in page.get_text("words"):
+        remaining[word[4]].append((word[0], word[1]))
+
     for box, text in protected:
-        key = (text, round(box.x0), round(box.y0))
-        if remaining[key] > 0:
-            remaining[key] -= 1
-            continue
-        raise PdfVerificationError(
-            "Die PDF-Redaktion hat Text ausserhalb der markierten Stellen entfernt."
-        )
+        positions = remaining[text]
+        for index, (x, y) in enumerate(positions):
+            if max(abs(x - box.x0), abs(y - box.y0)) <= _PDF_WORD_TOLERANCE_PT:
+                positions.pop(index)
+                break
+        else:
+            raise PdfVerificationError(
+                "Die PDF-Redaktion hat Text ausserhalb der markierten Stellen entfernt."
+            )
 
 
 def _draw_pdf_replacements(
@@ -809,7 +819,7 @@ def pdf_replacement_fits(
     if width <= 0 or height <= 0 or font_size < PDF_MIN_REPLACEMENT_FONT_SIZE:
         return False
     try:
-        text_width = fitz.get_text_length(replacement, PDF_REPLACEMENT_FONT, font_size)
+        text_width = pdf_text_width(replacement, PDF_REPLACEMENT_FONT, font_size)
     except (ValueError, RuntimeError):
         return False
 

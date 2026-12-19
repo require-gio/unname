@@ -27,10 +27,12 @@ from presidio_sidecar.exporting import (
     ImageRedaction,
     PdfRedaction,
     PdfRetainedText,
+    PdfTextLayerWord,
     PdfVerificationError,
     XlsxReplacement,
     XlsxSheetReplacement,
     _contains_sensitive_fragment,
+    _verify_protected_pdf_words,
     export_docx,
     export_plain_text,
     export_redacted_image,
@@ -601,6 +603,64 @@ def test_pdf_verification_requires_replacement_text_in_its_box(tmp_path: Path) -
                 PdfRedaction(0, rectangle, "Hans Meier", replacement="<<PERSON_0123abcd>>"),
             ),
         )
+
+
+def test_pdf_export_keeps_words_across_a_rounding_boundary(tmp_path: Path) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    with fitz.open() as document:
+        page = document.new_page()
+        # Removing the name moves the extracted origin of "Konto" from just
+        # below 120.5 pt to just above it when MuPDF rewrites the text run.
+        page.insert_text((66.6, 72), "Hans Meier Konto", fontsize=10)
+        name = tuple(page.search_for("Hans Meier")[0])
+        document.save(source)
+
+    result = export_redacted_pdf(
+        source, destination, (PdfRedaction(0, name, "Hans Meier", replacement="[Name]"),)
+    )
+
+    assert result.verification.text_extraction_checked
+    with fitz.open(destination) as exported:
+        page = exported[0]
+        assert page.search_for("Konto")[0].x0 == pytest.approx(120.5, abs=0.001)
+        assert "[Name]" in page.get_text()
+        assert "Hans Meier" not in page.get_text()
+
+
+def test_pdf_verification_requires_a_distinct_match_at_each_protected_position() -> None:
+    with fitz.open() as document:
+        page = document.new_page()
+        page.insert_text((72, 72), "Betrag")
+        page.insert_text((72, 100), "Betrag")
+        first, second = page.search_for("Betrag")
+        shifted = first + (0, 0.25, 0, 0.25)
+        with pytest.raises(PdfVerificationError, match="ausserhalb"):
+            _verify_protected_pdf_words(page, [(shifted, "Betrag")])
+        with pytest.raises(PdfVerificationError, match="ausserhalb"):
+            _verify_protected_pdf_words(page, [(first, "Betrag"), (first, "Betrag")])
+        _verify_protected_pdf_words(page, [(second, "Betrag"), (first, "Betrag")])
+
+
+def test_pdf_fits_umlauts_in_replacement_and_scan_text_layer(tmp_path: Path) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Eva",))
+    with fitz.open(source) as document:
+        name = tuple(document[0].search_for("Eva")[0])
+
+    export_redacted_pdf(
+        source,
+        destination,
+        (PdfRedaction(0, name, "Eva", replacement="Jörg Müller"),),
+        text_layer=(PdfTextLayerWord(0, (72, 100, 120, 112), "München"),),
+    )
+
+    with fitz.open(destination) as exported:
+        page = exported[0]
+        assert "Eva" not in page.get_text()
+        assert "Jörg Müller" in page.get_text()
+        assert page.search_for("München")[0].x1 == pytest.approx(120, abs=0.01)
 
 
 def test_pdf_redaction_keeps_tightly_spaced_neighbor_lines(tmp_path: Path) -> None:

@@ -750,7 +750,7 @@ export const de = {
 	'save.confirm.go': 'Mit Schwärzungen speichern',
 	'save.error': 'Speichern hat nicht geklappt. Es wurde nichts gespeichert.',
 	'save.error.pdf':
-		'»{name}« ließ sich nicht sicher speichern: Die PDF-Prüfung fand noch Text, der weg sein sollte. Es wurde nichts gespeichert.',
+		'Die geschützte Kopie von »{name}« hat die PDF-Prüfung nicht bestanden. Es wurde nichts exportiert. Ihre Änderungen bleiben erhalten.',
 	'save.error.export': '»{name}« ließ sich nicht sicher speichern. Es wurde nichts gespeichert.',
 	'save.error.target':
 		'In den Zielordner ließ sich nicht schreiben. Bitte einen anderen Ordner wählen.',
