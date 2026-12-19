@@ -116,7 +116,7 @@
 
 <div class="flex flex-col gap-10">
 	<div class="grid grid-cols-[468px_1fr] gap-10">
-		<Chapter title="MaskingControl · kompakt (Prüfen-Menü)">
+		<Chapter title="MaskingControl, kompakt (Prüfen-Menü)">
 			<Card radius="xl" class="shadow-pop" gap="md" data-testid="masking-review">
 				<MaskingControl
 					masking={review}
@@ -133,28 +133,24 @@
 						dates: 3
 					}}
 					replaced={t('masking.places', { n: 13 })}
-					usability={t('masking.share', { share: 9 })}
-					scope={t('masking.applies.entry', { n: 3 })}
-				>
-					{#snippet reference()}<a href="#components">{t('common.changeStandard')}</a>{/snippet}
-				</MaskingControl>
+				/>
 			</Card>
 		</Chapter>
 		<div class="flex flex-col gap-10">
-			<Chapter title="MaskingControl · kompakt (Startseite)">
+			<Chapter title="MaskingControl, kompakt (Startseite)">
 				<Card radius="xl" class="w-[390px] shadow-pop">
 					<MaskingControl masking={start} scope={t('masking.applies.new')}>
 						{#snippet reference()}<a href="#components">{t('common.moreSettings')}</a>{/snippet}
 					</MaskingControl>
 				</Card>
 			</Chapter>
-			<Chapter title="MaskingControl · Karten (Einstellungen)">
+			<Chapter title="MaskingControl, Karten (Einstellungen)">
 				<MaskingControl masking={standard} variant="cards" />
 			</Chapter>
 		</div>
 	</div>
 
-	<Chapter title="SegmentText · alle Segmentarten">
+	<Chapter title="SegmentText, alle Segmentarten">
 		<div class="grid grid-cols-4 gap-x-6 gap-y-3 rounded-lg border border-line bg-surface p-5">
 			{#each SEGMENT_KINDS as kind (kind)}
 				<div class="flex flex-col gap-1">
@@ -177,11 +173,11 @@
 	</Chapter>
 
 	<div class="grid grid-cols-2 gap-10">
-		<Chapter title="FileRow · Karte (Erkennung)">
+		<Chapter title="FileRow, Karte (Erkennung)">
 			<ul class="flex flex-col gap-2.5">
 				<FileRow variant="map" name="Rechnung_2026-0418.pdf" status="done" progress={100}>
 					{#snippet metaContent()}
-						1 Seite · 15 Stellen gefunden · <strong class="font-semibold text-amber-ink-2"
+						15 Stellen gefunden, <strong class="font-semibold text-amber-ink-2"
 							>2 brauchen Ihren Blick</strong
 						>
 					{/snippet}
@@ -192,7 +188,7 @@
 					status="running"
 					statusText="Text wird aus dem Bild gelesen"
 					progress={64}
-					meta="Foto eines Dokuments · bisher 3 Stellen gefunden"
+					meta="Foto eines Dokuments, bisher 3 Stellen gefunden"
 					hervorgehoben
 				/>
 			</ul>
@@ -206,7 +202,7 @@
 				]}
 			/>
 		</Chapter>
-		<Chapter title="FileRow · Liste (Gespeichert), kompakt (Zurückübersetzen)">
+		<Chapter title="FileRow, Liste (Gespeichert), kompakt (Zurückübersetzen)">
 			<ul class="flex flex-col border-t border-line-soft">
 				{#each ['Rechnung_2026-0418_geschützt.pdf', 'Angebot_Hofer_geschützt.docx'] as name (name)}
 					<FileRow {name} meta="13 Stellen maskiert">
@@ -219,7 +215,7 @@
 				<FileRow
 					name="Vollmacht_Scan_geschützt.txt"
 					kind="image"
-					meta="6 Stellen maskiert · Text aus dem Bild"
+					meta="6 Stellen maskiert, Text aus dem Bild"
 				>
 					{#snippet right()}<MaskLabel label="irreversible" />{/snippet}
 				</FileRow>
@@ -229,7 +225,7 @@
 					variant="kompakt"
 					tone="tint"
 					name="Zahlungserinnerung_Entwurf_mit_Namen.docx"
-					meta="neue Datei · die Datei der KI bleibt unverändert"
+					meta="Neue Datei. Die Datei der KI bleibt unverändert."
 				>
 					{#snippet right()}
 						<Button size="sm">Öffnen</Button>
@@ -241,7 +237,7 @@
 	</div>
 
 	<div class="grid grid-cols-[256px_1fr_1fr] gap-10">
-		<Chapter title="RecentEntries · HistoryStatusBadge">
+		<Chapter title="RecentEntries, HistoryStatusBadge">
 			<div class="rounded-lg bg-side p-2.5">
 				<RecentEntries rows={LAST} active="1" />
 			</div>
@@ -276,10 +272,10 @@
 				<Button variant="danger">Tabelle leeren …</Button>
 			</SettingRow>
 		</Chapter>
-		<Chapter title="ComponentList · Auswahl und Laden">
+		<Chapter title="ComponentList, Auswahl und Laden">
 			<ComponentList
 				title="Was soll auf dieses Gerät?"
-				total="Gesamt 685 MB · frei: 212 GB"
+				total="Gesamt 685 MB (212 GB frei)"
 				components={selection}
 				ontoggle={(id) =>
 					(selection = selection.map((part) =>

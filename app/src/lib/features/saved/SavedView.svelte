@@ -12,6 +12,7 @@
 		savedLines,
 		methodText,
 		folderShort,
+		lastFolder,
 		returnPath,
 		sinceTheSaveChanged,
 		savings,
@@ -22,7 +23,7 @@
 	import { listenDropzone, selectFiles, type Selection } from '#lib/sidecar/inputs.js';
 	import type { Entry } from '#lib/sidecar/api.gen.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
-	import { openFolder, saveTextFile } from '#lib/sidecar/save.js';
+	import { saveTextFile } from '#lib/sidecar/save.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -30,7 +31,9 @@
 	import FileRow from '#lib/ui/FileRow.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import MaskLabel from '#lib/ui/MaskLabel.svelte';
+	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import RestoreCard from './RestoreCard.svelte';
+	import { openSavedFolder } from './open-folder.js';
 
 	/**
 	 * Board “4 · Saved”: shows where the entry was stored, the files with
@@ -54,10 +57,11 @@
 	const last = $derived(all[0] ?? null);
 	const earlier = $derived(all.slice(1));
 	const lines = $derived(last ? savedLines(last, t, entry) : []);
+	const editByFile = $derived(lines.length > 1 || (entry.files?.length ?? 0) > 1);
 	const num = $derived(last ? savedNum(last) : 0);
-	const parts = $derived(last ? summary(last, t) : []);
+	const [total, ...decisions] = $derived(last ? summary(last, t) : []);
 	const weg = $derived(returnPath(entry));
-	const folder = $derived(last?.folder ?? entry.output_dir ?? null);
+	const folder = $derived(lastFolder(entry));
 	const changed = $derived(sinceTheSaveChanged(entry));
 	let reportRunning = $state<string | null>(null);
 	let bearbeitet = $state(false);
@@ -90,15 +94,6 @@
 		}
 	}
 
-	async function open(path: string | null = folder): Promise<void> {
-		if (!path) return;
-		try {
-			await openFolder(path);
-		} catch {
-			toast.error(t('saved.folderError'));
-		}
-	}
-
 	/** Key for the current run: the saving, otherwise the last. */
 	const reportKey = (saving: Saving | null) => saving?.id ?? 'last';
 
@@ -118,14 +113,13 @@
 		}
 	}
 
-	/** Example: "11/14/2026, 5:20 PM · Reversible · Codes · 3 files" for a previous saving. */
 	function savingMeta(saving: Saving): string {
 		const parts = [
 			saving.time ? timePoint(new Date(saving.time)) : null,
 			methodText(saving.masking, t),
 			t('historyList.files', { n: savedNum(saving) })
 		];
-		return parts.filter((part) => part !== null).join(' · ');
+		return parts.filter((part) => part !== null).join(', ');
 	}
 
 	const backTarget = $derived(resolve('/(app)/entry/[id]/restore', { id: entry.id }));
@@ -159,100 +153,113 @@
 	});
 </script>
 
-<div class="mx-auto flex max-w-[960px] flex-col gap-5.5 px-8 pt-10 pb-10">
+<div class="mx-auto flex max-w-[960px] flex-col gap-5 px-8 pt-16 pb-10">
 	<HistoryBackLink class="-mb-2" />
-	<Card as="section" radius="xl" gap="lg" aria-labelledby="saved-title">
-		<div class="flex flex-wrap items-center justify-between gap-4.5">
-			<div class="flex min-w-0 items-center gap-3.5">
+	<Card as="section" radius="xl" gap="none" class="@container" aria-labelledby="saved-title">
+		<header class="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
+			<div class="flex min-w-0 flex-[1_1_19rem] items-center gap-3">
 				<span
 					aria-hidden="true"
-					class="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-ink text-on-ink"
+					class="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-green-1 text-green-ink"
 				>
-					<Icon name="haken" size={22} strokeWidth={2.4} />
+					<Icon name="haken" size={21} strokeWidth={2.5} />
 				</span>
-				<div class="flex min-w-0 flex-col gap-0.5">
-					<h1
-						id="saved-title"
-						class="font-serif text-display font-normal tracking-[-0.015em] text-ink"
-					>
-						{t('saved.title', { n: num })}
-					</h1>
-					<span class="text-label text-muted">
-						{#if folder}
-							{t('saved.in')}
-							<span class="font-mono text-caption text-ink" title={folder}
-								>{folderShort(folder)}</span
-							>
-							·
-						{/if}
-						{t('saved.originals')}
+				<div class="flex min-w-0 flex-col gap-1">
+					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+						<h1 id="saved-title" class="text-heading font-semibold tracking-[-0.015em]">
+							{t('saved.title', { n: num })}
+						</h1>
 						{#if last?.time && earlier.length > 0}
-							· {t('saved.last', { time: timePoint(new Date(last.time)) })}
+							<time datetime={last.time} class="text-meta text-subtle">
+								{t('saved.last', { time: timePoint(new Date(last.time)) })}
+							</time>
 						{/if}
-					</span>
+					</div>
+					{#if folder}
+						<span class="truncate text-label text-muted" title={folder}>
+							{t('saved.in')}
+							{folderShort(folder)}
+						</span>
+					{/if}
 				</div>
 			</div>
-			<div class="flex flex-wrap gap-2">
-				<Button busy={bearbeitet || view.rereads} onclick={editAgain}>
+			<div
+				class="flex flex-wrap gap-2 @max-[50rem]:flex-col"
+				{@attach coachmark(1, 'help.saved.originals')}
+			>
+				<Button size="sm" busy={bearbeitet || view.rereads} onclick={editAgain}>
 					{t('saved.again')}
 				</Button>
 				{#if folder}
-					<Button variant="primary" icon="folder" onclick={() => open()}>
+					<Button variant="primary" size="sm" icon="folder" onclick={() => openSavedFolder(folder)}>
 						{t('saved.openFolder')}
 					</Button>
 				{/if}
 			</div>
-		</div>
+		</header>
 
 		{#if changed}
 			<p
 				role="note"
-				class="flex items-start gap-2 rounded-md border border-amber-line bg-amber-1 px-4 py-3 text-label text-amber-ink"
+				class="mx-6 mb-4 flex items-start gap-2 rounded-md border border-amber-line bg-amber-1 px-4 py-3 text-label text-amber-ink"
 			>
 				<Icon name="info" size={15} class="mt-0.5 shrink-0" />
 				<span
-					><span class="font-semibold">{t('saved.sinceSaving')}</span> · {t(
-						'saved.sinceSaving.text'
-					)}</span
+					><span class="block font-semibold">{t('saved.sinceSaving')}</span>
+					{t('saved.sinceSaving.text')}</span
 				>
 			</p>
 		{/if}
 
-		<ul aria-label={t('saved.list')} class="flex flex-col border-t border-line-soft">
+		<ul aria-label={t('saved.list')} class="mx-6 flex flex-col border-t border-line">
 			{#each lines as line (line.id)}
-				<FileRow name={line.name} meta={line.meta}>
+				<FileRow
+					name={line.name}
+					meta={line.meta}
+					wrapName
+					class="gap-x-4 gap-y-2 px-1 py-3.5 last:border-0"
+				>
 					{#snippet right()}
-						{#if line.label}
-							<MaskLabel
-								label={line.label}
-								inventedNames={line.inventedNames}
-								class="self-center"
-							/>
-						{/if}
-						{#if line.number > 0}
-							<Button href={reviewTarget(line.number)} variant="link" size="sm">
-								{t('common.edit')}
-							</Button>
-						{/if}
+						<div
+							class="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden @max-2xl:ml-12 @max-2xl:basis-full"
+						>
+							{#if line.label}
+								<MaskLabel
+									label={line.label}
+									inventedNames={line.inventedNames}
+									class="self-center"
+								/>
+							{/if}
+							{#if line.number > 0 && editByFile}
+								<Button href={reviewTarget(line.number)} variant="link" size="sm">
+									{t('common.edit')}
+								</Button>
+							{/if}
+						</div>
 					{/snippet}
 				</FileRow>
 			{/each}
 		</ul>
 
-		<p class="flex flex-wrap items-center gap-x-1.5 text-meta text-subtle">
-			<span>{parts.join(' · ')}</span>
-			<span aria-hidden="true">·</span>
+		<footer
+			class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-b-xl border-t border-line bg-surface-2 px-6 py-3.5"
+		>
+			<p class="min-w-0 flex-[1_1_18rem] text-label text-pretty text-muted">
+				<span class="font-medium text-ink-2">{total}</span>{#if decisions.length}, {decisions.join(
+						', '
+					)}{/if}
+			</p>
 			<Button
 				variant="link"
 				size="sm"
-				class="text-meta"
+				icon="save"
 				busy={reportRunning === reportKey(last)}
 				disabled={!sidecarGate.mayRead}
 				onclick={() => saveReport()}
 			>
 				{t('saved.report')}
 			</Button>
-		</p>
+		</footer>
 	</Card>
 
 	{#if earlier.length > 0}
@@ -275,7 +282,12 @@
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#if saving.folder}
-								<Button variant="link" size="sm" icon="folder" onclick={() => open(saving.folder)}>
+								<Button
+									variant="link"
+									size="sm"
+									icon="folder"
+									onclick={() => openSavedFolder(saving.folder)}
+								>
 									{t('saved.openFolder.short')}
 								</Button>
 							{/if}

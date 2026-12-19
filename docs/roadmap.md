@@ -69,10 +69,10 @@ In the running app:
   Drive, OneDrive and Dropbox.
 - **Windows**: drop onto the window, the file and folder dialogs, "Paste from
   clipboard"; Alt+N and Alt+M in the real WebView2; a scan through Tesseract;
-  saving next to the originals and into OneDrive; "Hide window in screen
+  saving into the daily export folder and into OneDrive, "Hide window in screen
   sharing" with a screenshot and a Teams share; the taskbar progress and the
   notification. `tauri build` and installing the unsigned setup.exe work (0.1.0).
-- **Saving**: next to the originals under the macOS sandbox, the fallback to the
+- **Saving**: daily exports from read-only sources under the macOS sandbox, the fallback to the
   folder dialog, "Open folder", "Edit again" after a restart.
 - **Restoring**: drop an AI file, "Open" in the responsible program, "Save as …".
 - **Settings**: export and import a backup, add and refresh a name list, export

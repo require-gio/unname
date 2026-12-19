@@ -103,9 +103,10 @@
 	});
 
 	function countText(): string {
-		return searching
-			? t('history.result.filtered', { shown: result.rows.length, n: result.scopeTotal })
-			: t('history.count', { n: result.scopeTotal });
+		return t('history.result.filtered', {
+			shown: t('history.result.shown', { n: result.rows.length }),
+			n: result.scopeTotal
+		});
 	}
 
 	const scopeTitle = $derived(
@@ -172,9 +173,9 @@
 		>
 			{scopeTitle}
 		</h1>
-		<p class="text-label text-muted">
-			{#if history.loaded}{countText()}{:else}{t('history.loading')}{/if}
-		</p>
+		{#if !history.loaded || searching}
+			<p class="text-label text-muted">{history.loaded ? countText() : t('history.loading')}</p>
+		{/if}
 	</header>
 
 	<div class="flex flex-wrap items-center gap-3">

@@ -68,7 +68,7 @@
 			</h2>
 		</div>
 	</div>
-	<div {@attach coachmark(1, 'help.saved.answer', { page: 'right' })}>
+	<div {@attach coachmark(2, 'help.saved.answer', { page: 'right' })}>
 		<label for={fieldId} class="sr-only">{t('returnPath.input')}</label>
 		<Textarea
 			id={fieldId}
@@ -89,7 +89,7 @@
 	/>
 	<div
 		class="flex flex-wrap items-center justify-end gap-2"
-		{@attach coachmark(2, 'help.restore.storage', { page: 'top' })}
+		{@attach coachmark(3, 'help.restore.storage', { page: 'top' })}
 	>
 		<Button variant="secondary" size="lg" icon="insert" busy={reads} onclick={insert}>
 			{t('returnPath.insert')}

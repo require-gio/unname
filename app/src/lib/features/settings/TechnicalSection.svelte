@@ -86,11 +86,15 @@
 				<dd class="font-mono">{gate.snapshot.restarts}</dd>
 				{#if health?.platform && health.device && health.workers}
 					<dt class="text-muted">{t('settings.technical.service')}</dt>
-					<dd class="font-mono">{health.service} {health.version} · Protokoll {health.protocol}</dd>
+					<dd class="font-mono">
+						{health.service}
+						{health.version} ({t('settings.technical.protocol')}
+						{health.protocol})
+					</dd>
 					<dt class="text-muted">Python</dt>
 					<dd class="font-mono">
-						{health.python} · {health.platform.system}
-						{health.platform.machine}
+						{health.python} ({health.platform.system}
+						{health.platform.machine})
 					</dd>
 					<dt class="text-muted">Presidio</dt>
 					<dd class="font-mono">{health.components['presidio-analyzer'] ?? '—'}</dd>

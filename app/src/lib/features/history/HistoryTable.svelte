@@ -4,6 +4,8 @@
 	import Popover from '#lib/ui/Popover.svelte';
 	import type { HistoryRow } from '#lib/history/history.js';
 	import { entryHref } from '#lib/history/links.js';
+	import { lastFolder } from '#lib/saved/saved.js';
+	import { openSavedFolder } from '#lib/features/saved/open-folder.js';
 	import type { StorageResponse } from '#lib/sidecar/api.gen.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { entryNotice } from '#lib/history/disk-space.js';
@@ -53,6 +55,8 @@
 			{#each rows as row (row.id)}
 				{@const exactMatch = exact.has(row.id)}
 				{@const notice = entryNotice(storage, row.id, t)}
+				{@const folder =
+					row.status === 'saved' && row.entry.kind === 'documents' ? lastFolder(row.entry) : null}
 				<tr
 					data-entry={row.id}
 					class={[
@@ -102,25 +106,40 @@
 									/>
 								{/snippet}
 								<p class="font-semibold break-words text-ink">{row.title}</p>
-								<dl class="flex flex-col gap-1 text-label text-muted">
-									<div>
-										<dt class="sr-only">{t('history.reference')}</dt>
+								<dl
+									class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-label text-ink-2"
+								>
+									<div class="contents">
+										<dt class="text-muted">{t('history.reference')}</dt>
 										<dd class="font-mono break-all text-ink-2 select-text">#{row.reference}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.column.created')}</dt>
-										<dd>{t('history.info.created', { time: row.created.full })}</dd>
+									<div class="contents">
+										<dt class="text-muted">{t('history.column.created')}</dt>
+										<dd>{row.created.full}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.column.extent')}</dt>
+									<div class="contents">
+										<dt class="text-muted">{t('history.column.extent')}</dt>
 										<dd>{row.extent}</dd>
 									</div>
-									<div>
-										<dt class="sr-only">{t('history.info.storage')}</dt>
-										<dd>{notice ?? t('history.info.storageUnknown')}</dd>
+									<div class="contents">
+										<dt class="text-muted">{t('history.info.storage')}</dt>
+										<dd>
+											{#each notice ?? [t('history.info.storageUnknown')] as line (line)}
+												<span class="block">{line}</span>
+											{/each}
+										</dd>
 									</div>
 								</dl>
 							</Popover>
+							{#if folder}
+								<IconButton
+									label={t('history.openFolder', { title: row.title, reference: row.reference })}
+									icon="folder"
+									size="sm"
+									iconSize={16}
+									onclick={() => openSavedFolder(folder)}
+								/>
+							{/if}
 							<IconButton
 								label={t('history.rename.action', { title: row.title, reference: row.reference })}
 								icon="rename"

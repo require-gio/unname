@@ -190,7 +190,7 @@
 			const copy = await writeClipboard(data.text, 'restored');
 			toast(
 				copy.local_only && copy.clears_after_s
-					? t('restore.copied.local', { minuten: Math.round(copy.clears_after_s / 60) })
+					? t('restore.copied.local', { n: Math.round(copy.clears_after_s / 60) })
 					: t('restore.copied')
 			);
 			tally(text);
@@ -310,7 +310,7 @@
 	}
 </script>
 
-<div class="mx-auto flex max-w-[1120px] flex-col gap-4.5 px-8 pt-7 pb-9">
+<div class="mx-auto flex max-w-[1120px] flex-col gap-4.5 px-8 input-board pb-9">
 	<HistoryBackLink />
 	<Breadcrumb back={overview} entry={entry.title} current={t('restore.title')} />
 

@@ -545,10 +545,9 @@ def place_range(text: str, place: dict[str, object]) -> tuple[int, int]:
 def result_for(document_obj: object, places: tuple[dict[str, object], ...]) -> object:
     """Small Apply result: each entry replaced by its code."""
 
-    from types import SimpleNamespace
-
     from presidio_sidecar.processing import (
         AppliedFinding,
+        DocumentEdits,
         FindingKind,
         ProcessingMode,
         Reversibility,
@@ -580,8 +579,7 @@ def result_for(document_obj: object, places: tuple[dict[str, object], ...]) -> o
             )
         )
     output += text[cursor:]
-    # No dataclass: tests import this script without a sys.modules entry.
-    return SimpleNamespace(text=output, applied_findings=tuple(angewandt))
+    return DocumentEdits(text=output, applied_findings=tuple(angewandt))
 
 
 def smoke_result(document_obj: object) -> object:

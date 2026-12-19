@@ -34,8 +34,5 @@ export function questionTitle(
 	type?: string,
 	category?: string | null
 ): string {
-	const was = questionLabel(type, category);
-	return kind === 'suspicion'
-		? t('question.suspicion', { was: t(`question.asA.${was}` as MessageKey) })
-		: t('question.uncertain', { was: t(`question.as.${was}` as MessageKey) });
+	return t(`question.${kind}.${questionLabel(type, category)}` as MessageKey);
 }

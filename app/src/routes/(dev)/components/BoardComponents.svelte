@@ -64,7 +64,7 @@
 
 	<div class="grid min-h-0 flex-1 grid-cols-[420px_470px_1fr] gap-7">
 		<div class="flex flex-col gap-3">
-			<Chapter title="Fragekarte · KI schlägt vor">
+			<Chapter title="Fragekarte, KI schlägt vor">
 				<QuestionCard
 					number={1}
 					kind="suspicion"
@@ -78,7 +78,7 @@
 					onkeep={nothing}
 				/>
 			</Chapter>
-			<Chapter title="Fragekarte · KI ist unsicher" class="mt-1.5">
+			<Chapter title="Fragekarte, KI ist unsicher" class="mt-1.5">
 				<QuestionCard
 					value="Linde"
 					context={{ before: 'die alte ', after: ' hinter dem Haus wurde gefällt' }}
@@ -135,7 +135,7 @@
 					{/each}
 				</ul>
 			</Chapter>
-			<Chapter title="Original am Code · Mauszeiger darauf" class="mt-2.5">
+			<Chapter title="Original am Code, Mauszeiger darauf" class="mt-2.5">
 				<div
 					class="relative rounded-lg border border-line bg-surface px-5.5 pt-16 pb-6.5 font-doc text-doc text-doc-ink"
 				>

@@ -256,10 +256,18 @@ def plan_replacements(
                 bounds, item, [*placed, *others], style, BASE14_FONTS[(font, bold)]
             )
         if text_rect is not None:
+            # MuPDF's rectangle union rounds to float32 and can move the left
+            # edge past an OCR word's exact start, invalidating the redaction.
+            cover = fitz.Rect(
+                min(rect.x0, text_rect.x0),
+                min(rect.y0, text_rect.y0),
+                max(rect.x1, text_rect.x1),
+                max(rect.y1, text_rect.y1),
+            )
             plans.append(
                 PlannedReplacement(
                     index,
-                    rect | text_rect,
+                    cover,
                     text_rect,
                     size,
                     baseline=(style.baseline if style is not None else _baseline(text_rect, size)),
@@ -299,6 +307,14 @@ def _text_color(item: Replaceable, style: TextStyle | None) -> tuple[float, floa
     return (red, green, blue)
 
 
+def pdf_text_width(text: str, fontname: str, size: float) -> float:
+    # get_text_length can skip the letter after an umlaut by advancing a
+    # Python string index by the UTF-8 byte count. Font measures each glyph.
+    if text.isascii():
+        return fitz.get_text_length(text, fontname, size)
+    return fitz.Font(fontname).text_length(text, fontsize=size)
+
+
 def _slot(
     bounds: fitz.Rect,
     item: Replaceable,
@@ -308,7 +324,7 @@ def _slot(
 ) -> tuple[fitz.Rect | None, float]:
     rect = fitz.Rect(item.rect)
     try:
-        unit_width = fitz.get_text_length(item.replacement, fontname, 1.0)
+        unit_width = pdf_text_width(item.replacement, fontname, 1.0)
     except (ValueError, RuntimeError):
         return None, 0.0
     if unit_width <= 0:

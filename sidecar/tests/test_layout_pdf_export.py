@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import io
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -38,9 +37,9 @@ from presidio_sidecar.document_workflow import (
 from presidio_sidecar.placement import BASE14_FONTS, font_class
 from presidio_sidecar.processing import (
     AppliedFinding,
+    DocumentEdits,
     FindingKind,
     ProcessingMode,
-    ProcessingResult,
     Reversibility,
 )
 from presidio_sidecar.services import PhaseOneServices
@@ -66,13 +65,7 @@ _PDF_FONT_NAMES = {
 }
 
 
-@dataclass(frozen=True)
-class _Processing:
-    text: str
-    applied_findings: tuple[AppliedFinding, ...]
-
-
-def _processing(text: str, spans: list[tuple[int, int]]) -> ProcessingResult:
+def _processing(text: str, spans: list[tuple[int, int]]) -> DocumentEdits:
     """Apply result: each area becomes its own code."""
 
     output = ""
@@ -99,7 +92,7 @@ def _processing(text: str, spans: list[tuple[int, int]]) -> ProcessingResult:
             )
         )
     output += text[cursor:]
-    return _Processing(output, tuple(applied))  # type: ignore[return-value]
+    return DocumentEdits(output, tuple(applied))
 
 
 def _span(text: str, value: str, *, after: str = "") -> tuple[int, int]:

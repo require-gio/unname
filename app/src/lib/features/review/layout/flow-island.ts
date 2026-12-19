@@ -58,6 +58,7 @@ const TOKENS = [
 	'tint-ink-strong',
 	'tint-line',
 	'accent',
+	'segment-active',
 	'amber-2',
 	'amber-ink',
 	'amber-ink-2',
@@ -91,7 +92,7 @@ a { color: inherit; text-decoration: inherit; pointer-events: none; }
 #document button.unn-seg { font: inherit; color: inherit; border: 0; margin: 0; display: inline; text-align: left; vertical-align: baseline; cursor: pointer; position: relative; }
 #document button.unn-seg:hover { box-shadow: 0 0 0 1.5px var(--tint-line); }
 #document button.unn-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#document .unn-seg[data-active], #document .unn-seg[data-active]:hover { box-shadow: 0 0 0 2px var(--accent); }
+#document .unn-seg[data-active], #document .unn-seg[data-active]:hover { box-shadow: 0 0 0 2px var(--segment-active); }
 #document .unn-seg.unn-code { background: var(--tint-3); color: var(--tint-ink); font-family: var(--font-mono); font-size: 0.74em; padding: 0.125em 0.375em; white-space: nowrap; vertical-align: 0.06em; }
 #document .unn-seg.unn-placeholder { background: var(--tint-3); color: var(--tint-ink); font-family: var(--font-sans); font-size: 0.84em; font-weight: 600; padding: 1px 0.4375em; white-space: nowrap; }
 #document .unn-seg.unn-masked-original { background: var(--tint-4); color: var(--tint-ink-strong); padding: 1px 3px; }

@@ -1,6 +1,6 @@
 import type { MessageKey, Translator } from '#lib/i18n/translate.js';
 import type { CategoryId } from '#lib/masking/catalog.js';
-import type { Method, Style } from '#lib/masking/rules.js';
+import type { MaskingState } from '#lib/masking/rules.js';
 import type { Segment } from '#lib/ui/segments.js';
 import type { PatternTestHit } from '#lib/sidecar/api.gen.js';
 
@@ -32,92 +32,84 @@ export function istSection(value: unknown): value is Section {
  * Example rendering (masking)
  * --------------------------------------------------------------------------- */
 
-interface ExamplePlace {
+interface ExampleField {
 	category: CategoryId;
-	text: string;
+	text: MessageKey;
 	code: string;
-	alias: string;
-	placeholder: Record<'de' | 'en', string>;
+	alias: MessageKey;
+	placeholder: MessageKey;
 }
 
-/** Example sentence from the board; fabricated like all mockup names. */
-const EXAMPLE: readonly (string | ExamplePlace)[] = [
-	'Frau ',
-	{
+const EXAMPLE_FIELDS: Record<string, ExampleField> = {
+	'{name}': {
 		category: 'names',
-		text: 'Sabine Hofer',
+		text: 'start.example.name',
 		code: '<<PERSON_ba903855>>',
-		alias: 'Petra Lang',
-		placeholder: { de: '[Name]', en: '[Name]' }
+		alias: 'settings.masking.example.alias.name',
+		placeholder: 'settings.placeholder.PERSON'
 	},
-	' aus ',
-	{
+	'{place}': {
 		category: 'locations',
-		text: 'Wien',
+		text: 'start.example.place',
 		code: '<<LOCATION_2d1e7f40>>',
-		alias: 'Graz',
-		placeholder: { de: '[Ort]', en: '[Place]' }
+		alias: 'settings.masking.example.alias.place',
+		placeholder: 'settings.placeholder.LOCATION'
 	},
-	', Kundin von ',
-	{
+	'{company}': {
 		category: 'organizations',
-		text: 'Holzbau Gruber',
+		text: 'settings.masking.example.company',
 		code: '<<ORGANIZATION_c93a0b15>>',
-		alias: 'Tischlerei Lehner',
-		placeholder: { de: '[Firma]', en: '[Company]' }
+		alias: 'settings.masking.example.alias.company',
+		placeholder: 'settings.placeholder.ORGANIZATION'
 	},
-	', hat am ',
-	{
+	'{date}': {
 		category: 'dates',
-		text: '3. April 2026',
+		text: 'start.example.date',
 		code: '<<DATE_TIME_5f7e2a90>>',
-		alias: '12. Mai 2026',
-		placeholder: { de: '[Datum]', en: '[Date]' }
-	},
-	' bezahlt.'
-];
+		alias: 'settings.masking.example.alias.date',
+		placeholder: 'start.example.placeholder.date'
+	}
+};
 
-export const EXAMPLE_ORIGINAL = EXAMPLE.map((part) =>
-	typeof part === 'string' ? part : part.text
-).join('');
-
-/**
- * Example sentence as rendered by the selected masking. Unselected categories stay;
- * “remove” omits the segment.
- */
-export function exampleSegments(
-	selection: { method: Method; style: Style; categories: ReadonlySet<CategoryId> },
-	language: 'de' | 'en' = 'de'
-): Segment[] {
+/** Keep both sentences in the translator's word order, even when a field is removed. */
+export function maskingExample(
+	selection: Pick<MaskingState, 'style' | 'categories'>,
+	t: Translator
+): { original: string; segments: Segment[] } {
+	let original = '';
 	const segments: Segment[] = [];
 	const plain = (text: string) => {
 		const last = segments.at(-1);
 		if (last?.kind === 'plain') last.text += text;
 		else segments.push({ kind: 'plain', text });
 	};
-	for (const part of EXAMPLE) {
-		if (typeof part === 'string' || !selection.categories.has(part.category)) {
-			plain(typeof part === 'string' ? part : part.text);
+	for (const part of t('settings.masking.example.sentence').split(/(\{\w+\})/)) {
+		if (!part) continue;
+		const field = EXAMPLE_FIELDS[part];
+		const text = field ? t(field.text) : part;
+		original += text;
+		if (!field || !selection.categories.has(field.category)) {
+			plain(text);
 			continue;
 		}
 		switch (selection.style) {
 			case 'codes':
-				segments.push({ kind: 'code', text: part.code, original: part.text });
+				segments.push({ kind: 'code', text: field.code, original: text });
 				break;
 			case 'surrogates':
-				segments.push({ kind: 'placeholder', text: part.alias, original: part.text });
+				segments.push({ kind: 'placeholder', text: t(field.alias), original: text });
 				break;
 			case 'placeholder':
-				segments.push({ kind: 'placeholder', text: part.placeholder[language] });
+				segments.push({ kind: 'placeholder', text: t(field.placeholder) });
 				break;
 			case 'mask':
-				segments.push({ kind: 'placeholder', text: '•'.repeat(part.text.length) });
+				segments.push({ kind: 'placeholder', text: '•'.repeat(text.length) });
 				break;
 			case 'remove':
 				break;
 		}
 	}
-	return segments;
+	return { original, segments };
 }
 
 /* ---------------------------------------------------------------------------
@@ -150,7 +142,7 @@ export function testSegments(text: string, match: readonly PatternTestHit[]): Se
 }
 
 /* ---------------------------------------------------------------------------
- * Name lists: “State today, 03:00” · “State 9 days ago”
+ * Name list update times
  * --------------------------------------------------------------------------- */
 
 function dayGap(by: Date, until: Date): number {
@@ -245,7 +237,7 @@ export interface DiagnosticsSource {
  */
 export function diagnosticsText(source: DiagnosticsSource, now: Date = new Date()): string {
 	const lines = [
-		'unname · Diagnosebericht',
+		'Diagnosebericht für unname',
 		`Erstellt: ${now.toISOString()}`,
 		'',
 		`Lokale Verarbeitung: ${source.status}`,

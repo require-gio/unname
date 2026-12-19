@@ -133,84 +133,81 @@
 	}
 </script>
 
-<div class="flex flex-col gap-2.5">
-	<section
-		aria-label={t('start.input.text')}
-		class="grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-4"
+<section
+	aria-label={t('start.input.text')}
+	class="grid grid-cols-[repeat(auto-fit,minmax(min(380px,100%),1fr))] gap-4"
+>
+	<div class="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
+		<div
+			class="flex min-h-15 items-center justify-between gap-2.5 border-b border-line-soft px-4 py-3"
+		>
+			<label for={fieldId} class="font-semibold">{t('text.input')}</label>
+			<Button variant="secondary" size="sm" icon="insert" onclick={insert}>
+				{t('text.insert')}
+			</Button>
+		</div>
+		<Textarea
+			id={fieldId}
+			bind:value={start.text}
+			font="document"
+			eingebettet
+			spellcheck={false}
+			placeholder={t('text.input.placeholder')}
+			class="min-h-60 flex-1 short:min-h-54"
+		/>
+	</div>
+
+	<div
+		class="flex flex-col overflow-hidden rounded-xl border-[1.5px] border-accent bg-surface halo-accent"
 	>
-		<div class="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
-			<div
-				class="flex min-h-15 items-center justify-between gap-2.5 border-b border-line-soft px-4 py-3"
-			>
-				<label for={fieldId} class="font-semibold">{t('text.input')}</label>
-				<Button variant="secondary" size="sm" icon="insert" onclick={insert}>
-					{t('text.insert')}
+		<div
+			class="flex min-h-15 items-center justify-between gap-2.5 border-b border-line-soft px-4 py-3"
+		>
+			<h2 class="text-body font-semibold">{t(title)}</h2>
+			<span class="inline-flex items-center gap-1.5 text-caption font-semibold text-link">
+				<span
+					aria-hidden="true"
+					class={cn('size-1.75 rounded-full bg-accent', running && 'motion-safe:animate-pulse')}
+				></span>
+				{running ? t('text.running') : t('text.live')}
+			</span>
+		</div>
+		<div
+			class="h-47 overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink short:h-41"
+			aria-live="polite"
+			aria-busy={running}
+		>
+			{#if empty}
+				<p class="font-sans text-body text-subtle">{t('text.empty')}</p>
+			{:else if error}
+				<p role="alert" class="font-sans text-body text-red-ink">{error}</p>
+			{:else if answer}
+				<SegmentText {segments} peek={false} class={cn(!current && 'opacity-60')} />
+			{:else if notice}
+				<p class="font-sans text-body text-amber-ink-2">{t(GATE_TEXT[notice.position].lock)}</p>
+			{/if}
+		</div>
+		<div
+			class="flex flex-wrap items-center justify-between gap-2.5 border-t border-line-soft px-4 py-2.5"
+		>
+			<span class="text-label text-muted">
+				{answer && !empty ? outputCount(answer.data.result, t) : ''}
+			</span>
+			<div class="flex gap-2">
+				{#if start.masking.method === 'reversible' && backTarget}
+					<Button href={backTarget} variant="secondary" size="sm">{t('text.restore')}</Button>
+				{/if}
+				<Button
+					variant="primary"
+					size="sm"
+					icon="copy"
+					busy={copiedCurrent}
+					disabled={empty || !current || running || !sidecarGate.mayExport}
+					onclick={copy}
+				>
+					{t('common.copy')}
 				</Button>
 			</div>
-			<Textarea
-				id={fieldId}
-				bind:value={start.text}
-				font="document"
-				eingebettet
-				spellcheck={false}
-				placeholder={t('text.input.placeholder')}
-				class="min-h-60 flex-1 short:min-h-54"
-			/>
 		</div>
-
-		<div
-			class="flex flex-col overflow-hidden rounded-xl border-[1.5px] border-accent bg-surface halo-accent"
-		>
-			<div
-				class="flex min-h-15 items-center justify-between gap-2.5 border-b border-line-soft px-4 py-3"
-			>
-				<h2 class="text-body font-semibold">{t(title)}</h2>
-				<span class="inline-flex items-center gap-1.5 text-caption font-semibold text-link">
-					<span
-						aria-hidden="true"
-						class={cn('size-1.75 rounded-full bg-accent', running && 'motion-safe:animate-pulse')}
-					></span>
-					{running ? t('text.running') : t('text.live')}
-				</span>
-			</div>
-			<div
-				class="h-47 overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink short:h-41"
-				aria-live="polite"
-				aria-busy={running}
-			>
-				{#if empty}
-					<p class="font-sans text-body text-subtle">{t('text.empty')}</p>
-				{:else if error}
-					<p role="alert" class="font-sans text-body text-red-ink">{error}</p>
-				{:else if answer}
-					<SegmentText {segments} peek={false} class={cn(!current && 'opacity-60')} />
-				{:else if notice}
-					<p class="font-sans text-body text-amber-ink-2">{t(GATE_TEXT[notice.position].lock)}</p>
-				{/if}
-			</div>
-			<div
-				class="flex flex-wrap items-center justify-between gap-2.5 border-t border-line-soft px-4 py-2.5"
-			>
-				<span class="text-label text-muted">
-					{answer && !empty ? outputCount(answer.data.result, t) : ''}
-				</span>
-				<div class="flex gap-2">
-					{#if start.masking.method === 'reversible' && backTarget}
-						<Button href={backTarget} variant="secondary" size="sm">{t('text.restore')}</Button>
-					{/if}
-					<Button
-						variant="primary"
-						size="sm"
-						icon="copy"
-						busy={copiedCurrent}
-						disabled={empty || !current || running || !sidecarGate.mayExport}
-						onclick={copy}
-					>
-						{t('common.copy')}
-					</Button>
-				</div>
-			</div>
-		</div>
-	</section>
-	<p class="text-label text-subtle">{t('text.notice')}</p>
-</div>
+	</div>
+</section>

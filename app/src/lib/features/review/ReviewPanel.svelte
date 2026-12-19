@@ -17,8 +17,7 @@
 	 * is unavailable, the AI panel, “Apply all AI suggestions”, and “Resolved by local AI”
 	 * are omitted.
 	 *
-	 * Saved files are placed alongside originals; “Save to another folder …” opens the
-	 * system folder picker.
+	 * “Save to another folder …” opens the system picker instead of using the daily folder.
 	 */
 	let {
 		open = $bindable(true),
@@ -33,6 +32,7 @@
 		onsave,
 		onOtherFolder,
 		ondecide,
+		onshow,
 		onundo,
 		onsuggestions
 	}: {
@@ -52,6 +52,7 @@
 		again?: boolean;
 		onsave: () => void;
 		onOtherFolder: () => void;
+		onshow: (findingId: string) => void;
 		ondecide: (findingId: string, action: Action) => void;
 		onundo: (findingId: string) => void;
 		onsuggestions: () => void;
@@ -63,15 +64,13 @@
 	const byAi = $derived(questions.filter((question) => question.decision?.by === 'ai-suggestion'));
 	const openCount = $derived(questions.filter((question) => !question.decision).length);
 
-	const subline = $derived.by(() => {
-		const sentence = t(openCount > 0 ? 'review.open.text' : 'review.done.text');
-		if (otherOpen === null) return sentence;
-		const other =
-			otherOpen > 0
+	const subline = $derived(
+		otherOpen === null
+			? ''
+			: otherOpen > 0
 				? t('review.other.open', { n: otherOpen })
-				: t('review.other.done', { n: files - 1 });
-		return `${sentence} ${other}`;
-	});
+				: t('review.other.done', { n: files - 1 })
+	);
 
 	function aiBox(question: Question) {
 		const view = aiView(question.finding);
@@ -110,6 +109,15 @@
 	}
 </script>
 
+{#snippet showButton(question: Question)}
+	<button
+		type="button"
+		class="absolute inset-0 cursor-pointer rounded-lg hover:ring-1 hover:ring-accent/50"
+		aria-label={t('question.show', { value: question.finding.text })}
+		onclick={() => onshow(question.finding.id)}
+	></button>
+{/snippet}
+
 {#if open}
 	<aside
 		aria-label={t('review.reviewBar')}
@@ -131,10 +139,13 @@
 				<Spinner size={18} label={t('common.loads')} class="mt-2 text-subtle" />
 			{:else}
 				<div class="flex flex-col gap-2">
-					<h2 class="font-serif text-heading font-normal tracking-[-0.01em]">
+					<h2
+						class="flex items-center gap-2 font-serif text-heading font-normal tracking-[-0.01em]"
+					>
+						{#if openCount === 0}<Icon name="haken" size={22} strokeWidth={2.2} />{/if}
 						{t('review.open.title', { n: openCount })}
 					</h2>
-					<p class="text-ui text-muted">{subline}</p>
+					{#if subline}<p class="text-ui text-muted">{subline}</p>{/if}
 					{#if suggestions > 0}
 						<Button
 							variant="tint"
@@ -151,7 +162,7 @@
 				{#if byHand.length > 0}
 					<ul class="flex flex-col gap-2.5">
 						{#each byHand as question (question.finding.id)}
-							<li data-question={question.finding.id}>
+							<li class="relative" data-question={question.finding.id}>
 								{#if question.decision}
 									<DecidedRow
 										value={question.finding.text}
@@ -174,38 +185,44 @@
 										onkeep={() => ondecide(question.finding.id, 'reject')}
 									/>
 								{/if}
+								{@render showButton(question)}
 							</li>
 						{/each}
 					</ul>
 				{/if}
 
 				{#if byAi.length > 0}
-					<section aria-labelledby="ai-resolved" class="flex flex-col gap-2">
-						<h3
-							id="ai-resolved"
-							class="text-caption font-semibold tracking-[0.03em] text-muted uppercase"
+					<details class="group">
+						<summary
+							class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm py-2 pr-3 text-caption font-semibold tracking-[0.03em] text-muted uppercase [&::-webkit-details-marker]:hidden"
 						>
 							{t('review.aiResolved')}
-						</h3>
-						{#each byAi as question (question.finding.id)}
-							<DecidedRow
-								byAi
-								value={question.finding.text}
-								rationale={rationale(question)}
-								result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
-								action={t(
-									question.decision?.action === 'accept'
-										? 'question.anywayKeep'
-										: 'question.maskAnyway'
-								)}
-								onaction={() =>
-									ondecide(
-										question.finding.id,
-										question.decision?.action === 'accept' ? 'reject' : 'accept'
-									)}
-							/>
-						{/each}
-					</section>
+							<Icon name="aufklappen" size={16} class="group-open:rotate-180" />
+						</summary>
+						<div class="flex flex-col gap-2">
+							{#each byAi as question (question.finding.id)}
+								<div class="relative" data-question={question.finding.id}>
+									<DecidedRow
+										byAi
+										value={question.finding.text}
+										rationale={rationale(question)}
+										result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
+										action={t(
+											question.decision?.action === 'accept'
+												? 'question.anywayKeep'
+												: 'question.maskAnyway'
+										)}
+										onaction={() =>
+											ondecide(
+												question.finding.id,
+												question.decision?.action === 'accept' ? 'reject' : 'accept'
+											)}
+									/>
+									{@render showButton(question)}
+								</div>
+							{/each}
+						</div>
+					</details>
 				{/if}
 			{/if}
 		</div>

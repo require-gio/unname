@@ -2,12 +2,13 @@
 	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils.js';
 	import type { CategoryId } from '#lib/masking/catalog.js';
-	import { STILE, type Method, type Style } from '#lib/masking/rules.js';
+	import { STILE, type Style } from '#lib/masking/rules.js';
 	import type { Masking } from '#lib/state/masking.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import type { MessageKey } from '#lib/i18n/translate.js';
 	import Chip from './Chip.svelte';
 	import Icon from './Icon.svelte';
+	import Popover from './Popover.svelte';
 	import OptionCards from './OptionCards.svelte';
 	import Segmented from './Segmented.svelte';
 	import Switch from './Switch.svelte';
@@ -19,7 +20,7 @@
 	 * - `compact`: toggle with icon, switch box, optional replacement style
 	 *   and chips for "personal data" and "circumstances", applicability note
 	 *   with reference
-	 * - `cards`: masking types as cards with example and technical term,
+	 * - `cards`: masking types as cards with examples,
 	 *   always followed by chips and replacement style
 	 *
 	 * Rules live in `Maskierung`; this component only displays and forwards them.
@@ -31,7 +32,6 @@
 		stile = false,
 		count,
 		replaced,
-		usability,
 		scope,
 		reference,
 		eyebrow = false,
@@ -47,8 +47,6 @@
 		count?: Partial<Record<CategoryId, number>>;
 		/** "17 items masked" — displayed to the right of the chips. */
 		replaced?: string;
-		/** Usability line (spec §6): "x % of text masked". */
-		usability?: string;
 		scope?: string;
 		/** Reference links on the right footer: "More settings", "Change default". */
 		reference?: Snippet;
@@ -60,34 +58,6 @@
 
 	const method = $derived(masking.method);
 	const all = $derived(masking.all);
-
-	const explanation = $derived(
-		all
-			? t('masking.all.on')
-			: method === 'reversible'
-				? t('masking.all.fromReversible')
-				: t('masking.all.from')
-	);
-
-	const METHODS_TEXT: Record<
-		Method,
-		{ title: MessageKey; short: MessageKey; text: MessageKey; subject: MessageKey; example: string }
-	> = {
-		reversible: {
-			title: 'masking.reversible',
-			short: 'masking.reversible.short',
-			text: 'masking.reversible.explanation',
-			subject: 'masking.reversible.technicalTerm',
-			example: 'Sabine Hofer → <<PERSON_ba903855>>'
-		},
-		irreversible: {
-			title: 'masking.irreversible',
-			short: 'masking.irreversible.short',
-			text: 'masking.irreversible.explanation',
-			subject: 'masking.irreversible.technicalTerm',
-			example: 'Sabine Hofer → [Name]'
-		}
-	};
 
 	const STYLE_TEXT: Record<Style, { title: MessageKey; text: MessageKey; example: string }> = {
 		codes: {
@@ -120,13 +90,12 @@
 	const methodsOptions = $derived(
 		(['reversible', 'irreversible'] as const).map((value) => ({
 			value,
-			label: t(METHODS_TEXT[value].title),
-			subline: t(METHODS_TEXT[value].short),
+			label: t(`masking.${value}`),
+			subline: t(`masking.${value}.short`),
 			icon: value === 'reversible' ? ('restore' as const) : ('lock' as const),
-			title: t(METHODS_TEXT[value].short),
-			text: t(METHODS_TEXT[value].text),
-			example: METHODS_TEXT[value].example,
-			technicalTerm: t(METHODS_TEXT[value].subject)
+			title: t(`masking.${value}`),
+			example:
+				value === 'reversible' ? 'Sabine Hofer → <<PERSON_ba903855>>' : 'Sabine Hofer → [Name]'
 		}))
 	);
 
@@ -142,7 +111,8 @@
 		styleOptions.map((option) => ({
 			value: option.value,
 			label: option.title,
-			title: `${option.text} · ${option.example}`
+			example: option.example,
+			title: `${option.example} (${option.text})`
 		}))
 	);
 	const styleDescription = $derived(styleOptions.find((option) => option.value === masking.style));
@@ -160,7 +130,7 @@
 		onclick={() => masking.toggleCategory(category.id)}
 	>
 		{t(`category.${category.id}`)}{#if category.locked}<span class="font-normal"
-				>{`· ${t('masking.always')}`}</span
+				>{t('masking.always')}</span
 			>{/if}
 	</Chip>
 {/snippet}
@@ -184,7 +154,6 @@
 			<span class="mr-0.5 text-caption text-subtle">{t('masking.circumstances.label')}</span>
 			{#each circumstances as category (category.id)}{@render chip(category)}{/each}
 		</div>
-		{#if usability}<p class="text-caption text-subtle">{usability}</p>{/if}
 	</div>
 {/snippet}
 
@@ -214,9 +183,8 @@
 			<span id={switchId} class={cn('font-semibold', large && 'text-lead')}>{t('masking.all')}</span
 			>
 			<span class={cn('text-pretty text-muted', large ? 'text-label' : 'text-meta')}
-				>{explanation}</span
+				>{t(all ? 'masking.all.on' : 'masking.all.from')}</span
 			>
-			{#if large}<span class="text-fine text-subtle">{t('masking.all.technicalTerm')}</span>{/if}
 		</span>
 		<Switch
 			checked={all}
@@ -228,25 +196,32 @@
 {/snippet}
 
 <div class={cn('flex flex-col', variant === 'cards' ? 'gap-5' : 'gap-4', className)}>
-	{#if variant === 'kompakt'}
-		<div class="flex flex-col gap-2">
-			{#if eyebrow}
-				<span class="text-fine font-semibold tracking-[0.04em] text-muted uppercase"
-					>{t('masking.title')}</span
+	<div class="flex items-center justify-between gap-2">
+		<span class="text-fine font-semibold tracking-[0.04em] text-muted uppercase">
+			{t(eyebrow ? 'masking.title' : 'masking.kind')}
+		</span>
+		<Popover label={t('masking.kind')} alignment="end" dismissOnClick class="w-72">
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					aria-label={t('masking.help')}
+					class="inline-flex size-7 items-center justify-center rounded-full border border-line-strong font-semibold text-muted hover:text-ink"
+					>?</button
 				>
-			{/if}
-			<Segmented
-				variant="map"
-				label={t('masking.kind')}
-				options={methodsOptions}
-				value={method}
-				onwechsel={(fresh) => masking.selectMethod(fresh)}
-			/>
-			{#if categories}
-				<p class="text-meta text-pretty text-muted">{t(METHODS_TEXT[method].text)}</p>
-			{/if}
-		</div>
-		{@render allBox(false)}
+			{/snippet}
+			<p role="note" class="text-label">{t('help.masking.methods')}</p>
+		</Popover>
+	</div>
+	{#if variant === 'kompakt'}
+		<Segmented
+			variant="map"
+			label={t('masking.kind')}
+			options={methodsOptions}
+			value={method}
+			onwechsel={(fresh) => masking.selectMethod(fresh)}
+		/>
+		{#if method === 'irreversible'}{@render allBox(false)}{/if}
 		{#if stile}
 			<div class="flex flex-col gap-2">
 				<span class="text-fine font-semibold tracking-[0.04em] text-muted uppercase"
@@ -262,7 +237,10 @@
 				/>
 				{#if styleDescription}
 					<p class="text-caption text-subtle">
-						<span class="font-mono">{styleDescription.example}</span> · {styleDescription.text}
+						<span class="mr-2 rounded-sm bg-chip px-1.5 py-0.5 text-ink-2"
+							>{styleDescription.example}</span
+						>
+						{styleDescription.text}
 					</p>
 				{/if}
 			</div>
@@ -282,12 +260,12 @@
 	{:else}
 		<OptionCards
 			label={t('masking.kind')}
-			options={methodsOptions.map((option) => ({ ...option, title: option.label }))}
+			options={methodsOptions}
 			value={method}
 			standardMark
 			onwechsel={(fresh) => masking.selectMethod(fresh)}
 		/>
-		{@render allBox(true)}
+		{#if method === 'irreversible'}{@render allBox(true)}{/if}
 		<div class="flex flex-col gap-2">
 			<h4 class="text-body font-semibold">{t('masking.whatHappens')}</h4>
 			<div class="flex flex-wrap gap-2">

@@ -54,23 +54,23 @@ describe('OCR', () => {
 	} as const;
 
 	it('names Apple Vision with revision and OS version', () => {
-		expect(ocr(vision, de)).toBe('Apple Vision · Revision 3 · macOS 27.2 (26B123)');
-		expect(ocr(vision, en)).toBe('Apple Vision · revision 3 · macOS 27.2 (26B123)');
+		expect(ocr(vision, de)).toBe('Apple Vision (Revision 3), macOS 27.2 (26B123)');
+		expect(ocr(vision, en)).toBe('Apple Vision (revision 3), macOS 27.2 (26B123)');
 	});
 
 	it('indicates when Vision is prepared once', () => {
 		expect(ocr({ ...vision, state: 'warming' }, de)).toBe(
-			'Apple Vision · Revision 3 · macOS 27.2 (26B123) · Texterkennung wird vorbereitet (einmalig)'
+			'Apple Vision (Revision 3), macOS 27.2 (26B123), Texterkennung wird vorbereitet (einmalig)'
 		);
 		expect(ocr({ engine: 'apple-vision', state: 'warming' }, de)).toContain('vorbereitet');
 	});
 
 	it('names Tesseract with version, without version as before', () => {
 		expect(ocr({ engine: 'tesseract', state: 'ready', version: '5.5.2' }, de)).toBe(
-			'Tesseract 5.5.2 · deu, eng'
+			'Tesseract 5.5.2 (deu, eng)'
 		);
-		expect(ocr({ engine: 'tesseract', state: 'ready' }, de)).toBe('Tesseract · deu, eng');
-		expect(ocr(undefined, de)).toBe('Tesseract · deu, eng');
+		expect(ocr({ engine: 'tesseract', state: 'ready' }, de)).toBe('Tesseract (deu, eng)');
+		expect(ocr(undefined, de)).toBe('Tesseract (deu, eng)');
 	});
 
 	it('reports missing OCR', () => {

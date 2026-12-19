@@ -56,7 +56,7 @@
 	/* Akzent */
 	--accent: #4338ca;
 	--on-accent: #ffffff;
-	--accent-fg: #4338ca;
+	--accent-fg: var(--accent);
 	--link: #3730a3;
 	--ring-accent: rgb(67 56 202 / 0.1);
 
@@ -71,6 +71,8 @@
 	--tint-line: #a5a8f0;
 	--tint-line-soft: #d6d8f8;
 	--ai-line: #6366f1;
+	/* Purple distinguishes the active finding from the indigo masking marks. */
+	--segment-active: #a020ec;
 
 	/* Decision (Bernstein) */
 	--amber-1: #fff6e3;
@@ -176,6 +178,7 @@
 	--tint-line: #4f53b0;
 	--tint-line-soft: #383b76;
 	--ai-line: #8b8ff5;
+	--segment-active: #bd62ff;
 
 	--amber-1: #2b2210;
 	--amber-2: #3a2c10;

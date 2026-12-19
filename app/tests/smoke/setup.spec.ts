@@ -77,7 +77,7 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await secondOpinion.click();
 	await expect(secondOpinion).toHaveAttribute('aria-checked', 'false');
 
-	const start = page.getByRole('button', { name: /Herunterladen · 612 MB/ });
+	const start = page.getByRole('button', { name: /612 MB herunterladen/ });
 	await start.click();
 	await expect
 		.poll(() => capture.commands.find((b) => b.command === 'models_download')?.args)
@@ -92,7 +92,7 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	await event(page, 'models://progress', progress('ner', 'installed', 597_386_105, 597_386_105));
 	await event(page, 'models://progress', progress('de', 'installed', 14_639_490, 14_639_490));
 	await expect(page.getByText('2 von 2 fertig')).toBeVisible();
-	await expect(page.getByText('heruntergeladen · 597 MB')).toBeVisible();
+	await expect(page.getByText('597 MB heruntergeladen')).toBeVisible();
 	await expect(page.getByText('Die benötigten Erkennungsmodelle sind installiert.')).toBeVisible();
 	await expect(page.getByText('Die Erkennung wird gestartet – einen Moment noch.')).toBeVisible();
 
@@ -132,7 +132,7 @@ test('Initial setup: selection, download with progress, "The necessary is here",
 	const getStarted = page.getByRole('button', { name: 'Loslegen' });
 	await expect(getStarted).toBeEnabled();
 	await getStarted.click();
-	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 });
 
 test('First start: setup opens while detection is still starting', async ({ context, page }) => {
@@ -143,7 +143,7 @@ test('First start: setup opens while detection is still starting', async ({ cont
 
 	await expect(page).toHaveURL(/\/setup$/);
 	await expect(page.getByRole('checkbox', { name: 'Namenserkennung' })).toBeDisabled();
-	await expect(page.getByRole('button', { name: /Herunterladen · 784 MB/ })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /784 MB herunterladen/ })).toBeEnabled();
 
 	// "Set up later" shows the pending setup, not "Getting ready".
 	await page.getByRole('link', { name: 'Später einrichten' }).click();
@@ -177,7 +177,7 @@ test('Bundled detection and German let the user leave setup with an empty downlo
 		(window as unknown as { __FREIGEBEN__(setup: boolean): void }).__FREIGEBEN__(false)
 	);
 	await page.getByRole('button', { name: 'Loslegen' }).click();
-	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 	expect(capture.commands.some(({ command }) => command === 'models_download')).toBe(false);
 });
 
@@ -201,7 +201,7 @@ test('Initial setup: a tampered file is rejected and reported', async ({ context
 	await harness(context, { setup: true });
 	await open(page, '/setup');
 
-	await page.getByRole('button', { name: /Herunterladen ·/ }).click();
+	await page.getByRole('button', { name: /MB herunterladen/ }).click();
 	await event(page, 'models://progress', progress('ner', 'downloading', 1000, 597_386_105));
 	await event(
 		page,
@@ -230,10 +230,10 @@ test('Initial setup: a tampered file is rejected and reported', async ({ context
 			.first()
 	).toBeVisible();
 	await expect(page.getByText('fehlgeschlagen', { exact: true })).toBeVisible();
-	await expect(page.getByText('wartet · 597 MB')).toHaveCount(0);
+	await expect(page.getByText('wartet (597 MB)')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Loslegen' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Zur Auswahl' }).click();
-	await expect(page.getByRole('button', { name: /Herunterladen ·/ })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /MB herunterladen/ })).toBeEnabled();
 });
 
 test('Initial setup: model package from file – rejected then accepted', async ({
@@ -272,7 +272,7 @@ test('No models: "Setup later" shows notice instead of drop, without re-routing'
 	await expect(page).toHaveURL(/\/setup$/);
 
 	await page.getByRole('link', { name: 'Später einrichten' }).click();
-	await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 	const notice = page.getByRole('status').filter({ hasText: 'Einrichtung steht aus' });
 	await expect(notice).toBeVisible();
 	await expect(
@@ -331,8 +331,8 @@ test('Settings › Models & Storage: review, source, checksums, remove', async (
 	const dialog = page.getByRole('dialog', { name: 'Einstellungen' });
 	await dialog.getByRole('button', { name: 'Modelle & Speicher' }).click();
 
-	await expect(dialog.getByText('auf diesem Gerät · 5 Bestandteile')).toBeVisible();
-	await expect(dialog.getByText(/alle per Prüfsumme bestätigt · zuletzt geprüft/)).toBeVisible();
+	await expect(dialog.getByText('5 Bestandteile auf diesem Gerät')).toBeVisible();
+	await expect(dialog.getByText(/Alle Prüfsummen bestätigt. Letzte Prüfung/)).toBeVisible();
 	await expect(dialog.getByText('benötigt')).toBeVisible();
 
 	await dialog.getByRole('button', { name: 'Jetzt prüfen' }).click();

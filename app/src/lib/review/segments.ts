@@ -220,11 +220,27 @@ export function resultSegments(input: SegmentInput): Segment[] {
 	const gap = (fromBy: number, fromUntil: number, sourceBy: number, sourceUntil: number) => {
 		if (fromUntil <= fromBy && sourceUntil <= sourceBy) return;
 		const piece = result.text.slice(fromBy, fromUntil);
-		if (piece !== input.text.slice(sourceBy, sourceUntil)) {
-			if (piece) segments.push({ kind: 'plain', text: piece });
+		const source = input.text.slice(sourceBy, sourceUntil);
+		if (piece === source) {
+			segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
 			return;
 		}
-		segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
+		if (input.status.redactions.length) {
+			// A rectangle replaces one Unicode character per bullet. Keep the
+			// original UTF-16 ranges for nearby decisions and sidebar navigation.
+			const before = Array.from(source);
+			const after = Array.from(piece);
+			if (after.length === before.length && after.every((c, i) => c === '•' || c === before[i])) {
+				let offset = 0;
+				for (const segment of pad(input.text, rest, sourceBy, sourceUntil)) {
+					const end = offset + Array.from(segment.text).length;
+					segments.push({ ...segment, text: after.slice(offset, end).join('') });
+					offset = end;
+				}
+				return;
+			}
+		}
+		if (piece) segments.push({ kind: 'plain', text: piece });
 	};
 
 	let fromCursor = 0;
@@ -362,36 +378,6 @@ export function maskedPlaces(
 	if (!result) return 0;
 	const open = new Set(questions.filter((question) => !question.decision).map((f) => f.finding.id));
 	return result.applied_findings.filter((item) => !open.has(item.finding_id)).length;
-}
-
-/**
- * Share of text that will be masked (E6, spec §9.2) — based on original
- * sections of the apply response, counting overlaps only once.
- */
-export function maskedShare(
-	result: Pick<ApplyResult, 'applied_findings'> | null,
-	textLength: number
-): number {
-	if (!result || textLength <= 0) return 0;
-	const sections = result.applied_findings
-		.map((item) => ({ start: item.original_start, end: item.original_end }))
-		.sort((a, b) => a.start - b.start);
-	let sum = 0;
-	let boundary = 0;
-	for (const section of sections) {
-		const start = Math.max(section.start, boundary);
-		if (section.end > start) sum += section.end - start;
-		boundary = Math.max(boundary, section.end);
-	}
-	return Math.min(1, sum / textLength);
-}
-
-/** "8"; under one percent "< 1", so a remainder never becomes 0. */
-export function percent(share: number): string {
-	if (share <= 0) return '0';
-	const value = share * 100;
-	if (value < 1) return '< 1';
-	return String(Math.round(value));
 }
 
 /**

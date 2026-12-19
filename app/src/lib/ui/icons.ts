@@ -18,6 +18,8 @@ import Info from '@lucide/svelte/icons/info';
 import Layers from '@lucide/svelte/icons/layers';
 import Lock from '@lucide/svelte/icons/lock';
 import Minus from '@lucide/svelte/icons/minus';
+import MousePointer2 from '@lucide/svelte/icons/mouse-pointer-2';
+import RectangleHorizontal from '@lucide/svelte/icons/rectangle-horizontal';
 import PencilLine from '@lucide/svelte/icons/pencil-line';
 import PanelLeft from '@lucide/svelte/icons/panel-left';
 import PanelRight from '@lucide/svelte/icons/panel-right';
@@ -45,6 +47,8 @@ import X from '@lucide/svelte/icons/x';
  */
 export const ICONS = {
 	new: Plus,
+	select: MousePointer2,
+	redact: RectangleHorizontal,
 	close: X,
 	haken: Check,
 	aufklappen: ChevronDown,
@@ -93,4 +97,4 @@ export const OWN_ICONS = ['lockFull'] as const;
 export type IconName = keyof typeof ICONS | (typeof OWN_ICONS)[number];
 
 /** Filled icons (the AI icon is a solid star in the mockup). */
-export const FILLED = new Set<IconName>(['ai']);
+export const FILLED = new Set<IconName>(['ai', 'redact']);

@@ -220,6 +220,7 @@ def build_router(services: PhaseOneServices) -> APIRouter:
                     pdf_result_redactions(document, text, snapshot.result, record.source_path),
                     page,
                     scale,
+                    areas=snapshot.result.redactions.areas,
                     max_image_pixels=max_image_pixels(),
                 )
         cache.put(job_id, key, image)

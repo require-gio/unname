@@ -598,8 +598,8 @@ test('Side-by-side: original and result per page, reference image', async ({ con
 	await pageLoaded(page);
 
 	await page.getByRole('radio', { name: 'Nebeneinander' }).click();
-	await expect(page.getByRole('img', { name: 'Seite 1 von 1 · Original' })).toBeVisible();
-	await expect(page.getByRole('img', { name: 'Seite 1 von 1 · Ergebnis' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Original, Seite 1 von 1' })).toBeVisible();
+	await expect(page.getByRole('img', { name: 'Ergebnis, Seite 1 von 1' })).toBeVisible();
 	await expect(page.locator('[data-page]')).toHaveCount(2);
 	// Only the result column is overpainted; it is the only interactive side, as in the text.
 	await expect(page.locator('[data-page]').first().locator('[data-overpaint]')).toHaveCount(0);
@@ -727,4 +727,86 @@ test('Keyboard: Alt+N shows question in page view, zoom and page width', async (
 	// Minus/plus return to the fixed scale.
 	await page.getByRole('button', { name: 'Verkleinern' }).click();
 	await expect(page.getByRole('toolbar').getByText('110 %')).toBeVisible();
+});
+
+test('Sidebar clicks reveal the matching question and decided row without changing the decision', async ({
+	context,
+	page
+}) => {
+	const { capture } = await layoutHarness(context, 3);
+	await open(page, '/entry/e-1/review');
+	await pageLoaded(page);
+	const scroller = page.getByRole('tabpanel');
+	const question = page.locator('[data-page="0"] g[data-id="f_tel"]');
+	const card = page.locator('[data-question="f_tel"]');
+	const jump = card.getByRole('button', { name: /im Dokument anzeigen/ });
+	const end = () => scroller.evaluate((element) => (element.scrollTop = element.scrollHeight));
+	await end();
+	await expect(question).not.toBeInViewport();
+	const calls = () => capture.requests.filter((r) => r.path === '/jobs/j-1/apply').length;
+	const count = calls();
+	await jump.click();
+	await expect(question).toBeInViewport();
+	const frame = question.locator('rect.stroke-segment-active').first();
+	await expect(frame).toBeVisible();
+	const stroke = await frame.evaluate((rect) => getComputedStyle(rect).stroke);
+	expect(stroke).not.toBe('none');
+	const masked = page.locator('[data-page="0"] [data-id="f_name"] [data-area]').first();
+	await expect(masked).not.toHaveCSS('stroke', stroke);
+	expect(calls()).toBe(count);
+	await card.getByRole('button', { name: 'Maskieren' }).click();
+	await expect(card.getByRole('button', { name: 'Ändern' })).toBeVisible();
+	await end();
+	await jump.click();
+	await expect(question).toBeInViewport();
+	await expect(frame).toBeVisible();
+
+	await page.getByRole('radio', { name: 'Text', exact: true }).click();
+	const text = page.locator('article [data-id="f_tel"]');
+	expect(await text.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(stroke);
+});
+
+test('Freehand redaction on a later page at zoom requires confirmation and can be removed', async ({
+	context,
+	page
+}) => {
+	const { capture } = await layoutHarness(context, 3);
+	await open(page, '/entry/e-1/review');
+	await pageLoaded(page);
+	await page.getByRole('button', { name: 'Vergrößern' }).click();
+	const tool = page.getByRole('radio', { name: 'Bereich schwärzen' });
+	await tool.click();
+	await expect(tool).toBeChecked();
+	const surface = page.locator('[data-page="1"] [data-drawing]');
+	await surface.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	const frame = (await surface.boundingBox())!;
+	await page.mouse.move(frame.x + frame.width * 0.6, frame.y + frame.height * 0.55);
+	await page.mouse.down();
+	await page.mouse.move(frame.x + frame.width * 0.2, frame.y + frame.height * 0.4, { steps: 4 });
+	await page.mouse.up();
+	const box = page.locator('[data-page="1"] [data-redaction]');
+	await expect(box).toBeVisible();
+	const lastAreas = () => {
+		const last = capture.requests.filter((r) => r.path === '/jobs/j-1/apply').at(-1);
+		return (last?.body as { review: { redactions: unknown[] } })?.review.redactions;
+	};
+	await expect.poll(lastAreas).toEqual([
+		{
+			page: 1,
+			x0: expect.closeTo(0.2),
+			y0: expect.closeTo(0.4),
+			x1: expect.closeTo(0.6),
+			y1: expect.closeTo(0.55)
+		}
+	]);
+	await page.keyboard.press('Escape');
+	await expect(tool).not.toBeChecked();
+	await page.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
+	const dialog = page.getByRole('alertdialog');
+	await expect(dialog).toContainText('dauerhaft geschwärzt');
+	await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+	await box.click();
+	await dialog.getByRole('button', { name: 'Schwärzung entfernen' }).click();
+	await expect(box).toHaveCount(0);
+	await expect.poll(lastAreas).toEqual([]);
 });

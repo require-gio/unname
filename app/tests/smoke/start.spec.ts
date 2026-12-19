@@ -69,7 +69,7 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	await expect(page.getByText('bisher 2 Stellen gefunden', { exact: false })).toBeVisible();
 	await expect(page.getByText('Namen werden erkannt')).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Bisher gefunden' })).toContainText('Namen');
-	await expect(page.getByText('Maskierung: reversibel (Ihr Standard)')).toBeVisible();
+	await expect(page.getByText('Maskierung: Pseudonymisierung (Ihr Standard)')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toHaveCount(0);
 	await expect(page.getByText('Dieses Format wird nicht unterstützt.')).toBeVisible();
 
@@ -80,8 +80,8 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 		'aria-current',
 		'page'
 	);
-	await expect(history).toContainText('PDF · 2 Seiten');
-	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
+	await expect(history).toContainText('PDF (2 Seiten)');
+	await expect(page.getByRole('link', { name: 'Offen, ein Eintrag' })).toBeVisible();
 
 	// The UI only shows the ID, never a path.
 	const submit = capture.commands.find((b) => b.command === 'submit_inputs');
@@ -90,9 +90,16 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	expect(create?.body).toEqual({ kind: 'documents', masking: JOB });
 
 	done = true;
-	await expect(page.getByRole('link', { name: 'Offen, 1 Eintrag' })).toBeVisible();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
+	await expect(page.getByRole('tab', { name: /Angebot_Hofer/ })).toBeVisible();
+	await expect(page.getByText(/Einige Dateien wurden nicht übernommen/)).toBeVisible();
+	await page.getByRole('link', { name: 'Zurück zur Übersicht' }).click();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1?overview=1`);
+	await expect(page.getByText('Dieses Format wird nicht unterstützt.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Offen, ein Eintrag' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Bereit zum Prüfen', level: 1 })).toBeVisible();
-	await expect(page.getByText('1 braucht Ihren Blick')).toBeVisible();
+	await expect(page.getByText('Eine Stelle braucht Ihren Blick')).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Dateien' })).not.toContainText('Seiten');
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toHaveAttribute(
 		'href',
 		'/entry/e-1/review'
@@ -108,7 +115,8 @@ test('Dropping on the window follows the same path', async ({ context, page }) =
 	const { capture } = await harness(context, {
 		sidecar: (method, path) => {
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -130,7 +138,7 @@ test('Dropping on the window follows the same path', async ({ context, page }) =
 		});
 	});
 
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.find((b) => b.command === 'submit_inputs')?.args).toEqual({
 		entryId: 'e-1',
 		selection: 'ablage-7'
@@ -201,7 +209,7 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 		.getByRole('heading', { name: 'Pseudonymisiert', exact: true })
 		.locator('../..');
 	await expect(outputCard).toContainText(codeA);
-	await expect(outputCard).toContainText('2 Stellen maskiert · keine Fragen');
+	await expect(outputCard).toContainText('2 Stellen maskiert, keine Fragen');
 
 	// Live masking does not persist; the “when in doubt, mask” rule applies here.
 	const mask = capture.requests.find((a) => a.path === '/text/mask');
@@ -221,7 +229,7 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText(
 		'E-Mail-Entwurf'
 	);
-	await expect(page.getByRole('link', { name: 'Abgeschlossen, 1 Eintrag' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Abgeschlossen, ein Eintrag' })).toBeVisible();
 
 	// Board “1 · New” in text mode, light and dark variants.
 	await page.getByText(/^Kopiert/).waitFor({ state: 'hidden' });
@@ -245,11 +253,16 @@ test('Board “1 · New”: accessible and like the reference, light and dark', 
 
 	// “Zuletzt erstellt” shows the entry timestamps; they follow runtime.
 	const uhrzeiten = [page.getByRole('complementary', { name: 'Verlauf' }).locator('time')];
+	await expect(page.getByText(/Die Originale bleiben unverändert/)).toHaveCount(0);
 	await board(page, '1-new', { mask: uhrzeiten });
 
 	// The help notices belong to the board and must not be interfered with by axe.
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
-	await expect(page.getByRole('note')).toHaveCount(2);
+	await expect(page.getByRole('note')).toHaveCount(4);
+	await expect(
+		page.getByRole('note').filter({ hasText: 'Die Originale bleiben unverändert' })
+	).toBeVisible();
+	await expect(page.getByRole('note').filter({ hasText: 'Ideal für E-Mails' })).toBeVisible();
 	await board(page, '1-new-help', { mask: uhrzeiten });
 });
 
@@ -261,11 +274,12 @@ test('Board “1 · New” fits a 13-inch screen without scrolling', async ({ co
 	for (const viewport of [
 		{ width: 1440, height: 840 },
 		{ width: 1280, height: 740 },
-		{ width: 1536, height: 790 }
+		{ width: 1536, height: 790 },
+		{ width: 1920, height: 1080 }
 	]) {
 		await page.setViewportSize(viewport);
 		await open(page);
-		await expect(page.getByRole('heading', { name: /Persönliche Daten entfernen/ })).toBeVisible();
+		await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 		await page.evaluate(async () => document.fonts.ready);
 		for (const tab of ['Dokumente', 'Text']) {
 			const radio = page.getByRole('radio', { name: tab, exact: true });
@@ -283,13 +297,20 @@ test('Adjust masking changes example and default', async ({ context, page }) => 
 	const { capture } = await harness(context);
 	await open(page);
 
-	await expect(page.getByRole('heading', { name: 'Namen werden pseudonymisiert' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Pseudonymisierung' })).toBeVisible();
 	await page.getByRole('button', { name: 'Maskierung anpassen' }).click();
-	await page.getByRole('radio', { name: /^Irreversibel/ }).click();
+	const all = page.getByRole('switch', { name: 'Absolute Anonymisierung' });
+	await expect(all).toHaveCount(0);
+	await page.getByRole('button', { name: 'Maskierungsarten erklären' }).click();
+	const note = page.getByRole('note');
+	await expect(note).toContainText('Pseudonymisierung');
+	await expect(note).toContainText('Anonymisierung');
+	await note.click();
+	await expect(note).toHaveCount(0);
+	await page.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	await expect(all).toBeVisible();
 
-	await expect(
-		page.getByRole('heading', { name: 'Namen werden irreversibel maskiert' })
-	).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Anonymisierung' })).toBeVisible();
 	await expect
 		.poll(() => capture.requests.find((a) => a.method === 'PUT')?.body)
 		.toEqual({ masking: { ...STANDARD, method: 'irreversible', style: 'placeholder' } });
@@ -302,10 +323,14 @@ test('Sidebar collapses and stays; "?" shows notices', async ({ context, page })
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
 	await expect(page.getByRole('note').filter({ hasText: 'nach 30 Tagen gelöscht' })).toBeVisible();
 	await expect(
-		page.getByRole('note').filter({ hasText: 'ob Namen wiederherstellbar bleiben' })
+		page.getByRole('note').filter({ hasText: 'Bei der Pseudonymisierung' })
 	).toBeVisible();
-	await page.keyboard.press('Escape');
+	await page.getByRole('note').first().click();
 	await expect(page.getByRole('note')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
+	await page.getByRole('radio', { name: 'Text' }).click();
+	await expect(page.getByRole('note')).toHaveCount(0);
+	await expect(page.getByRole('radio', { name: 'Text' })).toBeChecked();
 
 	await page.getByRole('button', { name: 'Seitenleiste einklappen' }).click();
 	await expect(page.getByRole('button', { name: 'Seitenleiste ausklappen' })).toBeVisible();
@@ -318,7 +343,7 @@ test('First start shows notices automatically (first-run behavior)', async ({ co
 	await harness(context, { firstStart: true });
 	await open(page);
 
-	const notice = page.getByRole('note').filter({ hasText: 'ob Namen wiederherstellbar bleiben' });
+	const notice = page.getByRole('note').filter({ hasText: 'Bei der Pseudonymisierung' });
 	await expect(notice).toBeVisible();
 	await expect(page.getByRole('note').filter({ hasText: 'nach 30 Tagen gelöscht' })).toBeVisible();
 	// Notices only explain; the page remains usable.
@@ -340,7 +365,8 @@ test('While detection starts, a dropzone is marked and then submitted', async ({
 		ready: false,
 		sidecar: (method, path) => {
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -368,7 +394,7 @@ test('While detection starts, a dropzone is marked and then submitted', async ({
 
 	await page.evaluate(() => (window as unknown as Record<string, () => void>).__FREIGEBEN__());
 
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.find((b) => b.command === 'submit_inputs')?.args).toEqual({
 		entryId: 'e-1',
 		selection: 'ablage-7'
@@ -380,7 +406,8 @@ test('State AS3.5: low free space triggers warning without blocking', async ({ c
 		sidecar: (method, path) => {
 			if (path === '/storage') return storage([], { free_bytes: 1024 ** 3 });
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -388,6 +415,6 @@ test('State AS3.5: low free space triggers warning without blocking', async ({ c
 	await page.getByRole('button', { name: 'Dateien auswählen' }).click();
 
 	await expect(page.getByText('Wenig freier Speicherplatz (1 GB).')).toBeVisible();
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.map((command) => command.command)).toContain('submit_inputs');
 });

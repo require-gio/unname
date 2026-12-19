@@ -53,9 +53,9 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 		navigation(page).getByRole('link', { name: 'Alle Einträge, 20 Einträge' })
 	).toHaveAttribute('href', '/history?view=all');
 	await expect(last(page).getByRole('link')).toHaveCount(3);
-	// Reference distinguishes identical titles.
-	await expect(last(page).getByRole('link').first()).toContainText(`#${ref(0)}`);
-	await expect(last(page).getByRole('link').first()).toContainText('PDF-Scan · 4 Seiten');
+	// Short references are reserved for the full history.
+	await expect(last(page).getByRole('link').first()).not.toContainText(`#${ref(0)}`);
+	await expect(last(page).getByRole('link').first()).toContainText('PDF-Scan (4 Seiten)');
 
 	await navigation(page)
 		.getByRole('link', { name: /^Alle Einträge/ })
@@ -96,6 +96,57 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 	expect(capture.requests.filter((a) => !allowed.has(a.path))).toEqual([]);
 });
 
+test('completed documents open the latest export folder directly from history', async ({
+	context,
+	page
+}) => {
+	const latest = '/Users/test/Dokumente/Kunden/geschützt';
+	const legacy = '/Users/test/Dokumente/Archiv';
+	const list = [
+		entry({
+			id: 'new',
+			display_ref: ref(0),
+			status: 'saved',
+			exports: [{ directory: '/Users/test/Dokumente/alt' }, { directory: latest }]
+		}),
+		entry({ id: 'legacy', display_ref: ref(1), status: 'saved', output_dir: legacy }),
+		entry({ id: 'missing', display_ref: ref(2), status: 'saved' }),
+		entry({ id: 'text', display_ref: ref(3), kind: 'text', status: 'copied' })
+	];
+	const { capture } = await harness(context, { entries: () => list });
+	await open(page, '/history?view=completed');
+	const folders = table(page).getByRole('button', { name: /^Ordner öffnen/ });
+	await expect(folders).toHaveCount(2);
+	for (const i of [0, 1]) {
+		await table(page)
+			.getByRole('button', { name: `Ordner öffnen für Angebot #${ref(i)}` })
+			.click();
+	}
+	await expect
+		.poll(() => capture.commands.filter((c) => c.command === 'reveal_export').map((c) => c.args))
+		.toEqual([{ path: latest }, { path: legacy }]);
+	await expect(page).toHaveURL(/\/history\?view=completed$/);
+});
+
+test('entry details separate the reference, extent, storage and deletion date', async ({
+	context,
+	page
+}) => {
+	await harness(context, { entries: () => many(1) });
+	await open(page, '/history?view=all');
+	const name = `Details zu Dokument #${ref(0)}`;
+	await table(page).getByRole('button', { name }).click();
+	const details = page.getByRole('dialog', { name });
+	await expect(details.locator('dt')).toHaveText(['Referenz', 'Erstellt', 'Umfang', 'Speicherung']);
+	await expect(details.locator('dd').first()).toHaveText(`#${ref(0)}`);
+	await expect(details.getByText('PDF-Scan (4 Seiten)')).toBeVisible();
+	await expect(details.locator('dd').last().locator('span')).toHaveText([
+		/MB gespeichert$/,
+		/^Löschung am /
+	]);
+	await expect(details).not.toContainText('\u00b7');
+});
+
 test('over 50 entries: search also works beyond the first page, counters remain', async ({
 	context,
 	page
@@ -105,7 +156,7 @@ test('over 50 entries: search also works beyond the first page, counters remain'
 	await open(page, '/history?view=all');
 
 	await expect(table(page).getByRole('row')).toHaveCount(51);
-	await expect(page.getByText('60 Einträge', { exact: true })).toBeVisible();
+	await expect(page.getByText('60 Einträge', { exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Weitere anzeigen' }).click();
 	await expect(table(page).getByRole('row')).toHaveCount(61);
 	await expect(page.getByRole('button', { name: 'Weitere anzeigen' })).toHaveCount(0);
@@ -117,7 +168,7 @@ test('over 50 entries: search also works beyond the first page, counters remain'
 	const search = page.getByRole('searchbox', { name: /suchen/ });
 	await search.fill(`#${ref(57).toLowerCase()}`);
 	await expect(table(page).getByRole('row')).toHaveCount(2);
-	await expect(page.getByText('1 von 60 Einträgen')).toBeVisible();
+	await expect(page.getByText('Einer von 60 Einträgen')).toBeVisible();
 	await expect(table(page)).toContainText('Referenz stimmt genau');
 	await expect(
 		navigation(page).getByRole('link', { name: 'Alle Einträge, 60 Einträge' })
@@ -316,7 +367,7 @@ test('empty history and empty area', async ({ context, page }) => {
 });
 
 test('collapsed sidebar meets all three goals; axe light and dark', async ({ context, page }) => {
-	const list = many(5);
+	const list = many(5, (i) => (i === 2 ? { output_dir: '/Users/test/Dokumente/geschützt' } : {}));
 	await harness(context, { entries: () => list });
 	await open(page, '/history?view=open');
 
@@ -351,6 +402,7 @@ test('collapsed sidebar meets all three goals; axe light and dark', async ({ con
 		.locator('main')
 		.evaluate((main) => main.scrollWidth - main.clientWidth);
 	expect(overflow).toBeLessThanOrEqual(1);
+	await expect(table(page).getByRole('button', { name: /^Ordner öffnen/ })).toBeVisible();
 	await expect(
 		table(page)
 			.getByRole('button', { name: /^Umbenennen/ })

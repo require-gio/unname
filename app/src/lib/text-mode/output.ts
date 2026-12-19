@@ -56,11 +56,10 @@ export function outputTitle(method: Method, result?: ApplyResult | null): Messag
 	return kind === 'reversible' ? 'text.output.reversible' : 'text.output.irreversible';
 }
 
-/** "4 masked places · no questions". */
 export function outputCount(result: ApplyResult, t: Translator): string {
 	const places = t('masking.places', { n: result.applied_findings.length });
 	const inDoubt = result.labels.masked_without_decision;
-	return `${places} · ${
+	return `${places}, ${
 		inDoubt > 0 ? t('text.questions.masked', { n: inDoubt }) : t('text.questions.no')
 	}`;
 }

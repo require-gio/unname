@@ -16,9 +16,7 @@ import {
 	inParagraphs,
 	maskedPlaces,
 	withSelection,
-	maskedShare,
 	originalSegments,
-	percent,
 	type SegmentInput
 } from './segments.js';
 import {
@@ -162,6 +160,7 @@ describe('Review state', () => {
 		expect(asReview(status)).toEqual({
 			decisions: [{ finding_id: 'f_wachtel', action: 'accept', by: 'ai-suggestion' }],
 			manual: [],
+			redactions: [],
 			unresolved: 'mask'
 		});
 	});
@@ -310,7 +309,7 @@ describe('Second opinion', () => {
 		expect(term.safety).toBeCloseTo(0.96);
 		expect(t(term.sentence)).toBe('Wahrscheinlich ein Begriff, kein Name');
 		expect(t('ai.rationale', { short: t(term.short), percent: 96 })).toBe(
-			'Begriff, kein Name · 96 %'
+			'Begriff, kein Name (96 %)'
 		);
 		const uncertain = aiView({
 			...PATTERN,
@@ -334,6 +333,21 @@ describe('Second opinion', () => {
 describe('Segments of the review view', () => {
 	// In doubt masked: both open questions also appear in the answer.
 	const result = apply([code(HOFER), code(ADDRESS), code(LEITNER), code(WACHTEL), code(PATTERN)]);
+
+	it('keeps decided findings navigable alongside blacked-out words', () => {
+		const area = { page: 0, x0: 0.1, y0: 0.1, x1: 0.4, y1: 0.5 };
+		const saved = fromSaved({ redactions: [area] }, FINDINGS);
+		const status = decide(saved, 'f_leitner', 'reject');
+		expect(asReview(status).redactions).toEqual([area]);
+		const answer = apply([code(HOFER), code(ADDRESS), code(WACHTEL), code(PATTERN)]);
+		answer.text = answer.text.replace('Herrn', '•••••');
+		const segments = resultSegments(input(status, answer));
+		expect(segments.find((s) => s.id === 'f_leitner')).toMatchObject({
+			text: LEITNER.text,
+			source: { start: LEITNER.start, end: LEITNER.end }
+		});
+		expect(segments.map((s) => s.text).join('')).toContain('••••• Markus Leitner');
+	});
 
 	it('shows codes in result, open questions in original and retained categories', () => {
 		const segments = resultSegments(input(EMPTY_STATE, result));
@@ -456,18 +470,10 @@ describe('Segments of the review view', () => {
 		expect(inParagraphs([], [])).toEqual([[]]);
 	});
 
-	it('counts masked places without open questions and calculates share of text', () => {
+	it('counts masked places without open questions', () => {
 		const list = questions(FINDINGS, EMPTY_STATE, active);
 		expect(maskedPlaces(result, list)).toBe(3);
-		const share = maskedShare(result, TEXT.length);
-		const erwartet =
-			['Sabine Hofer', 'Mozartgasse 7', 'Markus Leitner', 'Gebrüdern Wachtelhuber', 'Muster']
-				.map((value) => value.length)
-				.reduce((a, b) => a + b) / TEXT.length;
-		expect(share).toBeCloseTo(erwartet);
-		expect(percent(share)).toBe(String(Math.round(erwartet * 100)));
-		expect(percent(0.004)).toBe('< 1');
-		expect(percent(0)).toBe('0');
+		expect(maskedPlaces(null, list)).toBe(0);
 	});
 });
 
@@ -571,7 +577,7 @@ describe('Menu at a single location', () => {
 	it('offers "Only here" and "Keep all names" for a code', () => {
 		const menu = codeMenu({ kind: 'code', text: '<<X>>', category: 'names' }, context, t);
 		expect(menu).toEqual({
-			title: 'Name · 3 Stellen',
+			title: 'Name (3 Stellen)',
 			entries: [
 				{ label: 'Nur hier behalten', action: 'onlyHere' },
 				{ label: 'Alle Namen behalten', action: 'categoryFrom' }
@@ -586,7 +592,7 @@ describe('Menu at a single location', () => {
 			t
 		);
 		expect(menu?.entries.map((e) => e.action)).toEqual(['onlyHere']);
-		expect(menu?.title).toBe('Konto- oder Ausweisdaten · 1 Stelle');
+		expect(menu?.title).toBe('Konto- oder Ausweisdaten (eine Stelle)');
 	});
 
 	it('recognizes kept places, questions, categories and addenda', () => {
@@ -624,30 +630,33 @@ describe('Detection runs', () => {
 		expect(
 			fileMeta(pdf, { status: 'review', counts: { names: 12, addresses: 3 }, questions: 2 }, t)
 		).toEqual({
-			text: '1 Seite · 15 Stellen gefunden',
+			text: '15 Stellen gefunden',
 			questions: '2 brauchen Ihren Blick'
 		});
 		expect(fileMeta(pdf, { status: 'review', counts: {}, questions: 0 }, t).text).toBe(
-			'1 Seite · 0 Stellen gefunden · keine Fragen'
+			'0 Stellen gefunden, keine Fragen'
 		);
 		const scan = { name: 'Vollmacht_Scan.jpg', pages: null, format: 'jpg' };
 		expect(
 			fileMeta(scan, { status: 'processing', counts: { names: 3 }, questions: null }, t)
 		).toEqual({
-			text: 'Foto eines Dokuments · bisher 3 Stellen gefunden'
+			text: 'Foto eines Dokuments, bisher 3 Stellen gefunden'
 		});
 	});
 
 	it('counts "Bisher gefunden" in catalog order without zeros', () => {
-		expect(previousFound({ names: 12, finance_ids: 3, dates: 0 }, t)).toEqual([
+		expect(previousFound({ names: 12, finance_ids: 3, addresses: 1, dates: 0 }, t)).toEqual([
 			{ num: 3, label: 'Konto-, Ausweis- & Zugangsdaten' },
-			{ num: 12, label: 'Namen' }
+			{ num: 12, label: 'Namen' },
+			{ num: 1, label: 'Eine Anschrift' }
 		]);
 	});
 
 	it('names masking and protected copy name', () => {
-		expect(maskingLine('reversible', false, true, t)).toBe('Maskierung: reversibel (Ihr Standard)');
-		expect(maskingLine('irreversible', false, false, t)).toBe('Maskierung: irreversibel');
+		expect(maskingLine('reversible', false, true, t)).toBe(
+			'Maskierung: Pseudonymisierung (Ihr Standard)'
+		);
+		expect(maskingLine('irreversible', false, false, t)).toBe('Maskierung: Anonymisierung');
 		expect(protectedName('Rechnung.pdf')).toBe('Rechnung_geschützt.pdf');
 	});
 

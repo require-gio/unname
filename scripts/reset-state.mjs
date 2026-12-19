@@ -6,7 +6,7 @@
  * Deletes app data, caches, logs and WebView data, for the current bundle
  * identifier and for the one used before the rename (there is no migration
  * between them). Also deletes the sidecar's default folder, used when it ran
- * without the shell, and `PRESIDIO_STATE_DIR` if set.
+ * without the shell, and `PRESIDIO_STATE_DIR` if set. Keeps exported documents.
  *
  * This includes the history, the token table and the keys: codes in earlier
  * output can no longer be restored afterwards. So without `--yes` the script
@@ -16,12 +16,24 @@
  *   --yes  really delete (quit the app first)
  */
 
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const IDENTIFIERS = ["org.unname.desktop", "org.presidio-ui.desktop"];
 const SIDECAR_FOLDERS = ["unname", "Presidio UI", "presidio-ui"];
+
+// Exports are user documents, even when stored inside a sandbox container.
+// Only descend along the path to Exports, never through a symlink.
+function exceptExports(root, ...parents) {
+  if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return [root];
+  const [next, ...rest] = parents;
+  return readdirSync(root).flatMap((name) => {
+    const child = join(root, name);
+    if (name.toLowerCase() !== (next ?? "Exports").toLowerCase()) return [child];
+    return next ? exceptExports(child, ...rest) : [];
+  });
+}
 
 function paths() {
   const home = homedir();
@@ -32,8 +44,8 @@ function paths() {
       list.push(
         // The signed bundle runs sandboxed: its data lives in the container.
         // Only Data/ is ours; macOS protects the container's own metadata.
-        join(library, "Containers", id, "Data"),
-        join(library, "Application Support", id),
+        ...exceptExports(join(library, "Containers", id, "Data"), "Library", "Application Support", id),
+        ...exceptExports(join(library, "Application Support", id)),
         join(library, "Caches", id),
         join(library, "Logs", id),
         join(library, "WebKit", id),
@@ -51,7 +63,7 @@ function paths() {
     const local = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
     for (const id of IDENTIFIERS) {
       // LOCALAPPDATA\<id> also holds the WebView2 data (EBWebView).
-      list.push(join(roaming, id), join(local, id));
+      list.push(join(roaming, id), ...exceptExports(join(local, id)));
     }
     for (const name of SIDECAR_FOLDERS) list.push(join(local, name));
   } else {
@@ -60,7 +72,7 @@ function paths() {
     const config = process.env.XDG_CONFIG_HOME ?? join(home, ".config");
     const state = process.env.XDG_STATE_HOME ?? join(home, ".local", "state");
     for (const id of IDENTIFIERS) {
-      list.push(join(data, id), join(cache, id), join(config, id));
+      list.push(...exceptExports(join(data, id)), join(cache, id), join(config, id));
     }
     for (const name of SIDECAR_FOLDERS) list.push(join(state, name));
   }

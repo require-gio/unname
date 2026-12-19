@@ -412,12 +412,13 @@ test('Detection runs: per-file state, review from first completed, cancel', asyn
 
 	await expect(page.getByRole('heading', { name: 'Wird geprüft …', level: 1 })).toBeVisible();
 	const list = page.getByRole('list', { name: 'Dateien' });
-	await expect(list).toContainText('1 Seite · 5 Stellen gefunden · 2 brauchen Ihren Blick');
+	await expect(list).toContainText('5 Stellen gefunden 2 brauchen Ihren Blick');
 	await expect(list).toContainText('Text wird aus dem Bild gelesen');
 	await expect(list).toContainText('Foto eines Dokuments');
 	const previous = page.getByRole('region', { name: 'Bisher gefunden' });
 	await expect(previous).toContainText('Namen');
-	await expect(previous).toContainText('Konto-, Ausweis- & Zugangsdaten');
+	await expect(previous).toContainText('Eine Konto-, Ausweis- oder Zugangsangabe');
+	await expect(previous).toContainText('Eine Anschrift');
 	// First file is done — "Review" does not wait for the rest.
 	await expect(page.getByRole('link', { name: 'Prüfen', exact: true })).toBeVisible();
 	// Phase L: Board "2 · detection running", light and dark.
@@ -433,6 +434,28 @@ test('Detection runs: per-file state, review from first completed, cancel', asyn
 	await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
 });
 
+test('Review shows each replacement example inside its option', async ({ context, page }) => {
+	await reviewHarness(context);
+	await open(page, '/entry/e-1/review');
+	await page.getByRole('button', { name: /^Maskierung: Pseudonymisierung/ }).click();
+	const menu = page.getByRole('dialog', { name: 'Maskierung' });
+	const styles = menu.getByRole('radiogroup', { name: 'Wie sieht der Ersatz aus?' });
+	await expect(styles.getByRole('radio', { name: 'Codes', exact: true })).toContainText(
+		'<<PERSON_ba903855>>'
+	);
+	await menu.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	for (const [name, example] of [
+		['Platzhalter', '[Name]'],
+		['Schwärzen', '••••••'],
+		['Entfernen', '—']
+	]) {
+		const option = styles.getByRole('radio', { name, exact: true });
+		await expect(option.getByText(example, { exact: true })).toBeVisible();
+		await option.click();
+		await expect(option).toHaveAttribute('aria-checked', 'true');
+	}
+});
+
 test('Milestone E: review three files, switch, keep, add, decide', async ({ context, page }) => {
 	const { capture } = await reviewHarness(context);
 	await open(page, '/entry/e-1/review');
@@ -446,7 +469,7 @@ test('Milestone E: review three files, switch, keep, add, decide', async ({ cont
 	await expect(doc.getByRole('button', { name: 'Person: Sabine Hofer' })).toContainText(
 		'<<PERSON_'
 	);
-	await expect(doc).toContainText('Rechnung_2026-0418_geschützt.pdf · 1 Seite');
+	await expect(doc).not.toContainText('Rechnung_2026-0418_geschützt.pdf');
 	// Open questions appear with their original text and number in the document.
 	await expect(doc.locator('sup', { hasText: '1' })).toBeVisible();
 	await expect(doc).toContainText('Gebrüdern Wachtelhuber');
@@ -459,13 +482,16 @@ test('Milestone E: review three files, switch, keep, add, decide', async ({ cont
 
 	// Switch masking: only Apply, no new detection.
 	const findingsBefore = capture.requests.filter((a) => a.path.endsWith('/findings')).length;
-	await page.getByRole('button', { name: /^Maskierung: Reversibel/ }).click();
+	await page.getByRole('button', { name: /^Maskierung: Pseudonymisierung/ }).click();
 	const menu = page.getByRole('dialog', { name: 'Maskierung' });
-	await expect(menu).toContainText('Ihr Standard · gilt für alle 3 Dateien.');
+	const setDefault = menu.getByRole('button', { name: 'Als Standard setzen' });
+	await expect(setDefault).toHaveCount(0);
 	await menu.getByRole('button', { name: /Orte/ }).click();
 	await expect.poll(() => lastApply(capture, 'j-1')?.masking.categories).toContain('locations');
 	await expect(menu).toContainText('Gilt nur für diese 3 Dateien.');
-	await expect(menu.getByRole('button', { name: 'Als Standard übernehmen' })).toBeVisible();
+	await setDefault.click();
+	await expect(setDefault).toHaveCount(0);
+	await expect(menu.getByText('Gilt nur für diese 3 Dateien.')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(doc.getByRole('button', { name: 'Ort: Linz' })).toBeVisible();
 	expect(capture.requests.filter((a) => a.path.endsWith('/findings')).length).toBe(findingsBefore);
@@ -476,7 +502,7 @@ test('Milestone E: review three files, switch, keep, add, decide', async ({ cont
 	// Keep a single occurrence: the shared menu in the code.
 	await doc.getByRole('button', { name: 'Person: Markus Leitner' }).click();
 	const codeMenu = page.getByRole('menu');
-	await expect(codeMenu).toContainText('Name · 6 Stellen');
+	await expect(codeMenu).toContainText('Name (6 Stellen)');
 	await codeMenu.getByRole('menuitem', { name: 'Nur hier behalten' }).click();
 	await expect
 		.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
@@ -512,9 +538,9 @@ test('Milestone E: review three files, switch, keep, add, decide', async ({ cont
 		.click();
 	await bar.locator('[data-question="f_sample"]').getByRole('button', { name: 'Behalten' }).click();
 	await expect(bar.getByRole('heading', { name: 'Alles geprüft.' })).toBeVisible();
-	await expect(bar).toContainText('Alle Stellen entschieden.');
-	await expect(bar).toContainText('Gebrüdern Wachtelhuber · wird maskiert');
-	await expect(bar).toContainText('Muster · bleibt stehen');
+	await expect(bar).toContainText('Alle Stellen überprüft');
+	await expect(bar).toContainText('Gebrüdern Wachtelhuber wird maskiert');
+	await expect(bar).toContainText('Muster bleibt stehen');
 	const decisions = lastApply(capture, 'j-1')?.review?.decisions;
 	expect(decisions).toContainEqual({ finding_id: 'f_wachtel', action: 'accept', by: 'user' });
 	expect(decisions).toContainEqual({ finding_id: 'f_sample', action: 'reject', by: 'user' });
@@ -551,10 +577,12 @@ test('Second opinion: AI box, “Resolved by local AI”, reversible', async ({ 
 	const bar = page.getByRole('complementary', { name: 'Prüfen' });
 
 	// The AI's decision is no longer an open question – shown with justification.
-	await expect(bar.getByRole('heading', { name: '1 Stelle braucht Ihren Blick' })).toBeVisible();
-	const resolved = bar.getByRole('region', { name: 'Von der lokalen KI geklärt' });
-	await expect(resolved).toContainText('Gebrüdern Wachtelhuber · wird maskiert');
-	await expect(resolved).toContainText('Firma oder Produkt · 97 %');
+	await expect(bar.getByRole('heading', { name: 'Eine Stelle braucht Ihren Blick' })).toBeVisible();
+	const resolved = bar.locator('details').filter({ hasText: 'Von der lokalen KI geklärt' });
+	await expect(resolved.getByRole('button', { name: 'Trotzdem behalten' })).toBeHidden();
+	await resolved.locator('summary').click();
+	await expect(resolved).toContainText('Gebrüdern Wachtelhuber wird maskiert');
+	await expect(resolved).toContainText('Firma oder Produkt (97 %)');
 	await expect
 		.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
 		.toContainEqual({ finding_id: 'f_wachtel', action: 'accept', by: 'ai-suggestion' });
@@ -578,7 +606,7 @@ test('Second opinion: AI box, “Resolved by local AI”, reversible', async ({ 
 	await expect
 		.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
 		.toContainEqual({ finding_id: 'f_sample', action: 'accept', by: 'user' });
-	await expect(bar).toContainText('Muster · wird maskiert');
+	await expect(bar).toContainText('Muster wird maskiert');
 });
 
 test('Board “3 · Review”: accessible and matches reference, light and dark', async ({
@@ -643,7 +671,7 @@ test('Focus order: Document, floating toolbar, question panel – menu returns f
 	const order = await tab(5);
 	expect(order.slice(0, 4)).toEqual([
 		'leiste:Ergebnis',
-		expect.stringMatching(/^leiste:Maskierung: Reversibel, \d+ Stellen – ändern$/),
+		expect.stringMatching(/^leiste:Maskierung: Pseudonymisierung, \d+ Stellen – ändern$/),
 		'leiste:Verkleinern',
 		'leiste:Vergrößern'
 	]);
@@ -915,10 +943,11 @@ test('Review works fully with the keyboard', async ({ context, page }) => {
 
 	// Holding space shows the original.
 	await page.getByRole('tabpanel').focus();
+	const leitner = doc.locator('[data-id="f_leitner"]').first();
 	await page.keyboard.down('Space');
-	await expect(doc).toContainText('Rechnung_2026-0418.pdf · Original');
+	await expect(leitner).toHaveText('Markus Leitner');
 	await page.keyboard.up('Space');
-	await expect(doc).toContainText('Rechnung_2026-0418_geschützt.pdf');
+	await expect(leitner).toContainText('<<PERSON_');
 });
 
 test('Correct boundary: extending selection across a code expands the finding', async ({
@@ -929,7 +958,7 @@ test('Correct boundary: extending selection across a code expands the finding', 
 	await open(page, '/entry/e-1/review');
 	await page.getByRole('radio', { name: 'Original' }).click();
 	const doc = page.getByRole('region', { name: 'Dokument' });
-	await expect(doc).toContainText('Rechnung_2026-0418.pdf · Original');
+	await expect(doc.locator('[data-id="f_hofer"]').first()).toHaveText('Sabine Hofer');
 
 	// Mark “Frau Sabine Hofer”: selection extends beyond the name.
 	await page.evaluate(() => {
@@ -1037,7 +1066,11 @@ const IRREVERSIBLE = {
 	anonymize: false
 };
 
-function savedFile(file: File, method: 'reversible' | 'irreversible') {
+const DAILY_FOLDER =
+	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-03-09';
+const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt';
+
+function savedFile(file: File, method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	// Scans and images keep their original format.
 	const point = file.name.lastIndexOf('.');
 	const extension = file.name.slice(point);
@@ -1045,7 +1078,7 @@ function savedFile(file: File, method: 'reversible' | 'irreversible') {
 	return {
 		...entryFile(file),
 		label,
-		output_path: `/Users/test/Dokumente/Kunden/geschützt/${file.name.slice(0, point)}_geschützt${extension}`,
+		output_path: `${directory}/${file.name.slice(0, point)}_geschützt${extension}`,
 		output: {
 			status: 'saved',
 			name: `${file.name.slice(0, point)}_geschützt${extension}`,
@@ -1064,15 +1097,15 @@ function savedFile(file: File, method: 'reversible' | 'irreversible') {
 	};
 }
 
-function savedEntry(method: 'reversible' | 'irreversible') {
+function savedEntry(method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	return {
 		...ENTRY,
 		status: 'saved',
 		masking: method === 'reversible' ? JOB : IRREVERSIBLE,
 		saved_at: new Date().toISOString(),
-		output_dir: '/Users/test/Dokumente/Kunden/geschützt',
+		output_dir: directory,
 		irreversible_confirmed: method === 'irreversible',
-		files: FILES.map((file) => savedFile(file, method))
+		files: FILES.map((file) => savedFile(file, method, directory))
 	};
 }
 
@@ -1102,22 +1135,24 @@ function report(method: 'reversible' | 'irreversible') {
 
 async function saveHarness(
 	context: Parameters<typeof harness>[0],
-	method: 'reversible' | 'irreversible'
+	method: 'reversible' | 'irreversible',
+	directory = DAILY_FOLDER
 ) {
 	const status = { saved: false };
+	const saved = savedEntry(method, directory);
 	const start = { ...ENTRY, masking: method === 'reversible' ? JOB : IRREVERSIBLE };
 	const result = await harness(context, {
-		entries: () => [status.saved ? savedEntry(method) : start],
+		entries: () => [status.saved ? saved : start],
 		save: {
-			entry: savedEntry(method),
-			directory: '/Users/test/Dokumente/Kunden/geschützt',
+			entry: saved,
+			directory,
 			files: [],
 			unchanged: [],
 			committed_mappings: method === 'reversible' ? 9 : 0
 		},
 		sidecar: (method_, path, body) => {
 			if (path === '/entries/e-1' && method_ === 'GET') {
-				return status.saved ? savedEntry(method) : start;
+				return status.saved ? saved : start;
 			}
 			if (path === '/entries/e-1/progress') return progressResponse(() => 'review');
 			if (path === '/entries/e-1/report') return report(method);
@@ -1163,7 +1198,7 @@ function storageCall(capture: Capture) {
 	return capture.commands.find((command) => command.command === 'save_entry')?.args as
 		| {
 				entryId: string;
-				folderName: string;
+				tag: string;
 				choose: boolean;
 				lastDirectory: string | null;
 				request: {
@@ -1175,7 +1210,7 @@ function storageCall(capture: Capture) {
 		| undefined;
 }
 
-test('Milestone F: irreversible save with confirmation, saved, report, folder', async ({
+test('Anonymisation saves copies directly and offers the report and folder', async ({
 	context,
 	page
 }) => {
@@ -1187,21 +1222,15 @@ test('Milestone F: irreversible save with confirmation, saved, report, folder', 
 		.locator('[data-question="f_wachtel"]')
 		.getByRole('button', { name: 'Behalten' })
 		.click();
-	await bar.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
-
-	// Once per entry a compact confirmation that states the consequences.
-	const followUp = page.getByRole('alertdialog', { name: 'Irreversibel speichern?' });
-	await expect(followUp).toContainText('Die 3 Dateien werden ohne Rückweg maskiert.');
-	await expect(followUp).toContainText('Die Originale bleiben unverändert.');
-	await expect(followUp.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
-	expect(storageCall(capture)).toBeUndefined();
 	status.saved = true;
-	await followUp.getByRole('button', { name: 'Irreversibel speichern' }).click();
+	await bar.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	const call = storageCall(capture);
 	expect(call?.entryId).toBe('e-1');
-	expect(call?.folderName).toBe('geschützt');
+	expect(call).not.toHaveProperty('folderName');
+	expect(call?.tag).toBe('geschützt');
 	expect(call?.choose).toBe(false);
 	expect(call?.request.confirm_irreversible).toBe(true);
 	expect(call?.request.masking.method).toBe('irreversible');
@@ -1216,16 +1245,22 @@ test('Milestone F: irreversible save with confirmation, saved, report, folder', 
 	await expect(
 		page.getByRole('heading', { name: '3 Dateien gespeichert', level: 1 })
 	).toBeVisible();
-	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
-	await expect(page.getByText('Originale unverändert')).toBeVisible();
+	await expect(page.getByText(/Exports › unname 2026-03-09/)).toBeVisible();
+	await expect(page.getByText(/Originale.*unverändert/)).toHaveCount(0);
+	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
+	const originals = page
+		.getByRole('note')
+		.filter({ hasText: 'Die Originale bleiben unverändert.' });
+	await expect(originals).toBeVisible();
+	await originals.hover();
+	await page.keyboard.press('Escape');
+	await expect(originals).toHaveCount(0);
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 	await expect(list).toContainText('Rechnung_2026-0418_geschützt.pdf');
-	await expect(list).toContainText('Irreversibel maskiert');
-	await expect(page.getByText('11 Stellen maskiert · 2 von Ihnen entschieden')).toBeVisible();
-	await expect(
-		page.getByRole('heading', { name: 'Irreversibel maskiert – nicht wiederherstellbar' })
-	).toBeVisible();
+	await expect(list).toContainText('Dauerhaft maskiert');
+	await expect(page.getByText('11 Stellen maskiert, 2 von Ihnen entschieden')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Dauerhaft maskiert' })).toBeVisible();
 	await expect(
 		page.getByRole('heading', { name: 'Antwort einer KI zurückübersetzen' })
 	).toHaveCount(0);
@@ -1235,36 +1270,36 @@ test('Milestone F: irreversible save with confirmation, saved, report, folder', 
 	const reportCall = capture.commands.find((command) => command.command === 'save_text_file');
 	const content = String(reportCall?.args.content);
 	expect(reportCall?.args.name).toBe('Prüfbericht – Rechnung + 2 weitere.txt');
-	expect(content).toContain('Irreversibel maskiert (Schwärzung – noch nicht anonym)');
+	expect(content).toContain('Dauerhaft maskiert (Schwärzung – noch nicht anonym)');
 	expect(content).toContain('Maskierte Stellen: 11');
 	expect(content).not.toContain('Sabine Hofer');
 
 	await page.getByRole('button', { name: 'Ordner öffnen' }).click();
 	await expect
 		.poll(() => capture.commands.find((command) => command.command === 'reveal_export')?.args)
-		.toEqual({ path: '/Users/test/Dokumente/Kunden/geschützt' });
+		.toEqual({ path: DAILY_FOLDER });
 
 	// The history marks the entry as completed; the label stays in the “Saved” view.
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText('3 Dateien');
-	await expect(page.getByRole('link', { name: 'Abgeschlossen, 1 Eintrag' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Abgeschlossen, ein Eintrag' })).toBeVisible();
 });
 
 test('reversible save to another folder, then restore a KI answer', async ({ context, page }) => {
-	const { capture, status } = await saveHarness(context, 'reversible');
+	const { capture, status } = await saveHarness(context, 'reversible', CUSTOM_FOLDER);
 	await open(page, '/entry/e-1/review');
 
 	status.saved = true;
 	await page.getByRole('button', { name: 'In anderen Ordner speichern …' }).click();
-	// Reversible does not need a confirmation dialog.
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
-	expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(storageCall(capture)?.choose).toBe(true);
+	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
 	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
 
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list).toContainText('Vollmacht_Scan_geschützt.jpg');
 	await expect(list).not.toContainText('Text aus dem Bild');
-	await expect(list).toContainText('Reversibel maskiert');
+	await expect(list).toContainText('Pseudonymisiert');
 	// Board “Done” (saved, reversible), light and dark.
 	await board(page, '4-saved');
 	await list.getByRole('link', { name: 'Bearbeiten' }).nth(1).click();
@@ -1283,7 +1318,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/restore`);
 	await expect(page.getByText('Liebe Frau Sabine Hofer, danke.')).toBeVisible();
-	await expect(page.getByRole('status', { name: 'Zählung' })).toContainText('1 von hier');
+	await expect(page.getByRole('status', { name: 'Zählung' })).toContainText('Einer von hier');
 	const request = capture.requests.find((entry_) => entry_.path === '/restore/text');
 	expect(request?.body).toEqual({
 		text: 'Liebe <<PERSON_ab12cd34>>, danke.',
@@ -1292,6 +1327,35 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	});
 	// The answer never appears in the URL.
 	expect(page.url()).not.toContain('PERSON');
+});
+
+test('one saved file keeps its full name and a single edit action in a narrow window', async ({
+	context,
+	page
+}) => {
+	const file = savedFile(INVOICE, 'reversible');
+	const name =
+		'Abrechnung_Kartennummer_1234_August_2026_mit_Einzelaufstellung_und_Anlagen_geschützt.pdf';
+	const saved = {
+		...savedEntry('reversible'),
+		files: [{ ...file, output: { ...file.output, name, redacted_areas: 1 } }]
+	};
+	await harness(context, {
+		entries: () => [saved],
+		sidecar: (method, path) => (path === '/entries/e-1' && method === 'GET' ? saved : undefined)
+	});
+	await page.setViewportSize({ width: 960, height: 640 });
+	await open(page, '/entry/e-1');
+	await page.getByRole('button', { name: 'Seitenleiste ausklappen' }).click();
+
+	const result = page.getByRole('region', { name: 'Eine Datei gespeichert' });
+	await expect(result.getByRole('button', { name: 'Nochmal bearbeiten' })).toBeVisible();
+	await expect(result.getByRole('link', { name: 'Bearbeiten' })).toHaveCount(0);
+	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toBeVisible();
+	await expect(result.getByText('9 Stellen maskiert')).toHaveCount(1);
+	const filename = result.getByText(name);
+	await expect(filename).toBeInViewport({ ratio: 1 });
+	expect(await filename.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 /* -- spec §6 -------------------------------- */
@@ -1638,7 +1702,9 @@ test('AS2: reopening restores the second file, print layout, page three and the 
 	await expect(reopened.getByRole('tab', { selected: true })).toContainText(secondFile.name);
 	await expect(reopened.getByRole('radio', { name: 'Seitentreu', exact: true })).toBeChecked();
 	await expect(reopened.getByRole('radio', { name: 'Original', exact: true })).toBeChecked();
-	await expect(reopened.locator('[data-question="f_second_question"] button')).toBeFocused();
+	await expect(
+		reopened.locator('[data-question="f_second_question"] button').first()
+	).toBeFocused();
 	await expect(reopened.getByRole('complementary', { name: 'Prüfen' })).toHaveText(countsBefore, {
 		useInnerText: true
 	});
@@ -1725,7 +1791,7 @@ test('AS3: Saved view shows earlier saves with folder and report', async ({ cont
 	await expect(page.getByRole('note')).toContainText('Seit dem Speichern geändert');
 	const earlier = page.getByRole('region', { name: 'Frühere Speicherungen' });
 	await expect(earlier.getByRole('listitem')).toHaveCount(1);
-	await expect(earlier).toContainText('09:00 · Anonymisieren · 3 Dateien');
+	await expect(earlier).toContainText('09:00, Absolute Anonymisierung, 3 Dateien');
 	await expect(earlier).toContainText('Dokumente › Kunden › alt');
 	// The last save was reversible: restore remains.
 	await expect(
@@ -1744,34 +1810,32 @@ test('AS3: Saved view shows earlier saves with folder and report', async ({ cont
 	);
 
 	// History indicates further work and shows location and deletion date in details.
-	await page.getByRole('link', { name: 'Offen, 1 Eintrag' }).click();
+	await page.getByRole('link', { name: 'Offen, ein Eintrag' }).click();
 	const line = page.getByRole('table').getByRole('row').nth(1);
 	await expect(line).toContainText('Seit dem Speichern geändert');
 	await expect(line).toContainText('3 Dateien');
 	await line.getByRole('button', { name: /^Details zu/ }).click();
 	await expect(page.getByRole('dialog', { name: /^Details zu/ })).toContainText(
-		/1,2 MB gespeichert · wird am .+ gelöscht/
+		/1,2 MB gespeichert\s*Löschung am/
 	);
 });
 
-test('AS3: "Save again" prompts again after method change (E4)', async ({ context, page }) => {
-	let confirmedFor = 'irreversible:placeholder:-';
-	const saved = () => ({
-		...entryWithExports(),
-		masking: IRREVERSIBLE,
-		irreversible_confirmed_for: confirmedFor
-	});
+test('Save again goes straight through after switching to absolute anonymisation', async ({
+	context,
+	page
+}) => {
+	const saved = entryWithExports();
 	const { capture } = await harness(context, {
-		entries: () => [saved()],
+		entries: () => [saved],
 		save: {
-			entry: saved(),
+			entry: saved,
 			directory: '/Users/test/Dokumente/Kunden/geschützt',
 			files: [],
 			unchanged: [],
 			committed_mappings: 0
 		},
 		sidecar: (method, path, body) => {
-			if (path === '/entries/e-1' && method === 'GET') return saved();
+			if (path === '/entries/e-1' && method === 'GET') return saved;
 			if (path === '/entries/e-1/progress') return progressResponse(() => 'review');
 			const file = FILES.find((kandidat) => path.startsWith(`/jobs/${kandidat.id}/`));
 			if (file && path.endsWith('/findings')) return findings(file);
@@ -1782,21 +1846,20 @@ test('AS3: "Save again" prompts again after method change (E4)', async ({ contex
 	await open(page, '/entry/e-1/review');
 	const bar = page.getByRole('complementary', { name: 'Prüfen' });
 
-	// Already confirmed for this method: no prompt.
+	await page.getByRole('button', { name: /^Maskierung: Pseudonymisierung/ }).click();
+	const menu = page.getByRole('dialog', { name: 'Maskierung' });
+	await menu.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	await menu.getByRole('switch', { name: 'Absolute Anonymisierung' }).click();
+	await page.keyboard.press('Escape');
 	await bar.getByRole('button', { name: 'Erneut speichern' }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
-	expect(page.getByRole('alertdialog')).toHaveCount(0);
-	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
+	expect(storageCall(capture)?.request).toMatchObject({
+		masking: { method: 'irreversible', anonymize: true },
+		confirm_irreversible: true
+	});
 	// After restart the folder dialog starts at the last saved directory.
 	expect(storageCall(capture)?.lastDirectory).toBe('/Users/test/Dokumente/Kunden/geschützt');
-
-	// A different style was confirmed earlier: the prompt appears again.
-	confirmedFor = 'irreversible:mask:-';
-	capture.commands.length = 0;
-	await open(page, '/entry/e-1/review');
-	await bar.getByRole('button', { name: 'Erneut speichern' }).click();
-	await expect(page.getByRole('alertdialog', { name: 'Irreversibel speichern?' })).toBeVisible();
-	expect(storageCall(capture)).toBeUndefined();
 });
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {

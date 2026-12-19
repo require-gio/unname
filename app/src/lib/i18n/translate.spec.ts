@@ -19,9 +19,9 @@ describe('translate', () => {
 	});
 
 	it('selects plural form according to language rules', () => {
-		expect(translate('de', 'historyList.files', { n: 1 })).toBe('1 Datei');
+		expect(translate('de', 'historyList.files', { n: 1 })).toBe('Eine Datei');
 		expect(translate('de', 'historyList.files', { n: 3 })).toBe('3 Dateien');
-		expect(translate('en', 'historyList.files', { n: 1 })).toBe('1 file');
+		expect(translate('en', 'historyList.files', { n: 1 })).toBe('One file');
 	});
 
 	it('has a custom form for zero', () => {
@@ -48,6 +48,15 @@ describe('Dictionaries', () => {
 		const fehlend = Object.keys(de).filter((key) => !(key in en));
 		expect(fehlend).toEqual([]);
 		expect(Object.keys(en).filter((key) => !(key in de))).toEqual([]);
+	});
+
+	it('keeps middle dots out of interface copy', () => {
+		for (const dictionary of [de, en]) {
+			const joined = Object.entries(dictionary).filter(([, message]) =>
+				JSON.stringify(message).includes('\u00b7')
+			);
+			expect(joined).toEqual([]);
+		}
 	});
 
 	it('English is translated, not copied', () => {

@@ -19,7 +19,7 @@ data protection side.*
 
 unname processes documents entirely on the user's device. Users drop documents
 or paste text, see exactly what the result will look like beforehand, decide
-the few uncertain spots, and save a protected copy next to the original. For AI
+the few uncertain spots, and save a protected copy in a daily folder. For AI
 workflows there is a way back: the answer of a language model is translated back
 to plain text locally, even days later and with codes from all earlier entries.
 
@@ -384,8 +384,8 @@ together, and identical in the frontend and the sidecar (`MaskingSpec`):
 - **Method and style** → processing mode (7.1).
 - **Categories** → which types are handled (7.2). The protection level is
   derived from them and kept only in the audit and the review report.
-- **"Anonymize"** is not a third control but shorthand for "irreversible and
-  everything", and the precondition for the "Anonymous" label (7.3).
+- **"Absolute anonymisation"** selects all categories for irreversible masking.
+  The "Anonymous" label requires the additional checks in 7.3.
 
 The spec is stored as the default ("applies to everything new") and can be
 changed per entry during review; switching recalculates without detecting
@@ -403,8 +403,8 @@ again.
 | **Masked** `••••` | length is preserved | no | toward anonymization |
 | **Removed** | the spot disappears completely | no | toward anonymization |
 
-**Style → mode:** codes → code · invented names → surrogate · placeholder →
-placeholder · blackout → masked · remove → removed. "Encrypted" and "one-way
+**Style → mode:** codes → code, invented names → surrogate, placeholder →
+placeholder, blackout → masked, remove → removed. "Encrypted" and "one-way
 checksum" stay in the sidecar and are tested; the UI does not offer them.
 
 > **A common mistake:** a one-way checksum (hash) does **not** make data
@@ -418,16 +418,30 @@ where codes disturb. The price: real and invented names can no longer be told
 apart in the result. So the label says "contains invented names", the review
 report notes it, and invented names are restored only on explicit request.
 
+Numbers, IDs and access data get an invented value of the same shape instead of
+a name ([surrogates.py](../sidecar/src/presidio_sidecar/surrogates.py)). Short
+numbers are lengthened to at least six random characters, so that restoring does
+not hit an ordinary amount in the reply. An invented IBAN has the check digits
+`00` and an invented card number fails its checksum: neither can belong to a
+real account. Occupations and origins still get a name.
+
+Dates get an invented date in the same format, three to ten years off (more only
+if the vault runs out of free dates). So the rough period stays recognizable, but
+order and intervals between dates do not. An invented date can equal a real one
+elsewhere, therefore it is restored only for the entry it comes from, never equals
+another date of the same document, and gives way to a code if a stored one would.
+
 **Removed in PDFs.** The spot must be removed from the content stream
 (`apply_redactions()` in PyMuPDF), not covered with a black rectangle. A
 painted rectangle can be selected and copied in any viewer. The render and text
 extraction check after the export is **mandatory** in this mode.
 
-**Confirm irreversibility.** On the first irreversible save per entry, the UI
-shows a compact dialog naming what is lost. The confirmation applies to the
-method and style it was given for; anyone who switches on a saved entry
-confirms again on the next irreversible save. The original is always kept; a
-new file `<name>_protected.<ext>` is saved (`_geschützt` in the German UI; on conflict `… (2)`).
+**Saving copies.** Saving with anonymisation selected needs no extra
+confirmation. The original stays unchanged and the app writes a new file
+`<name>_protected.<ext>` (`_geschützt` in the German UI, `… (2)` on conflict).
+The draft can be edited and saved again with a different method. When a
+pseudonymised copy includes hand-drawn redactions, the app asks for confirmation
+because those areas cannot be restored from the copy.
 
 **Scans and images stay what they are.** A scanned PDF is saved as a PDF – the
 pixels under every spot removed, the code as visible text on top, plus an
@@ -480,12 +494,12 @@ Every saved file carries exactly one of three labels. The sidecar assigns it
 
 | Label | Condition | In the review report |
 |---|---|---|
-| **Reversibly masked** | method reversible; with "invented names" additionally "contains invented names" | pseudonymization |
-| **Irreversibly masked** | method irreversible, "Anonymous" not met | blackout – not yet anonymous |
-| **Anonymous** | **all** at once: "Anonymize" (irreversible and all categories), only modes without a way back (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check without a finding | anonymization (only without a finding) |
+| **Pseudonymised** | Reversible method. Invented names carry an additional notice. | Pseudonymisation |
+| **Permanently masked** | Irreversible method with at least one unmet condition for "Anonymous" | Redaction – not yet anonymous |
+| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check without a finding | Anonymisation (only without findings) |
 
 If a condition is missing, the sidecar names the reason (`anonymous_blockers`)
-and the label stays "Irreversibly masked". The strongest term appears as a
+and the label stays "Permanently masked". The strongest term appears as a
 word in no Svelte file (tested); it reaches the screen only through the label.
 
 This rule is not formalism: a false anonymity claim in the UI is exactly the
@@ -645,7 +659,8 @@ ships in German (the reference) and English.
 On the left the **sidebar**: "New", the navigation **"Open"**, **"Completed"**
 and **"All entries"** with entry counts, below it **"Recently created"** with at
 most three entries (by creation time; opening or renaming does not reorder
-them), and "Settings" at the bottom. How long the history is does not decide
+them), and "Settings" at the bottom. Short references appear in the full
+history and entry details only. How long the history is does not decide
 how long the sidebar is. Collapsed, "New", the three history destinations as
 labeled icons and "Settings" stay reachable.
 
@@ -662,7 +677,9 @@ reference, scope (format, "PDF scan" only with text recognition, known page
 count; for several files the count, at most two formats and a page total only
 if every page count is known; "Text" for text entries), created (today/yesterday
 or a date) and state, plus "Details" (used space and deletion date) and
-"Rename". Search runs locally over title, reference (with or without "#"),
+"Rename". Saved documents with a known output folder also offer "Open folder"
+next to "Rename". It opens the latest export folder in the file manager.
+Search runs locally over title, reference (with or without "#"),
 format and date – never over file names, paths, document text or findings; all
 words must match, case and accents do not count, an exactly matching reference
 comes first. The search text stays only in the session's memory. The first 50
@@ -695,29 +712,28 @@ The **start page** ("New") offers "Documents | Text":
   masking".
 - **Text:** type or paste on the left, the result live on the right. Live
   masking saves nothing. Only **"Copy"** writes the mappings and creates a
-  history entry "Text · copied"; the text itself is never saved.
+  text entry marked "Copied". The text itself is never saved.
 
 ### 9.2 Choosing the masking
 
-One menu, the same everywhere (start page, review, settings): **Reversible**
-(restorable, technical term pseudonymization) or **Irreversible** (technical
-term blackout), below it **"Anonymize"** – "Mask everything, including places
-and dates" –, the categories as chips ("Personal data" and "Circumstances"),
-and under "Fine-tune" the style. Three design rules:
+The start page, review and settings share two choices. **Pseudonymisation**
+allows recovery through the local mapping table. **Anonymisation** permanently
+masks the selected categories and reveals the **Absolute anonymisation** switch,
+which includes every category, even places and dates. The question mark opens
+a tutorial about both methods. Only the sidecar can issue the "Anonymous"
+result label (7.3).
 
-- **The price sits next to the choice.** Every option says in one sentence what
-  it means; "Anonymous" is promised only without a residual-risk finding.
-- **Usability meter:** a line "x % of the text masked" in the menu.
-- **Recoverability on the label:** reversible and irreversible carry icon and
-  word; before the first irreversible save comes the confirmation (7.1).
-
-What is switched on the start page becomes the default for everything new;
-during review a change applies to the entry and can be applied "As default".
+Changes on the start page become the default for new entries. Review and
+settings also offer category chips and replacement styles. Changes during
+review apply to the current entry. "Set as default" appears only while its
+masking differs from the saved default.
 
 ### 9.3 Detection running and review
 
 **Detection running:** per file the phase and progress, "Found so far" per
 category, "Cancel". "Review" appears as soon as the first file is done.
+When the batch finishes with a reviewable file, review opens automatically.
+Cancellation and "Back to overview" keep the overview open.
 
 **Review** shows the document the way it will be saved:
 
@@ -740,22 +756,26 @@ category, "Cancel". "Review" appears as soon as the first file is done.
   (a "Page | Text" switch, remembered) stays the alternative: for text files, as
   a fallback and as a low-barrier view with all functions.
 - **Viewer without a header bar**, file tabs on top (back, tabs with the count of
-  open questions, "+" for more files) and a floating bar at the bottom: result ·
-  side by side · original, the masking menu with kind and number of spots, zoom.
+  open questions, "+" for more files) and a floating bar at the bottom with
+  result, side-by-side and original views, the masking menu and zoom. Each
+  replacement option shows an example directly beside its label.
   Holding Space shows the original.
 - **Codes in the text:** a click opens **one** shared menu: "Keep only here",
   "Keep all names", "Mask again". The pointer shows the original.
 - **Questions** (6.2, stage 4) stand numbered in the text and as cards in the
-  right panel: "Mask" or "Keep". Decided ones stay visible with "Change",
-  "Resolved by the local AI" lists what the second opinion decided (6.5), "Accept
-  all AI suggestions" takes suggestions at once.
+  right panel: "Mask" or "Keep". Decided ones stay visible with "Change".
+  Expand "Resolved by the local AI" to see its decisions (6.5). This section
+  starts collapsed. "Accept all AI suggestions" takes suggestions at once.
 - **When in doubt, mask:** open questions do not block saving. They are
   **masked** on save and counted in the review report as "masked without a
   decision on saving". That stays fail-closed because the protecting direction
   wins.
 - **Adding:** select text → kind (name, place, company, number, other) → Mask,
   on request "All n occurrences in m files". Selecting across a code offers
-  "Extend spot".
+  "Extend spot". Within a file, manually masking a standalone digit also
+  masks its standalone repetitions. For example, marking house number 7
+  leaves 17, A7 and 7,50 intact. Explicitly marking a digit inside a longer
+  value keeps the substring search.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
   Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel
@@ -772,9 +792,12 @@ boundary correction belong to the core, not to the extras.
 window shows, checks PDF exports by rendering and text extraction – scans
 additionally by OCR: no original value in image or text layer, every code
 readable and as often in the text layer as placed –, writes audit and mappings
-and provides the result; the shell checks hash and size and publishes without
-collisions – by default into a `protected` folder (named in the app language) next to the originals, otherwise
-after a folder dialog. Originals stay unchanged.
+and provides the result. The shell checks hash and size and publishes without
+collisions. The default destination is `Exports/unname YYYY-MM-DD` under the
+app's local data directory, using the local date of the save. "Save to another
+folder …" opens a folder picker. A chosen folder takes precedence for that
+entry during the session. Help on the Saved screen explains that the originals
+stay unchanged.
 
 **Saved** shows the file list with a label per file (7.3), the counts (masked,
 decided by you, resolved by the local AI, masked when in doubt), "Open folder",
@@ -786,16 +809,16 @@ original"); the shell reads it again and reapplies the stored decisions, and if
 a file changed, the view says so.
 
 A saved entry stays a draft with exports. In review the button reads "Save
-again", the method can be switched (anonymize, pseudonymize, reversible), and
-every save lands next to the earlier one – same-named copies are numbered, never
-overwritten. On top is the latest save, below it "Earlier saves" with time,
+again", the method can be switched between pseudonymisation and anonymisation, and
+each save creates a new copy. Same-named copies in a folder are numbered.
+On top is the latest save, below it "Earlier saves" with time,
 method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the
 detection of a file no longer matches the settings (languages, second opinion,
 text recognition, detection model), review offers "Detect again" – from the
 saved copy, never by itself; decisions stay where the spots stayed the same. For
-"Reversible", the card "Restore an AI answer" follows directly; it stays as
+"Pseudonymisation", the card "Restore an AI answer" follows directly. It stays as
 long as one of the saves was reversible.
 
 The **review report** appears in the app language and names the masking, the
@@ -808,9 +831,9 @@ replacements or text excerpts.
 
 Paste an AI answer or drop it as a file (DOCX, XLSX, Markdown, text); the codes
 are replaced through the shared translation table, tolerant of changed spelling
-(7.6). The count names the origin: "5 from here · 1 from »Rental agreement
-(scan)« · 1 unknown – not in the translation table: another device or an older
-key". Inserted spots can be highlighted. Files are replaced inside the file and
+(7.6). The counts show how many codes came from this entry, from other named
+entries and how many were unknown. Inserted spots can be highlighted.
+Files are replaced inside the file and
 the formatting stays; a new file `<name>_with_names.<ext>` is created (`_mit_Namen` in the German UI). All in
 memory only – answers are not saved. With irreversible masking the view explains
 why there is nothing to restore.
@@ -869,23 +892,15 @@ The diagnostics report stays German because the log messages of shell and
 sidecar are German.
 
 **Help on request.** "?" shows numbered hints (coach marks) at the places they
-explain; the target points to the note through `aria-describedby`. On the very
-first start they appear once by themselves on the start page.
+explain. Each target points to its note through `aria-describedby`. One click
+anywhere or Escape dismisses the hints. On first launch the start page shows
+the hints automatically.
 
-**Fonts – bundled, not loaded.** All fonts ship as WOFF2 files in the app bundle
-(Fontsource packages, only the needed styles, `latin` + `latin-ext`):
-**Instrument Sans** (UI), **Instrument Serif** (headings), **Newsreader**
-(document text), **JetBrains Mono** (codes). No `<link>` to Google Fonts, no
-`@import` from a CDN, no loading at runtime. This is not a matter of style: a
-font request when opening a document transmits time and IP address to a third
-party and contradicts the promise "processing only on this device". The fonts
-must have a license that allows redistribution (SIL OFL; license texts in
-`THIRD_PARTY_NOTICES/fonts/`), full German character coverage including umlauts,
-eszett and low quotation marks, and tabular figures (`tabular-nums`) wherever
-numbers stand under each other. The review view encodes meaning through the
-font style – codes monospaced, running text proportional – and a substitute
-font would destroy that distinction, so the fonts are bundled rather than taken
-from the system.
+**Fonts.** The interface uses the locally bundled Instrument Sans family for
+navigation, headings, body text and codes. Tabular figures align numeric
+columns. Layout previews use document fonts and metric-compatible replacements
+so line breaks and masks align with the source. Fonts ship with the application
+and their redistribution licenses are recorded in `THIRD_PARTY_NOTICES/fonts/`.
 
 **Secured structurally, not on trust.** The content security policy in
 `tauri.conf.json` forbids external sources:
@@ -976,9 +991,9 @@ EDPB's guidelines 01/2025 take the opposite view; the question is not settled.
 The app therefore makes **no anonymity claim** for **reversibly** masked
 results.
 
-**Wording rule for the UI (consistent with 7.3):** "Reversibly masked"
-(pseudonymization) or "Irreversibly masked" (blackout – not yet anonymous).
-"Anonymous" appears exactly under the rule in 7.3 – "Anonymize", only modes
+**Wording rule for the UI (consistent with 7.3):** "Pseudonymised" or
+"Permanently masked". "Anonymous" appears exactly under the rule in 7.3
+with "Absolute anonymisation", only modes
 without a way back, no plaintext exception, residual-risk check without a
 finding – and never otherwise.
 

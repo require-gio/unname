@@ -1,107 +1,51 @@
-# unname — remove personal data without anything leaving your device
+# unname
 
-unname detects and masks personal data in documents and text — **entirely on
-your own device**. No cloud call, no cloud fallback, no telemetry. Drop
-documents, see beforehand what the result will look like, decide the few
-uncertain spots, save a protected copy next to the original – and later read an
-AI's answer again with the real names.
+[Deutsch](docs/README_GERMAN.md)
 
-**Documents never leave the device; a one-time, verified model download, no
-network traffic afterwards.** The detection models are too large for the app
-download. First-run setup downloads them once – only on click, only over HTTPS,
-only from the chosen source – and checks every file against the SHA-256 in the
-signed app. Without internet, a model package from a file installs the same,
-equally checked files.
+**Hide personal details before you share a document or paste text into an AI chat.** unname finds names, addresses, bank details and other sensitive information on your computer. You can check every change before saving a copy. Your original stays untouched.
 
-The app is German-first: the UI ships in German (the reference) and English, and
-detection handles German and English documents, with numbers for Germany and
-Austria. The code and its documentation are in English.
+For example, you can turn `Please send the invoice to Alex Morgan.` into `Please send the invoice to [Name].` If you want the name back in a reply, choose a reversible code instead.
 
-## What it does
+<!-- ![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif) -->
 
-- **History and drop zone** for files and whole folders, and a text mode that
-  masks live.
-- **Detection in four stages:** your name lists, deterministic recognizers,
-  semantic NER (GLiNER) and a suspicion check, plus an optional local second
-  opinion for uncertain spots.
-- **Review** with the document as it will be saved (page images, Word, Excel),
-  a few numbered questions instead of long hit lists, and a fixed rule: when in
-  doubt, mask.
-- **Saving as a commit:** a protected copy next to the original, a content-free
-  review report, and a translation table that is written only when you save.
-- **Restoring:** paste or drop an AI's answer and get the real names back, even
-  days later and with codes from all earlier entries.
-- **Fail-closed:** if the detection service is down, dropping and saving are
-  blocked; nothing is ever saved from a failed job.
+## Install unname
 
-The full behavior is in [docs/spec.md](docs/spec.md).
+Get the latest release from [unname.giolom.com](https://unname.giolom.com) or [GitHub Releases](https://github.com/require-gio/unname/releases/latest).
 
-**Status:** the local end-to-end flow is implemented. What is still open –
-signing, model hosting and three external acceptance proofs – is in
-[docs/roadmap.md](docs/roadmap.md).
+- **macOS 14 or later on Apple silicon** — Open the `.dmg` and drag unname into Applications.
+- **Windows 10 or 11 (x64)** — Open the file ending in `setup.exe` and follow the prompts.
 
-## Quick start
+On first launch, choose your languages and download the files unname needs to recognise personal details. You can also install them from a local model package. After setup, unname works offline.
 
-Prerequisites: Node ≥ 20, Rust ≥ 1.77, [uv](https://docs.astral.sh/uv/), and for
-scans and photos a text recognizer (Apple Vision through the helper in
-`vision-ocr/` on the Mac, Tesseract on Windows).
+## How to use it
 
-```bash
-swift build -c release --package-path vision-ocr   # macOS: the Vision helper
-cd sidecar && uv sync                              # Python environment and Presidio
-cd ../app  && npm install                          # UI
-npm run tauri:dev                                  # start the app
-```
+1. **Add a document or paste text.** Drop files or a folder into unname. For a short message, switch to **Text** and paste it to see the result as you type.
+2. **Choose what to hide.** With **Pseudonymisation**, unname replaces details with codes or invented names that it can match to the originals later. With **Anonymisation**, it replaces details permanently with placeholders or dots, or removes them.
+3. **Review the result.** When processing finishes, **Review** opens automatically. Choose what to mask or keep. Select anything unname missed to mask it yourself. Unanswered questions are masked when you save.
+4. **Save a copy or copy the text.** Select **Open folder** to find your files in a folder named for the day, such as `unname 2026-03-09`. Go up one level to **Exports** to see other days. To choose a different location, select **Save to another folder …** during review.
 
-Then run all checks with `node scripts/check.mjs`. Details, model setup for
-development and building signed packages are in
-[docs/development.md](docs/development.md).
+If you used codes, paste the reply into unname to put the original details back. This works while the matching entries remain in the local translation table.
 
-## Repository map
+## What can I use it with?
 
-```text
-/app            Tauri 2 shell (app/src-tauri, Rust) + SvelteKit 3 UI (app/src)
-/sidecar        Python 3.12, FastAPI, Presidio: detection, masking, vault, export
-/vision-ocr     Swift helper: text recognition with Apple Vision (macOS)
-/download-xpc   Swift XPC service: the only part of the Mac package that downloads
-/office-engine  Rust helper: DOCX → PDF for the optional page-faithful view
-/profiles       YAML profiles, the source of the example templates
-/master-data    customer name lists — personal data, never in the repository
-/stopwords      word lists for the stopword filter and the suspicion check
-/acceptance     machine-readable acceptance evidence (spec-11.json) and measurements
-/testdata       test corpora and reference documents
-/scripts        build, bundle, check and measurement scripts
-/docs           specification, architecture, development, detection, glossary
-/unname-logo    logo and app icons
-```
+- German and English documents, including numbers and IDs used in Germany and Austria.
+- PDFs, Word documents (.docx), Excel workbooks (.xlsx), CSV, plain text and Markdown.
+- Scanned PDFs and photos (.jpg or .png). Each file can be up to 50 MB.
 
-## Documentation
+## What stays on my computer?
 
-| Document | Contents |
-|---|---|
-| [docs/spec.md](docs/spec.md) | the behavioral contract and the acceptance criteria |
-| [docs/architecture.md](docs/architecture.md) | app ↔ shell ↔ sidecar, transport, vault, drafts, layout viewers |
-| [docs/development.md](docs/development.md) | setup, checks, test layers, building and signing |
-| [docs/releasing.md](docs/releasing.md) | the release PR, the release pipeline and the model mirror on GitHub |
-| [docs/detection.md](docs/detection.md) | the pipeline, profiles, master data, stopwords, second opinion, measuring quality |
-| [docs/acceptance.md](docs/acceptance.md) | how the criteria are proven, and the measurements |
-| [docs/roadmap.md](docs/roadmap.md) | what is still open |
-| [docs/glossary.md](docs/glossary.md) | German terms and the English names code uses for them |
-| [AGENTS.md](AGENTS.md) | conventions for language, commits and comments (for people and AI agents) |
+unname processes documents locally. It keeps encrypted copies of imported files in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate translation table in place.
 
-## Origin and license
+If you save to a synced folder, your cloud service may upload the copy. You decide what to send to anyone else, including an AI service.
 
-This application builds on **Presidio**. The project moved from Microsoft to the
-independent organization **Data Privacy Stack**
-(`github.com/data-privacy-stack/presidio`, documentation at
-`presidio.dataprivacystack.org`). The PyPI package names `presidio-analyzer` and
-`presidio-anonymizer` are unchanged; containers now come from
-`ghcr.io/data-privacy-stack/`, and the old MCR images are deprecated. Presidio
-is licensed under the MIT license.
+## For developers
 
-This application is too: [LICENSE](LICENSE) (MIT).
+See the [developer quick start](docs/developer-quick-start.md) to run unname from source.
 
-The bundled fonts (Instrument Sans, Instrument Serif, Newsreader, JetBrains
-Mono) are licensed under the SIL Open Font License 1.1 and may be redistributed
-— a precondition for putting them into a signed installer. The license texts are
-in [THIRD_PARTY_NOTICES/fonts/](THIRD_PARTY_NOTICES/fonts/).
+## License
+
+unname is available under the [MIT License](LICENSE). It uses Presidio and other open-source software. See the [third-party notices](THIRD_PARTY_NOTICES/).
+
+## Disclaimer
+
+Automatic detection can miss details, especially in scans. A person may still be identifiable from context. Check the finished copy before sharing it. unname is provided without warranty.

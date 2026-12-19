@@ -77,6 +77,7 @@ from .processing import (
     finding_id,
 )
 from .profiles import ProfileRuleViolation, runtime_entity_type
+from .redactions import NO_REDACTIONS, RedactionPlan, plan_redactions
 from .services import PhaseOneServices
 from .titles import TitleSource, documents_title, text_title
 
@@ -250,7 +251,11 @@ def replace_file(
         )
         review = {key: value for key, value in current.review.items() if key != file_id}
         if file_id in current.review:
-            review[new_file.id] = current.review[file_id]
+            stored = current.review[file_id]
+            # A different original may have a completely different page layout.
+            review[new_file.id] = (
+                stored.model_copy(update={"redactions": ()}) if changed else stored
+            )
         return current.model_copy(
             update={
                 "files": files,
@@ -582,7 +587,7 @@ def migrate_review(
         if (span := spans.get(item.finding_id)) is not None and same(*span)
     )
     manual = tuple(item for item in review.manual if same_utf16(item.start, item.end))
-    return FileReview(decisions=decisions, manual=manual), True
+    return FileReview(decisions=decisions, manual=manual, redactions=review.redactions), True
 
 
 # -- Storage ---------------------------------------------------------------
@@ -949,13 +954,14 @@ def apply_job(
         detection = detection_for_profile(manager.get_result(job_id), profile)
         text = manager.get_source_text(job_id)
         spec: MaskingSpec = request.masking
+        areas = review_redactions(record, request.review)
         # Decisions are permanent even if preview or dry-run fails or the app crashes
         # (ensures consistent state).
         with record.lock:
             if revision != record.processing_revision:
                 raise JobNotReadyError("Eine neuere Review-Entscheidung liegt bereits vor.")
             _remember_review(services, record.entry_id, job_id, spec, request.review)
-        result, processing = dry_run(services, text, detection, spec, request.review)
+        result, processing = dry_run(services, text, detection, spec, request.review, areas)
         placements = job_placements(services, record, text, result)
         stored = manager.store_processing(job_id, revision, processing, result)
         if not stored:
@@ -1034,13 +1040,23 @@ def job_placements(
         return []
 
 
+def review_redactions(record: JobRecord, review: Any) -> RedactionPlan:
+    try:
+        return plan_redactions(review.redactions, record.extracted_document, record.source_path)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise WorkflowError("invalid_redaction", "Die Schwärzung passt nicht zur Datei.") from error
+
+
 def dry_run(
     services: PhaseOneServices,
     text: str,
     detection: DetectionResult,
     spec: MaskingSpec,
     review: Any,
+    areas: RedactionPlan = NO_REDACTIONS,
 ) -> tuple[ProcessingResult, Any]:
+    if review.redactions and not areas.areas:
+        raise WorkflowError("invalid_redaction", "Text hat keine Seiten.")
     decisions = tuple(
         ReviewDecision(item.finding_id, ReviewAction(item.action)) for item in review.decisions
     )
@@ -1070,7 +1086,7 @@ def dry_run(
         placeholder_language=current.general.language,
         placeholder_languages=placeholder_languages,
     )
-    result = services.processor().apply(text, detection, request, commit=False)
+    result = services.processor().apply(text, detection, request, commit=False, redactions=areas)
     return result, request
 
 
@@ -1078,6 +1094,7 @@ def review_state(review: Any) -> FileReview:
     """The empty review state of a file as stored in the entry."""
 
     return FileReview(
+        redactions=tuple(review.redactions),
         decisions=tuple(
             DecisionState(finding_id=item.finding_id, action=item.action, by=item.by)
             for item in review.decisions
@@ -1355,6 +1372,10 @@ def audit_decisions(
                 origin="user",
             )
         )
+    decisions.extend(
+        AuditDecision(entity_type="AREA", action=AuditAction.ADD_MANUAL, mode="mask", origin="user")
+        for _ in review.redactions
+    )
     return tuple(decisions)
 
 

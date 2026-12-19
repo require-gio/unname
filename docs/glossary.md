@@ -27,6 +27,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Frage | question | |
 | Entscheidung | decision | |
 | Maskierung | masking | |
+| Deckname / erfundener Name | surrogate | UI: "invented names"; also invented numbers and IDs |
 | Einstellungen | settings | |
 | Einrichtung | setup | route `/einrichtung` → `/setup` |
 | Modelle | models | |
@@ -64,6 +65,9 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Stoppwörter | stopwords | |
 | Wortarten / Anschriften | word classes / addresses | |
 | Ausgabe | output | |
+| Ordner | folder | |
+| Exportordner | export folder | The daily folder for saved copies. |
+| Ersatz | replacement | What appears in place of a masked value. |
 | Textmodus | text mode | |
 | `pruefen.mjs` (run all checks) | `check.mjs` | *checking the repo*, not the review step |
 
@@ -89,12 +93,16 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Stelle | place | a position in a document where a finding sits |
 | Stufe | level | |
 | Stil | style | the masking style (codes, placeholders, …) |
-| Methode | method | reversible or irreversible masking |
+| Methode | method | the selected masking method |
+| Pseudonymisierung | pseudonymisation | recoverable masking (`reversible` in the API) |
+| Anonymisierung | anonymisation | permanent masking of selected categories (`irreversible` in the API) |
+| Absolute Anonymisierung | absolute anonymisation | permanent masking with every category selected. The sidecar assigns the result label after checking residual risk. |
 | Zeile / Spalte | line / column | `line` also names a table row in layout code |
 | Blatt | sheet | |
 | Fenster | window / viewport | `window` for the app window; `viewport` for the visible range in layout code, because `window` is a browser global |
 | Zurück | back / restore | `back` for navigation (button, icon); `restore` for the feature |
 | Stand | state | `status` when the bare word would clash with Svelte's `$state` |
+| Schwärzung | redaction | Permanently removes content inside a marked area. |
 | Übermalung | overpaint | the black or white area drawn over a masked place |
 | Trennstelle | hyphenation point | |
 | Fachbegriff | technical term | |

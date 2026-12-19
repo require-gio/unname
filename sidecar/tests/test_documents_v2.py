@@ -444,6 +444,35 @@ def test_pdf_manual_span_masks_every_occurrence_and_saves(api: Harness) -> None:
             assert "1132784527" not in _raw_pdf_characters(page)
 
 
+def test_pdf_manual_house_number_masks_only_whole_number_repetitions(api: Harness) -> None:
+    other_numbers = "Konto A7 17 70 7,50 2/7 1.7"
+    source = _pdf(
+        api.tmp_path / "hausnummer.pdf", [(90, "Hauptweg 7"), (120, other_numbers)], pages=2
+    )
+    entry_id, file_id = _submit(api, source)
+    text = api.client.get(f"/jobs/{file_id}/findings", headers=AUTH).json()["text"]
+    start = text.index("7")
+    review = {"manual": [{"entity_type": "OTHER", "start": start, "end": start + 1}]}
+    preview = api.client.post(
+        f"/jobs/{file_id}/apply", headers=AUTH, json={"masking": CODES, "review": review}
+    )
+    assert preview.status_code == 200, preview.text
+    assert len(preview.json()["applied_findings"]) == 2
+    assert preview.json()["text"].count(other_numbers) == 2
+
+    response = api.client.post(
+        f"/entries/{entry_id}/save",
+        headers=AUTH,
+        json={"masking": CODES, "files": [{"file_id": file_id, "review": review}]},
+    )
+    assert response.status_code == 200, response.text
+    with fitz.open(_staged(api, response.json(), source)) as exported:
+        for page in exported:
+            assert "Hauptweg 7" not in page.get_text()
+            assert "<<OTHER_" in page.get_text()
+            assert other_numbers in page.get_text()
+
+
 def test_pdf_repetition_is_a_question_and_is_masked_in_doubt(
     duplicate_api: Harness,
 ) -> None:
@@ -703,3 +732,100 @@ def test_obsolete_apply_returns_409_instead_of_unsaved_success(
 
     assert response.status_code == 409
     assert "neuere Review-Entscheidung" in response.json()["detail"]
+
+
+def test_freehand_redaction_only_on_rotated_page(api: Harness) -> None:
+    source = api.tmp_path / "seiten.pdf"
+    with fitz.open() as pdf:
+        for i in range(2):
+            page = pdf.new_page(width=400, height=600)
+            page.insert_text((50, 80), "Vertraulicher Inhalt")
+            page.insert_text((50, 180), "Bleibt sichtbar")
+            if i:
+                page.set_rotation(90)
+        pdf.save(source)
+    entry, job = _submit(api, source)
+    box = {"page": 1, "x0": 0.83, "y0": 0.1, "x1": 0.91, "y1": 0.5}
+    response = api.client.post(
+        f"/jobs/{job}/apply", headers=AUTH, json={"masking": CODES, "review": {"redactions": [box]}}
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["text"].count("Vertraulicher") == 1
+    assert response.json()["facts"]["has_irreversible_changes"]
+    assert response.json()["facts"]["irreversible_counts"] == {"total": 1, "by_entity": {"AREA": 1}}
+    assert response.json()["labels"]["label"] == "irreversible"
+    stored = api.services.entries().get(entry)
+    assert stored.review[job].redactions[0].model_dump() == box
+    unconfirmed = api.client.post(f"/entries/{entry}/save", headers=AUTH, json={"masking": CODES})
+    assert "irreversible_confirmation_required" in unconfirmed.text
+    saved = _save(api, entry, CODES)
+    assert saved["committed_mappings"] == 0
+    assert saved["entry"]["files"][0]["output"]["redacted_areas"] == 1
+    with fitz.open(_staged(api, saved, source)) as pdf:
+        assert "Vertraulicher Inhalt" in pdf[0].get_text()
+        assert "Vertraulicher" not in _raw_pdf_characters(pdf[1])
+        assert "Bleibt sichtbar" in pdf[1].get_text()
+        assert pdf[1].get_pixmap().pixel(520, 80) == (0, 0, 0)
+
+
+def test_freehand_redaction_overrides_code_without_disabling_other_codes(api: Harness) -> None:
+    source = _pdf(api.tmp_path / "vertrag.pdf", [(90, SECRET), (125, "DE02120300000000202051")])
+    entry, job = _submit(api, source)
+    box = {"page": 0, "x0": 0.1, "y0": 0.08, "x1": 0.4, "y1": 0.12}
+    response = api.client.post(
+        f"/jobs/{job}/apply", headers=AUTH, json={"masking": CODES, "review": {"redactions": [box]}}
+    )
+    assert response.status_code == 200, response.text
+    preview = response.json()
+    assert preview["labels"]["label"] == "reversible"
+    assert preview["facts"]["has_irreversible_changes"]
+    assert preview["applied_findings"][0]["reversibility"] == "none"
+    assert "<<PERSON_" not in preview["text"]
+    saved = _save(api, entry, CODES)
+    assert saved["committed_mappings"] == 1
+    with fitz.open(_staged(api, saved, source)) as pdf:
+        text = pdf[0].get_text()
+        assert SECRET not in text and "<<PERSON_" not in text
+        assert "<<IBAN" in text
+        assert pdf[0].get_pixmap().pixel(73, 89) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("suffix", [".png", ".jpg"])
+def test_freehand_image_redaction_covers_non_text_pixels(api: Harness, suffix: str) -> None:
+    source = _image(api.tmp_path / f"bild{suffix}")
+    entry, job = _submit(api, source)
+    box = {"page": 0, "x0": 0.1, "y0": 0.1, "x1": 0.9, "y1": 0.9}
+    saved = api.client.post(
+        f"/entries/{entry}/save",
+        headers=AUTH,
+        json={
+            "masking": CODES,
+            "confirm_irreversible": True,
+            "files": [{"file_id": job, "review": {"redactions": [box]}}],
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["committed_mappings"] == 0
+    with Image.open(_staged(api, saved.json(), source)) as redacted:
+        assert max(redacted.getpixel((104, 40))) <= 24
+        assert min(redacted.getpixel((2, 2))) >= 231
+
+
+def test_freehand_redaction_rejects_bad_geometry_and_text_files(api: Harness) -> None:
+    source = _pdf(api.tmp_path / "blatt.pdf", [(90, "Inhalt")])
+    _, job = _submit(api, source)
+    box = {"page": 0, "x0": 0.1, "y0": 0.1, "x1": 0.9, "y1": 0.9}
+    for invalid in [{"page": 1}, {"x1": 0.05}, {"y0": -0.1}, {"x1": 1.1}]:
+        response = api.client.post(
+            f"/jobs/{job}/apply",
+            headers=AUTH,
+            json={"masking": CODES, "review": {"redactions": [box | invalid]}},
+        )
+        assert response.status_code == 422, response.text
+    source = api.tmp_path / "text.txt"
+    source.write_text("Inhalt")
+    _, job = _submit(api, source)
+    response = api.client.post(
+        f"/jobs/{job}/apply", headers=AUTH, json={"masking": CODES, "review": {"redactions": [box]}}
+    )
+    assert response.status_code == 422, response.text

@@ -60,6 +60,7 @@ _FALLBACK: Final = {"de": "Dokument", "en": "Document"}
 _SCAN: Final = {"de": "Scan", "en": "scan"}
 _TEXT: Final = {"de": "Text", "en": "Text"}
 _EMAIL: Final = {"de": "E-Mail-Entwurf", "en": "Email draft"}
+_ONE_MORE: Final = {"de": "{title} + ein weiteres Dokument", "en": "{title} + one more document"}
 _MORE: Final = {"de": "{title} + {n} weitere", "en": "{title} + {n} more"}
 _SEVERAL: Final = {"de": "{n} Dokumente", "en": "{n} documents"}
 
@@ -147,6 +148,8 @@ def documents_title(
     known = [title for title in titles if not title.startswith(_FALLBACK[lang])]
     if not known:
         return _SEVERAL[lang].format(n=len(titles))
+    if len(titles) == 2:
+        return _ONE_MORE[lang].format(title=known[0])
     return _MORE[lang].format(title=known[0], n=len(titles) - 1)
 
 

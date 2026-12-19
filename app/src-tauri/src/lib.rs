@@ -128,16 +128,14 @@ async fn submit_inputs(
 /// shell checks and publishes without collisions in the target folder.
 ///
 /// `request` is the body for `POST /entries/{id}/save` (masking, review state
-/// per file, confirmation). The shell determines the target folder: next to the
-/// originals (`folder_name`), the last selected one, or — with `choose` or
-/// without access — the system dialog. `None` means cancelled.
+/// per file, confirmation). The shell uses the daily export folder or a
+/// directory chosen in the system dialog. `None` means cancelled.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn save_entry(
     app: tauri::AppHandle,
     entry_id: String,
     request: serde_json::Value,
-    folder_name: String,
     choose: bool,
     dialog_title: String,
     tag: String,
@@ -156,7 +154,6 @@ async fn save_entry(
         &entry_id,
         request,
         SaveOptions {
-            folder_name,
             choose,
             dialog_title,
             tag,

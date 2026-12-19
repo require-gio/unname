@@ -55,6 +55,11 @@ export function savings(entry: Entry): Saving[] {
 	];
 }
 
+/** Read the latest folder without building every export's file list for history rows. */
+export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir'>): string | null {
+	return entry.exports?.at(-1)?.directory ?? entry.output_dir ?? null;
+}
+
 /** The most recent save – or an empty placeholder if nothing is saved yet. */
 export function lastSaving(entry: Entry): Saving {
 	return (
@@ -75,9 +80,7 @@ function asSaving(source: Source): Saving {
 }
 
 /**
- * Confirmation key for a save: method and style – same rule as
- * `confirmation_key` in the sidecar. Changing the method on a saved entry
- * requires reconfirmation on the next irreversible save.
+ * Match `confirmation_key` in the sidecar to recognise previously confirmed redactions.
  */
 export function confirmationKey(
 	masking: Pick<MaskingSpec, 'method' | 'style' | 'anonymize'>
@@ -148,13 +151,15 @@ export function savedLines(
 				}
 			];
 		}
-		const parts = [t('masking.places', { n: output.masked ?? 0 }), ...outputNotices(output, t)];
+		const parts = outputNotices(output, t);
+		// For a single file the summary already shows this exact count.
+		if (saving.files.length > 1) parts.unshift(t('masking.places', { n: output.masked ?? 0 }));
 		return [
 			{
 				id: file.id,
 				number: numberBy(file.id),
 				name: output.name ?? file.name,
-				meta: parts.join(' · '),
+				meta: parts.join(', '),
 				label: output.label ? labelFrom(output.label) : null,
 				inventedNames: output.contains_surrogates ?? false,
 				unchanged: false
@@ -172,6 +177,7 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 	const parts: string[] = [];
 	if (output.readback_failed) parts.push(t('saved.fallback'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
+	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
 	return parts;
 }
@@ -182,8 +188,7 @@ export function savedNum(source: Source): number {
 }
 
 /**
- * “28 places masked · 2 decided by you · 1 resolved by local AI”.
- * Null values are omitted except for masked places.
+ * Omit zero counts except for the total number of masked places.
  */
 export function summary(source: Source, t: Translator): string[] {
 	const outputs = asSaving(source).files.map((file) => file.output);
@@ -227,12 +232,13 @@ export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' 
 }
 
 /**
- * Short folder name: the last three parts, e.g. “Documents › Clients › protected”.
- * Full path is shown in the tooltip.
+ * Show up to three path components, omitting the bundle identifier for
+ * managed exports. The full path stays available in the tooltip.
  */
 export function folderShort(path: string): string {
 	const parts = path.split(/[\\/]+/).filter((part) => part !== '' && !/^[A-Za-z]:$/.test(part));
-	return parts.slice(-3).join(' › ') || path;
+	const managed = parts.at(-3) === 'org.unname.desktop' && parts.at(-2) === 'Exports';
+	return parts.slice(managed ? -2 : -3).join(' › ') || path;
 }
 
 /**
@@ -267,12 +273,9 @@ export function reportFileName(entry: Pick<Entry, 'title'>, t: Translator): stri
 	return `${t('report.file', { title: title || t('report.title') })}.txt`;
 }
 
-/**
- * “Anonymize”, “Reversible · Invented Names”, “Irreversible · Redact” —
- * how a save masked data, for the export history.
- */
+/** Describe the method used for each save in the export history. */
 export function methodText(masking: MaskingSpec, t: Translator): string {
 	if (masking.anonymize) return t('masking.all');
 	const method = t(masking.method === 'reversible' ? 'masking.reversible' : 'masking.irreversible');
-	return `${method} · ${t(`masking.style.${masking.style}`)}`;
+	return `${method} (${t(`masking.style.${masking.style}`)})`;
 }

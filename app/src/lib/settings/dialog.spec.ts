@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { translate } from '#lib/i18n/translate.js';
+import { translate, type Translator } from '#lib/i18n/translate.js';
 import type { CategoryId } from '#lib/masking/catalog.js';
+import { segmentText } from '#lib/ui/segments.js';
 import {
-	EXAMPLE_ORIGINAL,
 	SECTIONS,
-	exampleSegments,
+	maskingExample,
 	diagnosticsText,
 	errorSentence,
 	size,
@@ -14,8 +14,8 @@ import {
 	testSegments
 } from './dialog.js';
 
-const t = (key: Parameters<typeof translate>[1], values?: Parameters<typeof translate>[2]) =>
-	translate('de', key, values);
+const t: Translator = (key, values) => translate('de', key, values);
+const en: Translator = (key, values) => translate('en', key, values);
 
 const STANDARD = new Set<CategoryId>(['finance_ids', 'names', 'addresses', 'contact', 'numbers']);
 const ALL = new Set<CategoryId>([
@@ -37,47 +37,46 @@ describe('Sections', () => {
 });
 
 describe('Example sentence', () => {
-	const text = (segments: ReturnType<typeof exampleSegments>) =>
-		segments.map((segment) => segment.text).join('');
-
 	it('masks only the name with the default – as code', () => {
-		const segments = exampleSegments({
-			method: 'reversible',
-			style: 'codes',
-			categories: STANDARD
-		});
-		expect(text(segments)).toBe(
+		const { original, segments } = maskingExample({ style: 'codes', categories: STANDARD }, t);
+		expect(original).toBe(
+			'Frau Sabine Hofer aus Wien, Kundin von Holzbau Gruber, hat am 3. April 2026 bezahlt.'
+		);
+		expect(segmentText(segments)).toBe(
 			'Frau <<PERSON_ba903855>> aus Wien, Kundin von Holzbau Gruber, hat am 3. April 2026 bezahlt.'
 		);
 		expect(segments.filter((segment) => segment.kind === 'code')).toHaveLength(1);
 		expect(segments.find((segment) => segment.kind === 'code')?.original).toBe('Sabine Hofer');
 	});
 
-	it('follows style, categories and app language', () => {
+	it('follows style and categories', () => {
+		expect(segmentText(maskingExample({ style: 'placeholder', categories: ALL }, t).segments)).toBe(
+			'Frau [Name] aus [Ort], Kundin von [Firma], hat am [Datum] bezahlt.'
+		);
 		expect(
-			text(exampleSegments({ method: 'irreversible', style: 'placeholder', categories: ALL }))
-		).toBe('Frau [Name] aus [Ort], Kundin von [Firma], hat am [Datum] bezahlt.');
-		expect(
-			text(exampleSegments({ method: 'irreversible', style: 'placeholder', categories: ALL }, 'en'))
-		).toBe('Frau [Name] aus [Place], Kundin von [Company], hat am [Date] bezahlt.');
-		expect(
-			text(exampleSegments({ method: 'reversible', style: 'surrogates', categories: STANDARD }))
+			segmentText(maskingExample({ style: 'surrogates', categories: STANDARD }, t).segments)
 		).toContain('Frau Petra Lang aus Wien');
 		expect(
-			text(exampleSegments({ method: 'irreversible', style: 'mask', categories: STANDARD }))
+			segmentText(maskingExample({ style: 'mask', categories: STANDARD }, t).segments)
 		).toContain('Frau •••••••••••• aus');
-		expect(
-			text(exampleSegments({ method: 'irreversible', style: 'remove', categories: STANDARD }))
-		).toBe('Frau  aus Wien, Kundin von Holzbau Gruber, hat am 3. April 2026 bezahlt.');
+		expect(segmentText(maskingExample({ style: 'remove', categories: STANDARD }, t).segments)).toBe(
+			'Frau  aus Wien, Kundin von Holzbau Gruber, hat am 3. April 2026 bezahlt.'
+		);
+	});
+
+	it('localises the original, placeholders and surrogate values in English', () => {
+		const { original, segments } = maskingExample({ style: 'placeholder', categories: ALL }, en);
+		expect(original).toBe('Ms Sabine Hofer from Vienna paid Gruber Timber on 3 April 2026.');
+		expect(segmentText(segments)).toBe('Ms [Name] from [Place] paid [Company] on [Date].');
+		const aliases = maskingExample({ style: 'surrogates', categories: ALL }, en);
+		expect(segmentText(aliases.segments)).toBe(
+			'Ms Petra Lang from Graz paid Lehner Joinery on 12 May 2026.'
+		);
 	});
 
 	it('without selection the sentence stays unchanged and is a single segment', () => {
-		const segments = exampleSegments({
-			method: 'reversible',
-			style: 'codes',
-			categories: new Set()
-		});
-		expect(segments).toEqual([{ kind: 'plain', text: EXAMPLE_ORIGINAL }]);
+		const { original, segments } = maskingExample({ style: 'codes', categories: new Set() }, t);
+		expect(segments).toEqual([{ kind: 'plain', text: original }]);
 	});
 });
 

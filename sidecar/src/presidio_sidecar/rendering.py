@@ -22,6 +22,7 @@ from .extraction import DocumentFormat
 
 if TYPE_CHECKING:
     from .exporting import ImageRedaction, PdfRedaction
+    from .redactions import PageArea
 
 # Approximate memory budget per sidecar process.
 DEFAULT_CACHE_BYTES: Final = 64 * 1024 * 1024
@@ -123,6 +124,7 @@ def render_result_page_png(
     page_index: int,
     scale: float,
     *,
+    areas: Sequence[PageArea] = (),
     max_image_pixels: int,
 ) -> bytes:
     """Preview image: the PDF page after actual redaction, kept only in memory.
@@ -147,8 +149,9 @@ def render_result_page_png(
         if page.rect.width * scale * page.rect.height * scale > max_image_pixels:
             raise RenderError("Das Seitenbild waere zu gross.")
         own = [item for item in redactions if item.page_index == page_index]
-        if own:
-            redact_pdf_page(page, own)
+        boxes = [fitz.Rect(item.rect) for item in areas if item.page == page_index]
+        if own or boxes:
+            redact_pdf_page(page, own, areas=boxes)
         pixmap = page.get_pixmap(
             matrix=fitz.Matrix(scale, scale),
             colorspace=fitz.csRGB,

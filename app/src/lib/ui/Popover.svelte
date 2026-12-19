@@ -23,6 +23,7 @@
 		alignment = 'start',
 		gap = 10,
 		pfeil = false,
+		dismissOnClick = false,
 		anchor,
 		class: className
 	}: {
@@ -34,6 +35,7 @@
 		alignment?: 'start' | 'center' | 'end';
 		gap?: number;
 		pfeil?: boolean;
+		dismissOnClick?: boolean;
 		/** Alternative anchor element instead of the trigger (split menu for codes). */
 		anchor?: HTMLElement | null;
 		class?: string;
@@ -51,6 +53,7 @@
 			side={page}
 			align={alignment}
 			sideOffset={gap}
+			onclick={dismissOnClick ? () => (open = false) : undefined}
 			collisionPadding={16}
 			customAnchor={anchor}
 			role="dialog"

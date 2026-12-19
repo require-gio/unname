@@ -72,21 +72,22 @@
 
 	const retention = $derived(settings.historyRetention);
 	/** The note number follows the view markers. */
-	// The note uses the mockup numbers: Start and
-	// Restore 2, Review 4, Saved with Restore 3 (preceded by the card notes).
-	const savedWithReturnPath = $derived(
+	const saved = $derived(
 		page.route.id === '/(app)/entry/[id]' &&
 			entryViewModel.entry?.kind === 'documents' &&
-			entryViewModel.entry.status === 'saved' &&
-			returnPath(entryViewModel.entry) === 'restore'
+			entryViewModel.entry.status === 'saved'
+			? entryViewModel.entry
+			: null
 	);
 	const number = $derived(
-		onStart || page.route.id === '/(app)/entry/[id]/restore'
+		page.route.id === '/(app)/entry/[id]/restore'
 			? 2
-			: page.route.id === '/(app)/entry/[id]/review'
+			: onStart ||
+				  page.route.id === '/(app)/entry/[id]/review' ||
+				  (saved && returnPath(saved) === 'restore')
 				? 4
-				: savedWithReturnPath
-					? 3
+				: saved
+					? 2
 					: 1
 	);
 </script>
@@ -126,7 +127,7 @@
 					retention === null ? 'help.history.never' : 'help.history.retention',
 					{
 						page: 'right',
-						values: retention === null ? undefined : { days: retention }
+						values: retention === null ? undefined : { n: retention }
 					}
 				)}
 			>

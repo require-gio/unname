@@ -227,6 +227,7 @@ export interface FileOutput {
 	contains_surrogates?: boolean;
 	protection_level?: number;
 	masked?: number;
+	redacted_areas?: number;
 	masked_by_category?: {
 		[k: string]: number;
 	};
@@ -252,8 +253,22 @@ export interface FileOutput {
  * via the `definition` "FileReview".
  */
 export interface FileReview {
+	redactions?: RedactionArea[];
 	decisions?: DecisionState[];
 	manual?: ManualState[];
+}
+/**
+ * Fractions of the displayed (rotated) page, independent of viewer zoom.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "RedactionArea".
+ */
+export interface RedactionArea {
+	page: number;
+	x0: number;
+	y0: number;
+	x1: number;
+	y1: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
@@ -718,6 +733,7 @@ export interface ApplyRequest {
  * via the `definition` "ReviewIn".
  */
 export interface ReviewIn {
+	redactions?: RedactionArea[];
 	decisions?: ReviewDecisionIn[];
 	manual?: ManualFindingIn[];
 	unresolved?: 'mask' | 'keep';

@@ -8,14 +8,19 @@
 /* Windows no taller than a 13-inch laptop screen (1280×800, or 1920×1080 at 125 %): the start page tightens so it fits without scrolling. */
 @custom-variant short (@media (max-height: 820px));
 
+/* Leave more space below the input than above, even on a tall display. */
+@utility input-board {
+	padding-top: clamp(2rem, 22svh - 6rem, 12rem);
+}
+
 @theme {
 	--color-*: initial;
 
 	/* Fonts — all included, see fonts.css */
 	--font-sans: 'Instrument Sans Variable', 'Segoe UI', system-ui, sans-serif;
-	--font-serif: 'Instrument Serif', Georgia, serif;
-	--font-doc: 'Newsreader Variable', Georgia, serif;
-	--font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+	--font-serif: var(--font-sans);
+	--font-doc: var(--font-sans);
+	--font-mono: var(--font-sans);
 	/* Placeholder text on the page image: metric like the Base-14 fonts in PDF export – Helvetica, Times, Courier depending on the original font class; the width is adjusted by `textLength` anyway. */
 	--font-replacement: Arimo, Arial, Helvetica, 'Liberation Sans', sans-serif;
 	--font-replacement-serif: Tinos, 'Times New Roman', Times, 'Liberation Serif', serif;
@@ -145,6 +150,7 @@
 	--color-tint-line: var(--tint-line);
 	--color-tint-line-soft: var(--tint-line-soft);
 	--color-ai-line: var(--ai-line);
+	--color-segment-active: var(--segment-active);
 
 	--color-amber-1: var(--amber-1);
 	--color-amber-2: var(--amber-2);

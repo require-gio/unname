@@ -4,9 +4,11 @@ How to set up, run, test and package unname. For what the app does, see
 [spec.md](spec.md); for how it is built, [architecture.md](architecture.md).
 Conventions for language, commits and comments are in [AGENTS.md](../AGENTS.md).
 
+For a short walkthrough, see the [developer quick start](developer-quick-start.md).
+
 ## Prerequisites
 
-- Node ≥ 20 and Rust ≥ 1.77
+- Node ≥ 22.17 and Rust ≥ 1.77.2
 - [uv](https://docs.astral.sh/uv/) for the Python environment
 - Text recognition for scans and photos:
   - **macOS:** Apple Vision through the helper in [vision-ocr/](../vision-ocr)
@@ -166,7 +168,8 @@ API types are generated: `node scripts/api-types.mjs` writes
 `node scripts/reset-state.mjs --yes` deletes app data, caches, logs and WebView
 data of the app – under the new identifier `org.unname.desktop` and the old
 `org.presidio-ui.desktop`. Without `--yes` it only shows what would be deleted.
-History, translation table and key are lost. Use it to test first-run setup.
+History, translation table and key are lost. The daily export folders are kept.
+Use it to test first-run setup.
 
 ### Measurements
 
@@ -299,7 +302,7 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Every bundled font is licensed byte for byte | [THIRD_PARTY_NOTICES/fonts/manifest.json](../THIRD_PARTY_NOTICES/fonts/manifest.json) | `npm run test:smoke` |
 | The frozen sidecar uses only manifested local models and OCR data | [resources.py](../sidecar/src/presidio_sidecar/resources.py) | `test_bundle_resources.py`, `test_packaging_assets.py` |
 | Models come only on click, only over HTTPS from the hosts of the chosen source; every file is checked against the SHA-256 in the signed app and a deviating one discarded; without name detection and a language, dropping stays blocked | [models.rs](../app/src-tauri/src/models.rs), [models.lock.json](../app/src-tauri/models.lock.json), [sidecar.rs](../app/src-tauri/src/sidecar.rs), [resources.py](../sidecar/src/presidio_sidecar/resources.py) | `cargo test`, `test_models.py`, `test_model_manifest.py`, `setup.spec.ts` |
-| Saving is collision-free next to the originals, with a security scope on macOS; job data stays out of backups | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
+| Saving uses a daily local export folder or a chosen directory and never overwrites a copy. Job data stays out of backups. | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
 | A recall regression gate per starter profile and master data condition | [quality-gate.yml](../.github/workflows/quality-gate.yml), [gate.py](../scripts/quality/gate.py) | `node scripts/check.mjs` |
 | History entries carry a random, immutable short reference; migrating the history schema neither extends a retention period nor writes non-atomically | [entries.py](../sidecar/src/presidio_sidecar/entries.py) | `test_entry_references.py`, `test_api_v2.py`, `history.spec.ts` |
 | Acceptance criteria are traceable to concrete tests; manifest, tests and specification stay identical | [spec-11.json](../acceptance/spec-11.json) | `test_acceptance_manifest.py` |

@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
@@ -27,12 +27,14 @@ from .detection import (
     replace_back_to_front,
 )
 from .detection.pipeline import compact_value, iter_value_occurrences
+from .redactions import NO_REDACTIONS, RedactionPlan
 from .residual_risk import (
     ResidualRiskAnalyzer,
     ResidualRiskClass,
     ResidualRiskResult,
     ResidualRiskStatus,
 )
+from .value_matching import is_standalone_digit
 from .vault import (
     PendingMapping,
     TokenVault,
@@ -670,9 +672,16 @@ class ProcessingReport:
 
 
 @dataclass(frozen=True, slots=True)
-class ProcessingResult:
+class DocumentEdits:
+    """All edits used by placement, rendering and document export."""
+
     text: str
     applied_findings: tuple[AppliedFinding, ...]
+    redactions: RedactionPlan = field(default=NO_REDACTIONS, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingResult(DocumentEdits):
     residual_risk: ResidualRiskResult
     report: ProcessingReport
     offset_encoding: str = OFFSET_ENCODING
@@ -710,12 +719,28 @@ class _SelectedFinding:
     reversibility: Reversibility
 
 
+def _compact(value: str) -> str:
+    return "".join(normalize_value(value).split())
+
+
 class _Staging:
     """Collects mappings from a dry-run, ensuring each token appears only once."""
 
-    def __init__(self) -> None:
+    def __init__(self, originals: Iterable[tuple[str, str]] = ()) -> None:
+        """``originals``: entity type and text of the findings in the document."""
+
         self._by_token: dict[str, PendingMapping] = {}
         self.reserved_surrogates: dict[str, str] = {}
+        #: Longer originals practically never occur inside an invented value, except
+        #: dates. A single character would rule out almost every one.
+        self._originals = frozenset(
+            compact
+            for entity_type, compact in (
+                (entity_type, _compact(value)) for entity_type, value in originals
+            )
+            if 2 <= len(compact) <= 6 or entity_type == "DATE_TIME"
+        )
+        self._original_lengths = frozenset(map(len, self._originals))
 
     def add(self, pending: PendingMapping) -> str:
         known = self._by_token.get(pending.token)
@@ -738,6 +763,35 @@ class _Staging:
             surrogate=known.surrogate or pending.surrogate,
         )
         return pending.token
+
+    def clashes(self, surrogate: str) -> bool:
+        """Whether an invented value contains an original of the document."""
+
+        # Look up the parts of the value instead of testing every original: a table
+        # can have tens of thousands of them.
+        compact = _compact(surrogate)
+        return any(
+            compact[start : start + length] in self._originals
+            for length in self._original_lengths
+            for start in range(len(compact) - length + 1)
+        )
+
+    def add_surrogate(self, pending: PendingMapping) -> str:
+        """Stage a surrogate and return the one that applies to this value.
+
+        The first one wins. A second spelling or a paragraph in another language
+        yields a different candidate, but only one per value is stored; any other
+        in the text could never be restored.
+        """
+
+        token = self.add(pending)
+        surrogate = self._by_token[token].surrogate
+        assert surrogate is not None
+        # An invented date stored for an earlier document can be a real date in this
+        # one. Both would look the same here, so the code takes its place.
+        if pending.entity_type == "DATE_TIME" and self.clashes(surrogate):
+            return token
+        return surrogate
 
     @property
     def pending(self) -> tuple[PendingMapping, ...]:
@@ -772,6 +826,7 @@ class TextProcessor:
         request: ProcessingRequest,
         *,
         commit: bool = True,
+        redactions: RedactionPlan = NO_REDACTIONS,
     ) -> ProcessingResult:
         """Compute the cleaned text.
 
@@ -874,14 +929,32 @@ class TextProcessor:
             manual_applied[item.entity_type] += 1
         selected.extend(repetitions)
 
+        # Do this after repetition expansion so a box affects only this occurrence,
+        # and before any code or surrogate can be staged in the translation table.
+        if redactions.areas:
+            selected = [
+                replace(item, mode=ProcessingMode.MASK, reversibility=Reversibility.NONE)
+                if redactions.covers(item.finding.start, item.finding.end)
+                else item
+                for item in selected
+            ]
         _validate_selected(selected, request)
-        staging = None if commit else _Staging()
+        # Dates that stay readable count as well: an invented one must not look like them.
+        dates = (entry for entry in catalog.values() if entry.entity_type == "DATE_TIME")
+        staging = (
+            None
+            if commit
+            else _Staging(
+                (item.entity_type, text[item.finding.start : item.finding.end])
+                for item in (*selected, *dates)
+            )
+        )
         plans = tuple(
             _PlannedReplacement(item, self._replacement_for(text, item, request, staging))
             for item in selected
         )
         cleaned_text = replace_back_to_front(
-            text,
+            redactions.masked_text(text),
             (
                 SpanReplacement(
                     plan.selected.finding.start,
@@ -901,6 +974,7 @@ class TextProcessor:
             request,
             selected,
             residual,
+            area_count=len(redactions.areas),
             kept_plain_entities=kept_plain,
             unresolved_suspicion_entities=unresolved_suspicion_entities,
         )
@@ -925,6 +999,7 @@ class TextProcessor:
             applied_findings=applied,
             residual_risk=residual,
             report=report,
+            redactions=redactions,
             pending_mappings=staging.pending if staging is not None else (),
         )
 
@@ -969,11 +1044,10 @@ class TextProcessor:
                     selected.entity_type,
                     value,
                     reserved=staging.reserved_surrogates,
+                    clashes=staging.clashes,
                     language=request.language_at(selected.finding.start),
                 )
-                staging.add(pending)
-                assert pending.surrogate is not None
-                return pending.surrogate
+                return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
         if mode is ProcessingMode.ENCRYPT:
@@ -1183,6 +1257,14 @@ def _manual_repetitions(
             sources.setdefault(compact_value(value), item)
     if not sources:
         return []
+    # If an embedded digit was explicitly selected too, keep the stricter
+    # substring search for that value, regardless of the order of selection.
+    standalone_digits = {key for key in sources if len(key) == 1 and key.isdecimal()}
+    if standalone_digits:
+        for item in selected:
+            start, end = item.finding.start, item.finding.end
+            if end == start + 1 and not is_standalone_digit(text, start, end):
+                standalone_digits.discard(compact_value(text[start:end]))
     blocked = [(item.finding.start, item.finding.end) for item in selected]
     blocked.extend(
         (catalog[identifier].finding.start, catalog[identifier].finding.end)
@@ -1202,6 +1284,8 @@ def _manual_repetitions(
         # manually marked locations and stop the post-text check.
         return []
     for start, end, key in sorted(occurrences):
+        if key in standalone_digits and not is_standalone_digit(text, start, end):
+            continue
         if any(start < right and left < end for left, right in blocked):
             continue
         source = sources[key]
@@ -1306,20 +1390,25 @@ def _build_facts(
     selected: Sequence[_SelectedFinding],
     residual: ResidualRiskResult,
     *,
+    area_count: int,
     kept_plain_entities: Mapping[str, int],
     unresolved_suspicion_entities: Mapping[str, int],
 ) -> ProcessingFacts:
     mode_counts_counter = Counter(item.mode for item in selected)
-    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     by_entity: dict[str, Counter[ProcessingMode]] = {}
+    reversibility_by_mode = {item.mode: item.reversibility for item in selected}
+    irreversible = Counter(
+        item.entity_type for item in selected if item.reversibility is Reversibility.NONE
+    )
     for item in selected:
         by_entity.setdefault(item.entity_type, Counter())[item.mode] += 1
-    reversibility_by_mode = {
-        mode: next(item.reversibility for item in selected if item.mode is mode)
-        for mode in effective_modes
-    }
+    if area_count:
+        mode_counts_counter[ProcessingMode.MASK] += area_count
+        by_entity["AREA"] = Counter({ProcessingMode.MASK: area_count})
+        reversibility_by_mode[ProcessingMode.MASK] = Reversibility.NONE
+        irreversible["AREA"] = area_count
+    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     reversibilities = tuple(item.reversibility for item in selected)
-    irreversible = tuple(item for item in selected if item.reversibility is Reversibility.NONE)
     plaintext_entities = (
         set(request.overrides.keep_plain)
         | set(kept_plain_entities)
@@ -1340,9 +1429,7 @@ def _build_facts(
         has_reversible_changes=any(
             reversibility is not Reversibility.NONE for reversibility in reversibilities
         ),
-        has_irreversible_changes=any(
-            reversibility is Reversibility.NONE for reversibility in reversibilities
-        ),
+        has_irreversible_changes=bool(irreversible),
         has_vault_reversible_changes=any(
             reversibility is Reversibility.VAULT for reversibility in reversibilities
         ),
@@ -1357,13 +1444,11 @@ def _build_facts(
             )
             for item in selected
         ),
-        only_anonymization_eligible_modes=bool(selected)
-        and all(item.mode.anonymization_eligible for item in selected),
+        only_anonymization_eligible_modes=bool(effective_modes)
+        and all(mode.anonymization_eligible for mode in effective_modes),
         contains_surrogates=any(item.mode is ProcessingMode.SURROGATE for item in selected),
-        irreversible_count=len(irreversible),
-        irreversible_counts_by_entity=MappingProxyType(
-            dict(sorted(Counter(item.entity_type for item in irreversible).items()))
-        ),
+        irreversible_count=irreversible.total(),
+        irreversible_counts_by_entity=MappingProxyType(dict(sorted(irreversible.items()))),
         # Conservative: configured exceptions and confirmed plaintext findings,
         # plus any remaining suspicion spots, prevent a privacy guarantee.
         has_plaintext_overrides=bool(plaintext_entities),
@@ -1443,6 +1528,7 @@ __all__ = [
     "ENTITY_MINIMUM_LEVEL",
     "OFFSET_ENCODING",
     "AppliedFinding",
+    "DocumentEdits",
     "FindingKind",
     "ProcessingError",
     "ProcessingFacts",

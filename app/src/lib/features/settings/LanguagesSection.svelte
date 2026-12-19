@@ -190,9 +190,8 @@
 			{#each COUNTRIES_SEQUENCES as code (code)}
 				<li>
 					<Badge>
-						{t(`settings.country.${code}`)}<span class="font-normal"
-							>&nbsp;· {t('settings.follows')}</span
-						>
+						{t(`settings.country.${code}`)}
+						<span class="font-normal">({t('settings.follows')})</span>
 					</Badge>
 				</li>
 			{/each}

@@ -120,6 +120,42 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('Settings examples follow the app language', async ({ context, page }) => {
+	await harness(context, {
+		sidecar: (method, path) => {
+			if (path === '/lists') return LISTEN;
+			if (path === '/templates') return TEMPLATES;
+			if (path === '/terms') return { terms: [] };
+			if (path === '/patterns') return { patterns: [] };
+			if (path === '/patterns/test') return { offset_encoding: 'utf-16', hits: [], count: 0 };
+			return undefined;
+		}
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const settings = page.getByRole('dialog');
+	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
+	await expect(settings.getByLabel('Ausprobieren')).toHaveValue(
+		'Schaden SCH-2026-00417 zur Polizze POL-4471920, besprochen im Projekt Falke.'
+	);
+	await settings.getByRole('button', { name: 'Allgemein' }).click();
+	await settings.getByRole('radio', { name: /English/ }).click();
+	await settings.getByRole('button', { name: 'Masking', exact: true }).click();
+	await expect(
+		settings.getByText('Ms Sabine Hofer from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await expect(
+		settings.getByText('Ms <<PERSON_ba903855>> from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await settings.getByRole('button', { name: /Names & terms/ }).click();
+	const field = settings.getByLabel('Try it out');
+	const example = 'We reviewed claim SCH-2026-00417 under policy POL-4471920 for Project Falcon.';
+	await expect(field).toHaveValue(example);
+	await expect(settings.getByText(example)).toBeVisible();
+	await field.fill('A new claim for Project Falcon.');
+	await expect(settings.getByText('A new claim for Project Falcon.')).toBeVisible();
+});
+
 test('Masking: default with example sentence, also from home popover', async ({
 	context,
 	page
@@ -135,7 +171,7 @@ test('Masking: default with example sentence, also from home popover', async ({
 	await expect(settings.getByText('<<PERSON_ba903855>>', { exact: true })).toHaveCount(2);
 	await expect(settings.getByRole('radio', { name: /Schwärzen/ })).toHaveCount(0);
 
-	await settings.getByRole('radio', { name: /Irreversibel/ }).click();
+	await settings.getByRole('radio', { name: /Anonymisierung/ }).click();
 	// In the example sentence and with the replacement style “Placeholder”.
 	await expect(settings.getByText('[Name]', { exact: true })).toHaveCount(2);
 	await expect
@@ -213,7 +249,7 @@ test('Document languages: per paragraph, languages, load language pack, countrie
 	).toBeDisabled();
 
 	// Countries: disable Austria, keep Germany as last.
-	await expect(settings.getByText('Schweiz · folgt')).toBeVisible();
+	await expect(settings.getByText('Schweiz (folgt)')).toBeVisible();
 	await settings.getByRole('button', { name: 'Österreich' }).click();
 	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE'] } });
 
@@ -449,7 +485,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	).toBeVisible();
 	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
 
-	await expect(settings.getByText('Personen · kunden.csv')).toBeVisible();
+	await expect(settings.getByText('kunden.csv')).toBeVisible();
 	await expect(settings.getByText('1.284 Namen', { exact: false })).toBeVisible();
 	await expect(settings.getByText('bitte aktualisieren')).toBeVisible();
 
@@ -461,7 +497,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	});
 
 	await expect(settings.getByText('wird zu [Kundennummer]')).toBeVisible();
-	await expect(settings.getByText('1 Treffer – so würde der Satz maskiert.')).toBeVisible();
+	await expect(settings.getByText('Ein Treffer – so würde der Satz maskiert.')).toBeVisible();
 
 	await settings.getByRole('button', { name: 'Muster hinzufügen' }).click();
 	await settings.getByLabel('Name', { exact: true }).fill('Alles');
@@ -474,7 +510,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 
 	await settings.getByLabel('Vorlage').selectOption({ label: 'Versicherung (Beispiel)' });
 	const followUp = page.getByRole('alertdialog', { name: 'Vorlage wählen?' });
-	await expect(followUp).toContainText('1 eigener Begriff wird ersetzt.');
+	await expect(followUp).toContainText('Ein eigener Begriff wird ersetzt.');
 	await followUp.getByRole('button', { name: 'Vorlage wählen' }).click();
 	await expect(settings.getByText('Schadennummer')).toBeVisible();
 	expect(capture.requests.some((a) => a.path === '/templates/beispiel-versicherung/apply')).toBe(
@@ -489,12 +525,12 @@ test('Technical: empty diagnostic report, developer mode', async ({ context, pag
 	const settings = dialog(page);
 	await settings.getByRole('button', { name: 'Technik' }).click();
 
-	await expect(settings.getByText('bereit · nur auf diesem Gerät')).toBeVisible();
+	await expect(settings.getByText('Auf diesem Gerät bereit')).toBeVisible();
 	await settings.getByRole('button', { name: 'Diagnosebericht kopieren' }).click();
 	await expect(page.getByText(/Diagnosebericht kopiert/)).toBeVisible();
 	const report = String(lastCopy(capture)?.text);
 	expect(lastCopy(capture)?.kind).toBe('plain');
-	expect(report).toContain('unname · Diagnosebericht');
+	expect(report).toContain('Diagnosebericht für unname');
 	expect(report).toContain('Neustarts: 0');
 
 	await settings.getByRole('button', { name: 'Entwicklermodus' }).click();

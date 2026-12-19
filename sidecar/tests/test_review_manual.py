@@ -130,6 +130,17 @@ def test_manual_entry_applies_to_every_occurrence_of_value(
     assert result.report.manual_added_count == 1
 
 
+@pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+def test_explicitly_masking_an_embedded_digit_preserves_substring_search(
+    processor: TextProcessor, order: tuple[int, int]
+) -> None:
+    text = "7 17 73 47"
+    manual = (ManualFinding("OTHER", 0, 1), ManualFinding("OTHER", 3, 4))
+    result = processor.apply(text, DetectionResult(), _manual_request(*(manual[i] for i in order)))
+    assert "7" not in result.text
+    assert len(result.applied_findings) == 4
+
+
 def test_explicitly_kept_occurrence_remains(processor: TextProcessor) -> None:
     first = POLICY_TEXT.index("1132784527")
     last = POLICY_TEXT.rindex("1132784527")

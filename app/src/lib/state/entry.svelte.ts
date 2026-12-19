@@ -49,6 +49,7 @@ import type {
 	LayoutResponse,
 	OccurrencesResponse,
 	ProgressResponse,
+	RedactionArea,
 	RedetectFile
 } from '#lib/sidecar/api.gen.js';
 import { SidecarError } from '#lib/sidecar/client.js';
@@ -70,7 +71,7 @@ import {
 import {
 	expired,
 	confirmationKey,
-	lastSaving,
+	lastFolder,
 	needingOriginal,
 	sinceTheSaveChanged
 } from '#lib/saved/saved.js';
@@ -153,7 +154,10 @@ export class File {
 
 	/** Enqueue an apply when the job changed. */
 	places(job: Job): void {
-		if (job.key === this.#gestellt) return;
+		// A restarted sidecar may compute different placements for the same review.
+		if (job.connection.generation !== this.#latest?.connection.generation) {
+			this.resultFor = null;
+		} else if (job.key === this.#gestellt) return;
 		this.#gestellt = job.key;
 		this.#latest = job;
 		this.queue.places(job);
@@ -197,6 +201,8 @@ export type StorageExit =
 
 class EntryViewModel {
 	id = $state<string | null>(null);
+	/** Keep import notices available when returning from review to the overview. */
+	inputs = $state.raw<App.PageState['inputs']>();
 	entry = $state.raw<Entry | null>(null);
 	progress = $state.raw<ProgressResponse | null>(null);
 	error = $state<'missing' | 'error' | null>(null);
@@ -223,7 +229,7 @@ class EntryViewModel {
 	#viewCapture: (() => void) | null = null;
 
 	/** Open the entry and keep polling while something is running. Returns a close function. */
-	open(id: string): () => void {
+	open(id: string, inputs?: App.PageState['inputs']): () => void {
 		untrack(() => {
 			if (this.id !== id) {
 				void this.flush().catch((error) =>
@@ -231,6 +237,7 @@ class EntryViewModel {
 				);
 				this.#generation += 1;
 				this.id = id;
+				this.inputs = inputs;
 				this.entry = null;
 				this.progress = null;
 				this.error = null;
@@ -635,6 +642,18 @@ class EntryViewModel {
 		this.#changed(file, undo(file.status, findingId));
 	}
 
+	addRedaction(file: File, area: RedactionArea): void {
+		this.#changed(file, { ...file.status, redactions: [...file.status.redactions, area] });
+	}
+
+	removeRedaction(file: File, area: RedactionArea): void {
+		if (!file.status.redactions.includes(area)) return;
+		this.#changed(file, {
+			...file.status,
+			redactions: file.status.redactions.filter((candidate) => candidate !== area)
+		});
+	}
+
 	removeHand(file: File, id: string): void {
 		this.#changed(file, removeManualEntry(file.status, id));
 	}
@@ -806,15 +825,17 @@ class EntryViewModel {
 		return null;
 	}
 
-	/**
-	 * Does this save require confirmation? First irreversible save and again
-	 * when method or style changed since the last confirmation. The sidecar
-	 * checks the same condition.
-	 */
-	get confirmationNeeded(): boolean {
-		if (this.masking.method !== 'irreversible') return false;
-		const confirmed = this.entry?.irreversible_confirmed_for;
-		return confirmed !== confirmationKey(this.masking.asRequest());
+	/** Only hand-drawn redactions can be permanent in a pseudonymised copy. */
+	get needsRedactionConfirmation(): boolean {
+		if (this.masking.method !== 'reversible') return false;
+		if (this.entry?.irreversible_confirmed_for === confirmationKey(this.masking.asRequest())) {
+			return false;
+		}
+		return this.prepareFiles.some((file) =>
+			file.findings
+				? file.status.redactions.length > 0
+				: !!this.entry?.review?.[file.id]?.redactions?.length
+		);
 	}
 
 	/** A saved entry is being saved again: "Save again". */
@@ -833,9 +854,8 @@ class EntryViewModel {
 	 * "mask if in doubt", and the shell publishes the result.
 	 */
 	async save(options: {
-		confirmed: boolean;
+		redactionsConfirmed: boolean;
 		select: boolean;
-		folderName: string;
 		dialogTitle: string;
 		/** Finder tag for each copy. */
 		tag: string;
@@ -844,21 +864,22 @@ class EntryViewModel {
 		if (!id || this.saves) return null;
 		this.saves = true;
 		try {
+			const masking = this.masking.asRequest();
 			const result = await saveEntry(
 				id,
 				{
-					masking: this.masking.asRequest(),
+					masking,
 					files: this.prepareFiles
 						.filter((file) => file.findings !== null)
 						.map((file) => ({ file_id: file.id, review: asReview(file.status) })),
-					confirm_irreversible: options.confirmed
+					// Saving with anonymisation selected already authorises a permanently masked copy.
+					confirm_irreversible: masking.method === 'irreversible' || options.redactionsConfirmed
 				},
 				{
-					folderName: options.folderName,
 					select: options.select,
 					dialogTitle: options.dialogTitle,
 					tag: options.tag,
-					lastFolder: this.entry ? lastSaving(this.entry).folder : null
+					lastFolder: this.entry ? lastFolder(this.entry) : null
 				}
 			);
 			if (!result) return null;

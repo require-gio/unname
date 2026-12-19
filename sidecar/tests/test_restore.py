@@ -198,6 +198,45 @@ def test_fake_names_are_restored_only_on_request(api: Harness) -> None:
     assert with_surrogates["spans"][0]["origin"] == "here"
 
 
+def _restore_invented(api: Harness, entry_id: str, text: str) -> str:
+    response = api.client.post(
+        "/restore/text",
+        headers=AUTH,
+        json={"text": text, "entry_id": entry_id, "surrogates": True},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["text"]
+
+
+def test_invented_date_is_restored_only_for_its_own_entry(api: Harness) -> None:
+    """Another document can contain the same date as a real one."""
+
+    letter, other = _entry(api, "Brief"), _entry(api, "Vertrag")
+    vault = api.services.vault()
+    pending = vault.prepare_surrogate("DATE_TIME", "04.05.2026")
+    vault.commit([pending], entry_id=letter)
+    text = f"Termin am {pending.surrogate}."
+
+    assert _restore_invented(api, letter, text) == "Termin am 04.05.2026."
+    assert _restore_invented(api, other, text) == text
+
+
+def test_invented_date_is_not_restored_inside_a_longer_date(api: Harness) -> None:
+    letter = _entry(api, "Brief")
+    vault = api.services.vault()
+    month, day = (
+        vault.prepare_surrogate("DATE_TIME", "05/2026"),
+        vault.prepare_surrogate("DATE_TIME", "4. Mai"),
+    )
+    vault.commit([month, day], entry_id=letter)
+
+    for longer in (f"12/{month.surrogate}", f"{day.surrogate} 2031"):
+        assert _restore_invented(api, letter, f"Am {longer}.") == f"Am {longer}."
+    # A range without spaces and an amount after the date are no longer dates.
+    text = f"{month.surrogate}-{month.surrogate}, {day.surrogate} 1200 EUR"
+    assert _restore_invented(api, letter, text) == "05/2026-05/2026, 4. Mai 1200 EUR"
+
+
 def test_offsets_count_in_utf16(api: Harness) -> None:
     invoice_and_quote = _entry(api, "Notiz")
     (token,) = _commit(api, invoice_and_quote, ("PERSON", "Hofer"))

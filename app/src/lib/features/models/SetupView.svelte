@@ -268,7 +268,7 @@
 									{:else if running(part) && part.state !== 'queued'}
 										<Spinner size={13} />
 									{:else}
-										·
+										<span class="size-1 rounded-full bg-current"></span>
 									{/if}
 								</span>
 							{/if}
