@@ -71,7 +71,7 @@ import {
 import {
 	expired,
 	confirmationKey,
-	lastSaving,
+	lastFolder,
 	needingOriginal,
 	sinceTheSaveChanged
 } from '#lib/saved/saved.js';
@@ -819,23 +819,17 @@ class EntryViewModel {
 		return null;
 	}
 
-	get hasRedactions(): boolean {
+	/** Only hand-drawn redactions can be permanent in a pseudonymised copy. */
+	get needsRedactionConfirmation(): boolean {
+		if (this.masking.method !== 'reversible') return false;
+		if (this.entry?.irreversible_confirmed_for === confirmationKey(this.masking.asRequest())) {
+			return false;
+		}
 		return this.prepareFiles.some((file) =>
 			file.findings
 				? file.status.redactions.length > 0
 				: !!this.entry?.review?.[file.id]?.redactions?.length
 		);
-	}
-
-	/**
-	 * Does this save require confirmation? First irreversible save and again
-	 * when method or style changed since the last confirmation. The sidecar
-	 * checks the same condition.
-	 */
-	get confirmationNeeded(): boolean {
-		if (this.masking.method !== 'irreversible' && !this.hasRedactions) return false;
-		const confirmed = this.entry?.irreversible_confirmed_for;
-		return confirmed !== confirmationKey(this.masking.asRequest());
 	}
 
 	/** A saved entry is being saved again: "Save again". */
@@ -854,7 +848,7 @@ class EntryViewModel {
 	 * "mask if in doubt", and the shell publishes the result.
 	 */
 	async save(options: {
-		confirmed: boolean;
+		redactionsConfirmed: boolean;
 		select: boolean;
 		folderName: string;
 		dialogTitle: string;
@@ -865,21 +859,23 @@ class EntryViewModel {
 		if (!id || this.saves) return null;
 		this.saves = true;
 		try {
+			const masking = this.masking.asRequest();
 			const result = await saveEntry(
 				id,
 				{
-					masking: this.masking.asRequest(),
+					masking,
 					files: this.prepareFiles
 						.filter((file) => file.findings !== null)
 						.map((file) => ({ file_id: file.id, review: asReview(file.status) })),
-					confirm_irreversible: options.confirmed
+					// Saving with anonymisation selected already authorises a permanently masked copy.
+					confirm_irreversible: masking.method === 'irreversible' || options.redactionsConfirmed
 				},
 				{
 					folderName: options.folderName,
 					select: options.select,
 					dialogTitle: options.dialogTitle,
 					tag: options.tag,
-					lastFolder: this.entry ? lastSaving(this.entry).folder : null
+					lastFolder: this.entry ? lastFolder(this.entry) : null
 				}
 			);
 			if (!result) return null;

@@ -270,7 +270,7 @@ ${wurzel}{--grid-font:Calibri,Carlito,Arial,sans-serif}
 ${wurzel} .z{position:absolute;display:flex;overflow:hidden;box-sizing:border-box;padding:0 3px;
 background:var(--paper);color:var(--paper-ink);font-family:var(--grid-font);font-size:14.67px;
 line-height:1.2;white-space:pre;box-shadow:inset -1px -1px 0 ${mix(12)}}
-${wurzel} .z:hover,${wurzel} .z:focus-within{overflow:visible;z-index:5}
+${wurzel} .z:is(:hover,:focus-within,[data-active]){overflow:visible;z-index:5}
 ${wurzel} .k{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;
 background:${mix(5)};color:${mix(72)};font:500 11px/1 var(--font-sans);
 box-shadow:inset -1px -1px 0 ${mix(18)}}`;
@@ -416,6 +416,7 @@ box-shadow:inset -1px -1px 0 ${mix(18)}}`;
 	<div
 		role="cell"
 		aria-colindex={tile.column + 1}
+		data-active={active && tile.content?.some((segment) => segment.id === active) ? '' : undefined}
 		class={cn('z', tile.cell && `s${tile.cell[STYLE]}`)}
 		{@attach position(dx + tile.x, dy + tile.y, tile.width, tile.height)}
 	>

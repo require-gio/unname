@@ -16,7 +16,7 @@
 	let { draft = null }: { draft?: PatternIn | null } = $props();
 
 	const fieldId = $props.id();
-	let text = $state('Schaden SCH-2026-00417 zur Polizze POL-4471920, besprochen im Projekt Falke.');
+	let text = $derived(t('settings.try.example'));
 	let answer = $state<{ text: string; result: PatternTestResponse } | null>(null);
 	let invalid = $state(false);
 

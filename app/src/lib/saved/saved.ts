@@ -55,6 +55,11 @@ export function savings(entry: Entry): Saving[] {
 	];
 }
 
+/** Read the latest folder without building every export's file list for history rows. */
+export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir'>): string | null {
+	return entry.exports?.at(-1)?.directory ?? entry.output_dir ?? null;
+}
+
 /** The most recent save – or an empty placeholder if nothing is saved yet. */
 export function lastSaving(entry: Entry): Saving {
 	return (
@@ -75,9 +80,7 @@ function asSaving(source: Source): Saving {
 }
 
 /**
- * Confirmation key for a save: method and style – same rule as
- * `confirmation_key` in the sidecar. Changing the method on a saved entry
- * requires reconfirmation on the next irreversible save.
+ * Match `confirmation_key` in the sidecar to recognise previously confirmed redactions.
  */
 export function confirmationKey(
 	masking: Pick<MaskingSpec, 'method' | 'style' | 'anonymize'>

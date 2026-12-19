@@ -96,6 +96,38 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 	expect(capture.requests.filter((a) => !allowed.has(a.path))).toEqual([]);
 });
 
+test('completed documents open the latest export folder directly from history', async ({
+	context,
+	page
+}) => {
+	const latest = '/Users/test/Dokumente/Kunden/geschützt';
+	const legacy = '/Users/test/Dokumente/Archiv';
+	const list = [
+		entry({
+			id: 'new',
+			display_ref: ref(0),
+			status: 'saved',
+			exports: [{ directory: '/Users/test/Dokumente/alt' }, { directory: latest }]
+		}),
+		entry({ id: 'legacy', display_ref: ref(1), status: 'saved', output_dir: legacy }),
+		entry({ id: 'missing', display_ref: ref(2), status: 'saved' }),
+		entry({ id: 'text', display_ref: ref(3), kind: 'text', status: 'copied' })
+	];
+	const { capture } = await harness(context, { entries: () => list });
+	await open(page, '/history?view=completed');
+	const folders = table(page).getByRole('button', { name: /^Ordner öffnen/ });
+	await expect(folders).toHaveCount(2);
+	for (const i of [0, 1]) {
+		await table(page)
+			.getByRole('button', { name: `Ordner öffnen für Angebot #${ref(i)}` })
+			.click();
+	}
+	await expect
+		.poll(() => capture.commands.filter((c) => c.command === 'reveal_export').map((c) => c.args))
+		.toEqual([{ path: latest }, { path: legacy }]);
+	await expect(page).toHaveURL(/\/history\?view=completed$/);
+});
+
 test('entry details separate the reference, extent, storage and deletion date', async ({
 	context,
 	page
@@ -335,7 +367,7 @@ test('empty history and empty area', async ({ context, page }) => {
 });
 
 test('collapsed sidebar meets all three goals; axe light and dark', async ({ context, page }) => {
-	const list = many(5);
+	const list = many(5, (i) => (i === 2 ? { output_dir: '/Users/test/Dokumente/geschützt' } : {}));
 	await harness(context, { entries: () => list });
 	await open(page, '/history?view=open');
 
@@ -370,6 +402,7 @@ test('collapsed sidebar meets all three goals; axe light and dark', async ({ con
 		.locator('main')
 		.evaluate((main) => main.scrollWidth - main.clientWidth);
 	expect(overflow).toBeLessThanOrEqual(1);
+	await expect(table(page).getByRole('button', { name: /^Ordner öffnen/ })).toBeVisible();
 	await expect(
 		table(page)
 			.getByRole('button', { name: /^Umbenennen/ })

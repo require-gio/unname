@@ -231,7 +231,7 @@
 			class={cn(
 				'fill-none stroke-2',
 				active === segment.id
-					? 'stroke-accent'
+					? 'stroke-segment-active'
 					: 'stroke-none group-hover:stroke-accent/50 group-focus-visible:stroke-accent'
 			)}
 			vector-effect="non-scaling-stroke"
@@ -332,7 +332,7 @@
 					<rect
 						{...rect(atLeast(box, 12 * px), 3 * px)}
 						rx={2 * px}
-						class="pointer-events-none fill-none stroke-accent stroke-2"
+						class="pointer-events-none fill-none stroke-segment-active stroke-2"
 						vector-effect="non-scaling-stroke"
 					/>
 				{/each}

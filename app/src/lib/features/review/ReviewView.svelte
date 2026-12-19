@@ -591,25 +591,19 @@
 				? t(GATE_TEXT[notice.position].text)
 				: undefined
 	);
-	let confirmOpen = $state(false);
+	let confirmRedactions = $state(false);
 	let otherFolder = false;
 
-	/** "Alle n Dateien speichern" — first irreversible save requires confirmation. */
-	function startSave(select = false): void {
-		if (saveLock || entryView.saves) return;
-		if (entryView.confirmationNeeded) {
+	async function save(select = false, redactionsConfirmed = false): Promise<void> {
+		const id = entry?.id;
+		if (!id || saveLock || entryView.saves) return;
+		if (!redactionsConfirmed && entryView.needsRedactionConfirmation) {
 			otherFolder = select;
-			confirmOpen = true;
+			confirmRedactions = true;
 			return;
 		}
-		void save(false, select);
-	}
-
-	async function save(confirmed: boolean, select: boolean): Promise<void> {
-		const id = entry?.id;
-		if (!id) return;
 		const exit = await entryView.save({
-			confirmed,
+			redactionsConfirmed,
 			select,
 			folderName: t('save.folder'),
 			dialogTitle: t('save.dialog'),
@@ -621,16 +615,12 @@
 			await goto(resolve('/(app)/entry/[id]', { id }));
 			return;
 		}
-		reportStorageError(exit.error, select);
+		reportStorageError(exit.error);
 	}
 
-	function reportStorageError(error: StorageError, select: boolean): void {
+	function reportStorageError(error: StorageError): void {
 		const name = entryView.files.find((kandidat) => kandidat.id === error.file_id)?.info.name;
 		switch (error.code) {
-			case 'irreversible_confirmation_required':
-				otherFolder = select;
-				confirmOpen = true;
-				return;
 			case 'pdf_check_failed':
 				toast.error(t('save.error.pdf', { name: name ?? '' }));
 				return;
@@ -661,7 +651,7 @@
 			case 'target':
 			case 'publish':
 				toast.error(t('save.error.target'), {
-					action: { label: t('save.selectFolder'), onClick: () => startSave(true) }
+					action: { label: t('save.selectFolder'), onClick: () => void save(true) }
 				});
 				return;
 			default:
@@ -1265,7 +1255,7 @@
 						busy={entryView.saves}
 						title={saveLock}
 						class="rounded-[12px] shadow-float"
-						onclick={() => startSave()}
+						onclick={() => save()}
 					>
 						{entryView.saveAgain
 							? t('review.saveAgain')
@@ -1669,8 +1659,8 @@
 		{saveLock}
 		saves={entryView.saves}
 		again={entryView.saveAgain}
-		onsave={() => startSave()}
-		onOtherFolder={() => startSave(true)}
+		onsave={() => save()}
+		onOtherFolder={() => save(true)}
 		ondecide={decide}
 		onshow={showQuestion}
 		onundo={(id) => {
@@ -1736,19 +1726,10 @@
 />
 
 <ConfirmDialog
-	bind:open={confirmOpen}
+	bind:open={confirmRedactions}
 	title={t('save.confirm.title')}
-	description={entryView.hasRedactions
-		? t('save.confirm.redactions')
-		: t('save.confirm.text', { n: entryView.prepareFiles.length })}
-	sequences={[
-		t(
-			entryView.masking.method === 'reversible'
-				? 'save.confirm.mixed'
-				: 'save.confirm.sequence.names'
-		),
-		t('save.confirm.sequence.original')
-	]}
+	description={t('save.confirm.redactions')}
+	sequences={[t('save.confirm.mixed'), t('save.confirm.sequence.original')]}
 	confirm={t('save.confirm.go')}
-	onconfirm={() => void save(true, otherFolder)}
+	onconfirm={() => void save(otherFolder, true)}
 />

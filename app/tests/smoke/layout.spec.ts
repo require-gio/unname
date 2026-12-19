@@ -747,13 +747,23 @@ test('Sidebar clicks reveal the matching question and decided row without changi
 	const count = calls();
 	await jump.click();
 	await expect(question).toBeInViewport();
-	await expect(question.locator('rect.stroke-accent').first()).toBeVisible();
+	const frame = question.locator('rect.stroke-segment-active').first();
+	await expect(frame).toBeVisible();
+	const stroke = await frame.evaluate((rect) => getComputedStyle(rect).stroke);
+	expect(stroke).not.toBe('none');
+	const masked = page.locator('[data-page="0"] [data-id="f_name"] [data-area]').first();
+	await expect(masked).not.toHaveCSS('stroke', stroke);
 	expect(calls()).toBe(count);
 	await card.getByRole('button', { name: 'Maskieren' }).click();
 	await expect(card.getByRole('button', { name: 'Ändern' })).toBeVisible();
 	await end();
 	await jump.click();
 	await expect(question).toBeInViewport();
+	await expect(frame).toBeVisible();
+
+	await page.getByRole('radio', { name: 'Text', exact: true }).click();
+	const text = page.locator('article [data-id="f_tel"]');
+	expect(await text.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(stroke);
 });
 
 test('Freehand redaction on a later page at zoom requires confirmation and can be removed', async ({

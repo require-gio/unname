@@ -118,6 +118,7 @@ export const en: Record<MessageKey, Message> = {
 	'history.info.label': 'Details for {title} #{reference}',
 	'history.info.storage': 'Storage',
 	'history.info.storageUnknown': 'Storage use not known right now',
+	'history.openFolder': 'Open folder for {title} #{reference}',
 	'history.rename.action': 'Rename {title} #{reference}',
 	'history.rename.title': 'Rename entry',
 	'history.rename.description':
@@ -709,15 +710,9 @@ export const en: Record<MessageKey, Message> = {
 	'save.locked.nothing': 'There is no file to save yet.',
 	'save.locked.expired': 'Reload the expired originals first.',
 	'save.locked.unavailable': 'Choose the originals of the unreadable files first.',
-	'save.confirm.title': 'Save with permanent masking?',
-	'save.confirm.text': {
-		one: 'The file is masked with no way back.',
-		other: 'The {n} files are masked with no way back.'
-	},
-	'save.confirm.sequence.names':
-		'The real names will no longer be in the saved files and cannot be restored.',
+	'save.confirm.title': 'Save with redactions?',
 	'save.confirm.sequence.original': 'The originals stay unchanged.',
-	'save.confirm.go': 'Save with permanent masking',
+	'save.confirm.go': 'Save with redactions',
 	'save.error': 'Saving did not work. Nothing was saved.',
 	'save.error.pdf':
 		'»{name}« could not be saved safely: the PDF check still found text that should be gone. Nothing was saved.',
@@ -951,6 +946,12 @@ export const en: Record<MessageKey, Message> = {
 	'settings.general.release.error': 'The setting could not be applied.',
 
 	'settings.masking.example': 'What it looks like',
+	'settings.masking.example.sentence': 'Ms {name} from {place} paid {company} on {date}.',
+	'settings.masking.example.company': 'Gruber Timber',
+	'settings.masking.example.alias.name': 'Petra Lang',
+	'settings.masking.example.alias.place': 'Graz',
+	'settings.masking.example.alias.company': 'Lehner Joinery',
+	'settings.masking.example.alias.date': '12 May 2026',
 
 	'settings.languages.detect': 'Detect the language of each paragraph automatically',
 	'settings.languages.detect.text':
@@ -1215,6 +1216,8 @@ export const en: Record<MessageKey, Message> = {
 	'settings.pattern.add': 'Add pattern',
 
 	'settings.try': 'Try it out',
+	'settings.try.example':
+		'We reviewed claim SCH-2026-00417 under policy POL-4471920 for Project Falcon.',
 	'settings.try.none': 'No match.',
 	'settings.try.match': {
 		one: 'One match – this is how the sentence would be masked.',

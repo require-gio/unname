@@ -12,6 +12,7 @@
 		savedLines,
 		methodText,
 		folderShort,
+		lastFolder,
 		returnPath,
 		sinceTheSaveChanged,
 		savings,
@@ -22,7 +23,7 @@
 	import { listenDropzone, selectFiles, type Selection } from '#lib/sidecar/inputs.js';
 	import type { Entry } from '#lib/sidecar/api.gen.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
-	import { openFolder, saveTextFile } from '#lib/sidecar/save.js';
+	import { saveTextFile } from '#lib/sidecar/save.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -31,6 +32,7 @@
 	import Icon from '#lib/ui/Icon.svelte';
 	import MaskLabel from '#lib/ui/MaskLabel.svelte';
 	import RestoreCard from './RestoreCard.svelte';
+	import { openSavedFolder } from './open-folder.js';
 
 	/**
 	 * Board “4 · Saved”: shows where the entry was stored, the files with
@@ -58,7 +60,7 @@
 	const num = $derived(last ? savedNum(last) : 0);
 	const [total, ...decisions] = $derived(last ? summary(last, t) : []);
 	const weg = $derived(returnPath(entry));
-	const folder = $derived(last?.folder ?? entry.output_dir ?? null);
+	const folder = $derived(lastFolder(entry));
 	const changed = $derived(sinceTheSaveChanged(entry));
 	let reportRunning = $state<string | null>(null);
 	let bearbeitet = $state(false);
@@ -88,15 +90,6 @@
 			toast.error(t('saved.newImportError'));
 		} finally {
 			bearbeitet = false;
-		}
-	}
-
-	async function open(path: string | null = folder): Promise<void> {
-		if (!path) return;
-		try {
-			await openFolder(path);
-		} catch {
-			toast.error(t('saved.folderError'));
 		}
 	}
 
@@ -197,7 +190,7 @@
 					{t('saved.again')}
 				</Button>
 				{#if folder}
-					<Button variant="primary" size="sm" icon="folder" onclick={() => open()}>
+					<Button variant="primary" size="sm" icon="folder" onclick={() => openSavedFolder(folder)}>
 						{t('saved.openFolder')}
 					</Button>
 				{/if}
@@ -288,7 +281,12 @@
 						</div>
 						<div class="flex flex-wrap gap-2">
 							{#if saving.folder}
-								<Button variant="link" size="sm" icon="folder" onclick={() => open(saving.folder)}>
+								<Button
+									variant="link"
+									size="sm"
+									icon="folder"
+									onclick={() => openSavedFolder(saving.folder)}
+								>
 									{t('saved.openFolder.short')}
 								</Button>
 							{/if}

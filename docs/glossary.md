@@ -64,6 +64,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Stoppwörter | stopwords | |
 | Wortarten / Anschriften | word classes / addresses | |
 | Ausgabe | output | |
+| Ordner | folder | |
 | Textmodus | text mode | |
 | `pruefen.mjs` (run all checks) | `check.mjs` | *checking the repo*, not the review step |
 

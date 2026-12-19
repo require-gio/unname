@@ -150,6 +150,7 @@
 	--color-tint-line: var(--tint-line);
 	--color-tint-line-soft: var(--tint-line-soft);
 	--color-ai-line: var(--ai-line);
+	--color-segment-active: var(--segment-active);
 
 	--color-amber-1: var(--amber-1);
 	--color-amber-2: var(--amber-2);

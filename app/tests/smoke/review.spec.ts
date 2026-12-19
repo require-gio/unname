@@ -1182,7 +1182,7 @@ function storageCall(capture: Capture) {
 		| undefined;
 }
 
-test('Milestone F: irreversible save with confirmation, saved, report, folder', async ({
+test('Anonymisation saves copies directly and offers the report and folder', async ({
 	context,
 	page
 }) => {
@@ -1194,16 +1194,9 @@ test('Milestone F: irreversible save with confirmation, saved, report, folder', 
 		.locator('[data-question="f_wachtel"]')
 		.getByRole('button', { name: 'Behalten' })
 		.click();
-	await bar.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
-
-	// Once per entry a compact confirmation that states the consequences.
-	const followUp = page.getByRole('alertdialog', { name: 'Dauerhaft maskiert speichern?' });
-	await expect(followUp).toContainText('Die 3 Dateien werden ohne Rückweg maskiert.');
-	await expect(followUp).toContainText('Die Originale bleiben unverändert.');
-	await expect(followUp.getByRole('button', { name: 'Abbrechen' })).toBeFocused();
-	expect(storageCall(capture)).toBeUndefined();
 	status.saved = true;
-	await followUp.getByRole('button', { name: 'Dauerhaft maskiert speichern' }).click();
+	await bar.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	const call = storageCall(capture);
@@ -1260,9 +1253,8 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 
 	status.saved = true;
 	await page.getByRole('button', { name: 'In anderen Ordner speichern …' }).click();
-	// Reversible does not need a confirmation dialog.
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
-	expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(storageCall(capture)?.choose).toBe(true);
 	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
 
@@ -1790,24 +1782,22 @@ test('AS3: Saved view shows earlier saves with folder and report', async ({ cont
 	);
 });
 
-test('AS3: "Save again" prompts again after method change (E4)', async ({ context, page }) => {
-	let confirmedFor = 'irreversible:placeholder:-';
-	const saved = () => ({
-		...entryWithExports(),
-		masking: IRREVERSIBLE,
-		irreversible_confirmed_for: confirmedFor
-	});
+test('Save again goes straight through after switching to absolute anonymisation', async ({
+	context,
+	page
+}) => {
+	const saved = entryWithExports();
 	const { capture } = await harness(context, {
-		entries: () => [saved()],
+		entries: () => [saved],
 		save: {
-			entry: saved(),
+			entry: saved,
 			directory: '/Users/test/Dokumente/Kunden/geschützt',
 			files: [],
 			unchanged: [],
 			committed_mappings: 0
 		},
 		sidecar: (method, path, body) => {
-			if (path === '/entries/e-1' && method === 'GET') return saved();
+			if (path === '/entries/e-1' && method === 'GET') return saved;
 			if (path === '/entries/e-1/progress') return progressResponse(() => 'review');
 			const file = FILES.find((kandidat) => path.startsWith(`/jobs/${kandidat.id}/`));
 			if (file && path.endsWith('/findings')) return findings(file);
@@ -1818,23 +1808,20 @@ test('AS3: "Save again" prompts again after method change (E4)', async ({ contex
 	await open(page, '/entry/e-1/review');
 	const bar = page.getByRole('complementary', { name: 'Prüfen' });
 
-	// Already confirmed for this method: no prompt.
+	await page.getByRole('button', { name: /^Maskierung: Pseudonymisierung/ }).click();
+	const menu = page.getByRole('dialog', { name: 'Maskierung' });
+	await menu.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	await menu.getByRole('switch', { name: 'Absolute Anonymisierung' }).click();
+	await page.keyboard.press('Escape');
 	await bar.getByRole('button', { name: 'Erneut speichern' }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
-	expect(page.getByRole('alertdialog')).toHaveCount(0);
-	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
+	expect(storageCall(capture)?.request).toMatchObject({
+		masking: { method: 'irreversible', anonymize: true },
+		confirm_irreversible: true
+	});
 	// After restart the folder dialog starts at the last saved directory.
 	expect(storageCall(capture)?.lastDirectory).toBe('/Users/test/Dokumente/Kunden/geschützt');
-
-	// A different style was confirmed earlier: the prompt appears again.
-	confirmedFor = 'irreversible:mask:-';
-	capture.commands.length = 0;
-	await open(page, '/entry/e-1/review');
-	await bar.getByRole('button', { name: 'Erneut speichern' }).click();
-	await expect(
-		page.getByRole('alertdialog', { name: 'Dauerhaft maskiert speichern?' })
-	).toBeVisible();
-	expect(storageCall(capture)).toBeUndefined();
 });
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {

@@ -30,7 +30,7 @@ export const OPERABLE_STYLE =
 	'cursor-pointer hover:shadow-[0_0_0_1.5px_var(--tint-line)] focus-visible:outline-2 focus-visible:outline-offset-1';
 
 export const ACTIVE_STYLE =
-	'shadow-[0_0_0_2px_var(--accent)] hover:shadow-[0_0_0_2px_var(--accent)]';
+	'shadow-[0_0_0_2px_var(--segment-active)] hover:shadow-[0_0_0_2px_var(--segment-active)]';
 
 /** Superscript number shown after an open question. */
 export const QUESTION_NUMBER_STYLE =

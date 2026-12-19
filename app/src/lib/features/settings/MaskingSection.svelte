@@ -2,10 +2,10 @@
 	import { untrack } from 'svelte';
 	import MaskingControl from '#lib/ui/MaskingControl.svelte';
 	import SegmentText from '#lib/ui/SegmentText.svelte';
-	import { EXAMPLE_ORIGINAL, exampleSegments } from '#lib/settings/dialog.js';
+	import { maskingExample } from '#lib/settings/dialog.js';
 	import { samePreset } from '#lib/masking/rules.js';
 	import { settings } from '#lib/state/settings.svelte.js';
-	import { i18n, t } from '#lib/state/i18n.svelte.js';
+	import { t } from '#lib/state/i18n.svelte.js';
 	import { Masking } from '#lib/state/masking.svelte.js';
 	import { start } from '#lib/state/start.svelte.js';
 	import { change } from './change.js';
@@ -46,12 +46,7 @@
 		return () => clearTimeout(timer);
 	});
 
-	const example = $derived(
-		exampleSegments(
-			{ method: standard.method, style: standard.style, categories: standard.categories },
-			i18n.language
-		)
-	);
+	const example = $derived(maskingExample(standard, t));
 </script>
 
 <div class="flex max-w-190 flex-col gap-6">
@@ -60,9 +55,9 @@
 		<span class="text-fine font-semibold tracking-[0.04em] text-muted uppercase"
 			>{t('settings.masking.example')}</span
 		>
-		<p class="font-doc text-doc text-subtle">{EXAMPLE_ORIGINAL}</p>
+		<p class="font-doc text-doc text-subtle">{example.original}</p>
 		<p class="font-doc text-doc text-doc-ink" aria-live="polite">
-			<SegmentText segments={example} mark={false} />
+			<SegmentText segments={example.segments} mark={false} />
 		</p>
 	</div>
 </div>

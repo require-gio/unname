@@ -130,6 +130,7 @@ export const de = {
 	'history.info.label': 'Details zu {title} #{reference}',
 	'history.info.storage': 'Speicherung',
 	'history.info.storageUnknown': 'Speicherplatz gerade nicht bekannt',
+	'history.openFolder': 'Ordner öffnen für {title} #{reference}',
 	'history.rename.action': 'Umbenennen: {title} #{reference}',
 	'history.rename.title': 'Eintrag umbenennen',
 	'history.rename.description':
@@ -744,15 +745,9 @@ export const de = {
 	'save.locked.nothing': 'Es gibt noch keine Datei zum Speichern.',
 	'save.locked.expired': 'Erst die abgelaufenen Originale neu einlesen.',
 	'save.locked.unavailable': 'Erst für die nicht mehr lesbaren Dateien das Original auswählen.',
-	'save.confirm.title': 'Dauerhaft maskiert speichern?',
-	'save.confirm.text': {
-		one: 'Die Datei wird ohne Rückweg maskiert.',
-		other: 'Die {n} Dateien werden ohne Rückweg maskiert.'
-	},
-	'save.confirm.sequence.names':
-		'Die echten Namen stehen in den gespeicherten Dateien nicht mehr und lassen sich nicht wiederherstellen.',
+	'save.confirm.title': 'Mit Schwärzungen speichern?',
 	'save.confirm.sequence.original': 'Die Originale bleiben unverändert.',
-	'save.confirm.go': 'Dauerhaft maskiert speichern',
+	'save.confirm.go': 'Mit Schwärzungen speichern',
 	'save.error': 'Speichern hat nicht geklappt. Es wurde nichts gespeichert.',
 	'save.error.pdf':
 		'»{name}« ließ sich nicht sicher speichern: Die PDF-Prüfung fand noch Text, der weg sein sollte. Es wurde nichts gespeichert.',
@@ -996,6 +991,13 @@ export const de = {
 	'settings.general.release.error': 'Die Einstellung ließ sich nicht übernehmen.',
 
 	'settings.masking.example': 'So sieht das aus',
+	'settings.masking.example.sentence':
+		'Frau {name} aus {place}, Kundin von {company}, hat am {date} bezahlt.',
+	'settings.masking.example.company': 'Holzbau Gruber',
+	'settings.masking.example.alias.name': 'Petra Lang',
+	'settings.masking.example.alias.place': 'Graz',
+	'settings.masking.example.alias.company': 'Tischlerei Lehner',
+	'settings.masking.example.alias.date': '12. Mai 2026',
 
 	'settings.languages.detect': 'Sprache jedes Absatzes automatisch erkennen',
 	'settings.languages.detect.text':
@@ -1261,6 +1263,8 @@ export const de = {
 	'settings.pattern.add': 'Muster hinzufügen',
 
 	'settings.try': 'Ausprobieren',
+	'settings.try.example':
+		'Schaden SCH-2026-00417 zur Polizze POL-4471920, besprochen im Projekt Falke.',
 	'settings.try.none': 'Kein Treffer.',
 	'settings.try.match': {
 		one: 'Ein Treffer – so würde der Satz maskiert.',

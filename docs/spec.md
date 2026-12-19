@@ -423,11 +423,12 @@ report notes it, and invented names are restored only on explicit request.
 painted rectangle can be selected and copied in any viewer. The render and text
 extraction check after the export is **mandatory** in this mode.
 
-**Confirm irreversibility.** On the first irreversible save per entry, the UI
-shows a compact dialog naming what is lost. The confirmation applies to the
-method and style it was given for; anyone who switches on a saved entry
-confirms again on the next irreversible save. The original is always kept; a
-new file `<name>_protected.<ext>` is saved (`_geschützt` in the German UI; on conflict `… (2)`).
+**Saving copies.** Saving with anonymisation selected needs no extra
+confirmation. The original stays unchanged and the app writes a new file
+`<name>_protected.<ext>` (`_geschützt` in the German UI, `… (2)` on conflict).
+The draft can be edited and saved again with a different method. When a
+pseudonymised copy includes hand-drawn redactions, the app asks for confirmation
+because those areas cannot be restored from the copy.
 
 **Scans and images stay what they are.** A scanned PDF is saved as a PDF – the
 pixels under every spot removed, the code as visible text on top, plus an
@@ -663,7 +664,9 @@ reference, scope (format, "PDF scan" only with text recognition, known page
 count; for several files the count, at most two formats and a page total only
 if every page count is known; "Text" for text entries), created (today/yesterday
 or a date) and state, plus "Details" (used space and deletion date) and
-"Rename". Search runs locally over title, reference (with or without "#"),
+"Rename". Saved documents with a known output folder also offer "Open folder"
+next to "Rename". It opens the latest export folder in the file manager.
+Search runs locally over title, reference (with or without "#"),
 format and date – never over file names, paths, document text or findings; all
 words must match, case and accents do not count, an exactly matching reference
 comes first. The search text stays only in the session's memory. The first 50
@@ -704,8 +707,8 @@ The start page, review and settings share two choices. **Pseudonymisation**
 allows recovery through the local mapping table. **Anonymisation** permanently
 masks the selected categories and reveals the **Absolute anonymisation** switch,
 which includes every category, even places and dates. The question mark opens
-a tutorial about both methods. The first irreversible save requires confirmation
-(7.1). Only the sidecar can issue the "Anonymous" result label (7.3).
+a tutorial about both methods. Only the sidecar can issue the "Anonymous"
+result label (7.3).
 
 Changes on the start page become the default for new entries. Review and
 settings also offer category chips and replacement styles. Changes during

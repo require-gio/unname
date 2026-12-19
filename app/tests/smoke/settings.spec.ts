@@ -120,6 +120,42 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('Settings examples follow the app language', async ({ context, page }) => {
+	await harness(context, {
+		sidecar: (method, path) => {
+			if (path === '/lists') return LISTEN;
+			if (path === '/templates') return TEMPLATES;
+			if (path === '/terms') return { terms: [] };
+			if (path === '/patterns') return { patterns: [] };
+			if (path === '/patterns/test') return { offset_encoding: 'utf-16', hits: [], count: 0 };
+			return undefined;
+		}
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const settings = page.getByRole('dialog');
+	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
+	await expect(settings.getByLabel('Ausprobieren')).toHaveValue(
+		'Schaden SCH-2026-00417 zur Polizze POL-4471920, besprochen im Projekt Falke.'
+	);
+	await settings.getByRole('button', { name: 'Allgemein' }).click();
+	await settings.getByRole('radio', { name: /English/ }).click();
+	await settings.getByRole('button', { name: 'Masking', exact: true }).click();
+	await expect(
+		settings.getByText('Ms Sabine Hofer from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await expect(
+		settings.getByText('Ms <<PERSON_ba903855>> from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await settings.getByRole('button', { name: /Names & terms/ }).click();
+	const field = settings.getByLabel('Try it out');
+	const example = 'We reviewed claim SCH-2026-00417 under policy POL-4471920 for Project Falcon.';
+	await expect(field).toHaveValue(example);
+	await expect(settings.getByText(example)).toBeVisible();
+	await field.fill('A new claim for Project Falcon.');
+	await expect(settings.getByText('A new claim for Project Falcon.')).toBeVisible();
+});
+
 test('Masking: default with example sentence, also from home popover', async ({
 	context,
 	page

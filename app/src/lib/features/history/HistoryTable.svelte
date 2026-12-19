@@ -4,6 +4,8 @@
 	import Popover from '#lib/ui/Popover.svelte';
 	import type { HistoryRow } from '#lib/history/history.js';
 	import { entryHref } from '#lib/history/links.js';
+	import { lastFolder } from '#lib/saved/saved.js';
+	import { openSavedFolder } from '#lib/features/saved/open-folder.js';
 	import type { StorageResponse } from '#lib/sidecar/api.gen.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { entryNotice } from '#lib/history/disk-space.js';
@@ -53,6 +55,8 @@
 			{#each rows as row (row.id)}
 				{@const exactMatch = exact.has(row.id)}
 				{@const notice = entryNotice(storage, row.id, t)}
+				{@const folder =
+					row.status === 'saved' && row.entry.kind === 'documents' ? lastFolder(row.entry) : null}
 				<tr
 					data-entry={row.id}
 					class={[
@@ -127,6 +131,15 @@
 									</div>
 								</dl>
 							</Popover>
+							{#if folder}
+								<IconButton
+									label={t('history.openFolder', { title: row.title, reference: row.reference })}
+									icon="folder"
+									size="sm"
+									iconSize={16}
+									onclick={() => openSavedFolder(folder)}
+								/>
+							{/if}
 							<IconButton
 								label={t('history.rename.action', { title: row.title, reference: row.reference })}
 								icon="rename"
