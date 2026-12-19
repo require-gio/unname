@@ -418,6 +418,19 @@ where codes disturb. The price: real and invented names can no longer be told
 apart in the result. So the label says "contains invented names", the review
 report notes it, and invented names are restored only on explicit request.
 
+Numbers, IDs and access data get an invented value of the same shape instead of
+a name ([surrogates.py](../sidecar/src/presidio_sidecar/surrogates.py)). Short
+numbers are lengthened to at least six random characters, so that restoring does
+not hit an ordinary amount in the reply. An invented IBAN has the check digits
+`00` and an invented card number fails its checksum: neither can belong to a
+real account. Occupations and origins still get a name.
+
+Dates get an invented date in the same format, three to ten years off (more only
+if the vault runs out of free dates). So the rough period stays recognizable, but
+order and intervals between dates do not. An invented date can equal a real one
+elsewhere, therefore it is restored only for the entry it comes from, never equals
+another date of the same document, and gives way to a code if a stored one would.
+
 **Removed in PDFs.** The spot must be removed from the content stream
 (`apply_redactions()` in PyMuPDF), not covered with a black rectangle. A
 painted rectangle can be selected and copied in any viewer. The render and text

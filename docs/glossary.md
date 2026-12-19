@@ -27,6 +27,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Frage | question | |
 | Entscheidung | decision | |
 | Maskierung | masking | |
+| Deckname / erfundener Name | surrogate | UI: "invented names"; also invented numbers and IDs |
 | Einstellungen | settings | |
 | Einrichtung | setup | route `/einrichtung` → `/setup` |
 | Modelle | models | |

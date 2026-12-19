@@ -25,10 +25,12 @@ import subprocess
 import tempfile
 import threading
 import unicodedata
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from random import Random
 from typing import Final
 
 from cryptography.exceptions import InvalidTag
@@ -39,6 +41,7 @@ from faker import Faker
 
 from . import vault_backup
 from .languages import PACKS
+from .surrogates import invented_date, invented_number
 
 SECRET_SIZE: Final = 32
 NONCE_SIZE: Final = 12
@@ -235,6 +238,7 @@ class TokenVault:
         value: str,
         *,
         reserved: dict[str, str] | None = None,
+        clashes: Callable[[str], bool] | None = None,
         language: str = "de",
     ) -> PendingMapping:
         """Choose a surrogate name without persisting it.
@@ -246,6 +250,11 @@ class TokenVault:
         ``reserved`` maps tokens already assigned a surrogate in this run.
         Without this lock two values from the same document could receive the
         same surrogate, causing a conflict only at commit time.
+
+        ``clashes`` tells whether a candidate contains an original of the document.
+        That would look like a leak to the export check and block saving. It is a
+        preference: if no free value turns up, a clashing surrogate is better than
+        none. A stored surrogate is returned even if it clashes with this document.
         """
 
         pending = self.prepare_token(entity_type, value)
@@ -257,9 +266,11 @@ class TokenVault:
                 return _with_surrogate(pending, existing)
             for attempt in range(100):
                 surrogate = self._generate_surrogate(
-                    pending.entity_type, pending.token, attempt, language
+                    pending.entity_type, pending.token, attempt, value, language
                 )
                 if normalize_value(surrogate) == pending.normalized_value:
+                    continue
+                if clashes is not None and attempt < 50 and clashes(surrogate):
                     continue
                 if taken.get(surrogate, pending.token) != pending.token:
                     continue
@@ -353,7 +364,7 @@ class TokenVault:
                 return token, existing
 
             for attempt in range(100):
-                surrogate = self._generate_surrogate(entity, token, attempt)
+                surrogate = self._generate_surrogate(entity, token, attempt, value)
                 if normalize_value(surrogate) == normalize_value(value):
                     continue
                 if mapping.surrogate_available(surrogate, token=token):
@@ -552,13 +563,15 @@ class TokenVault:
         return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
 
     def _generate_surrogate(
-        self, entity_type: str, token: str, attempt: int, language: str = "de"
+        self, entity_type: str, token: str, attempt: int, value: str, language: str = "de"
     ) -> str:
         seed_material = f"{token}\x00{attempt}".encode()
         seed = int.from_bytes(
             hmac.new(self._secret, seed_material, hashlib.sha256).digest()[:8],
             "big",
         )
+        if entity_type == "DATE_TIME":
+            return invented_date(value, Random(seed), attempt=attempt, language=language)
         # Origin of generated names from the language pack.
         fake = Faker(PACKS.get(language, PACKS["de"]).faker_locale)
         fake.seed_instance(seed)
@@ -574,6 +587,9 @@ class TokenVault:
             return fake.ascii_safe_email()
         if entity_type == "PHONE_NUMBER":
             return fake.phone_number()
+        number = invented_number(entity_type, value, fake.random)
+        if number is not None:
+            return number
         return f"{fake.first_name()} {fake.last_name()}"
 
     def _mapping_store(self) -> _EncryptedSqliteMapping:

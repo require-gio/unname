@@ -719,12 +719,28 @@ class _SelectedFinding:
     reversibility: Reversibility
 
 
+def _compact(value: str) -> str:
+    return "".join(normalize_value(value).split())
+
+
 class _Staging:
     """Collects mappings from a dry-run, ensuring each token appears only once."""
 
-    def __init__(self) -> None:
+    def __init__(self, originals: Iterable[tuple[str, str]] = ()) -> None:
+        """``originals``: entity type and text of the findings in the document."""
+
         self._by_token: dict[str, PendingMapping] = {}
         self.reserved_surrogates: dict[str, str] = {}
+        #: Longer originals practically never occur inside an invented value, except
+        #: dates. A single character would rule out almost every one.
+        self._originals = frozenset(
+            compact
+            for entity_type, compact in (
+                (entity_type, _compact(value)) for entity_type, value in originals
+            )
+            if 2 <= len(compact) <= 6 or entity_type == "DATE_TIME"
+        )
+        self._original_lengths = frozenset(map(len, self._originals))
 
     def add(self, pending: PendingMapping) -> str:
         known = self._by_token.get(pending.token)
@@ -747,6 +763,35 @@ class _Staging:
             surrogate=known.surrogate or pending.surrogate,
         )
         return pending.token
+
+    def clashes(self, surrogate: str) -> bool:
+        """Whether an invented value contains an original of the document."""
+
+        # Look up the parts of the value instead of testing every original: a table
+        # can have tens of thousands of them.
+        compact = _compact(surrogate)
+        return any(
+            compact[start : start + length] in self._originals
+            for length in self._original_lengths
+            for start in range(len(compact) - length + 1)
+        )
+
+    def add_surrogate(self, pending: PendingMapping) -> str:
+        """Stage a surrogate and return the one that applies to this value.
+
+        The first one wins. A second spelling or a paragraph in another language
+        yields a different candidate, but only one per value is stored; any other
+        in the text could never be restored.
+        """
+
+        token = self.add(pending)
+        surrogate = self._by_token[token].surrogate
+        assert surrogate is not None
+        # An invented date stored for an earlier document can be a real date in this
+        # one. Both would look the same here, so the code takes its place.
+        if pending.entity_type == "DATE_TIME" and self.clashes(surrogate):
+            return token
+        return surrogate
 
     @property
     def pending(self) -> tuple[PendingMapping, ...]:
@@ -894,7 +939,16 @@ class TextProcessor:
                 for item in selected
             ]
         _validate_selected(selected, request)
-        staging = None if commit else _Staging()
+        # Dates that stay readable count as well: an invented one must not look like them.
+        dates = (entry for entry in catalog.values() if entry.entity_type == "DATE_TIME")
+        staging = (
+            None
+            if commit
+            else _Staging(
+                (item.entity_type, text[item.finding.start : item.finding.end])
+                for item in (*selected, *dates)
+            )
+        )
         plans = tuple(
             _PlannedReplacement(item, self._replacement_for(text, item, request, staging))
             for item in selected
@@ -990,11 +1044,10 @@ class TextProcessor:
                     selected.entity_type,
                     value,
                     reserved=staging.reserved_surrogates,
+                    clashes=staging.clashes,
                     language=request.language_at(selected.finding.start),
                 )
-                staging.add(pending)
-                assert pending.surrogate is not None
-                return pending.surrogate
+                return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
         if mode is ProcessingMode.ENCRYPT:
