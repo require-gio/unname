@@ -444,6 +444,35 @@ def test_pdf_manual_span_masks_every_occurrence_and_saves(api: Harness) -> None:
             assert "1132784527" not in _raw_pdf_characters(page)
 
 
+def test_pdf_manual_house_number_masks_only_whole_number_repetitions(api: Harness) -> None:
+    other_numbers = "Konto A7 17 70 7,50 2/7 1.7"
+    source = _pdf(
+        api.tmp_path / "hausnummer.pdf", [(90, "Hauptweg 7"), (120, other_numbers)], pages=2
+    )
+    entry_id, file_id = _submit(api, source)
+    text = api.client.get(f"/jobs/{file_id}/findings", headers=AUTH).json()["text"]
+    start = text.index("7")
+    review = {"manual": [{"entity_type": "OTHER", "start": start, "end": start + 1}]}
+    preview = api.client.post(
+        f"/jobs/{file_id}/apply", headers=AUTH, json={"masking": CODES, "review": review}
+    )
+    assert preview.status_code == 200, preview.text
+    assert len(preview.json()["applied_findings"]) == 2
+    assert preview.json()["text"].count(other_numbers) == 2
+
+    response = api.client.post(
+        f"/entries/{entry_id}/save",
+        headers=AUTH,
+        json={"masking": CODES, "files": [{"file_id": file_id, "review": review}]},
+    )
+    assert response.status_code == 200, response.text
+    with fitz.open(_staged(api, response.json(), source)) as exported:
+        for page in exported:
+            assert "Hauptweg 7" not in page.get_text()
+            assert "<<OTHER_" in page.get_text()
+            assert other_numbers in page.get_text()
+
+
 def test_pdf_repetition_is_a_question_and_is_masked_in_doubt(
     duplicate_api: Harness,
 ) -> None:

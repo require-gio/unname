@@ -68,7 +68,8 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 
 ## Data at rest
 
-Everything is local, and everything personal is encrypted.
+unname keeps its internal state locally and encrypts the personal data it
+retains. Exported copies are ordinary documents that users can open and share.
 
 | Data | Where | Protection |
 |---|---|---|
@@ -79,6 +80,7 @@ Everything is local, and everything personal is encrypted.
 | Settings | settings store | no personal data |
 | Audit | SQLite | metadata only: no original values, no excerpts |
 | Job working folders | `job-temp.noindex` in the caches directory | cache only; may disappear at any time |
+| Exported copies | `Exports/unname YYYY-MM-DD` in local app data or a user-selected folder | ordinary files in the chosen format, independent of history retention |
 
 ### Vault: determinism without storage
 

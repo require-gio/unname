@@ -34,6 +34,7 @@ from .residual_risk import (
     ResidualRiskResult,
     ResidualRiskStatus,
 )
+from .value_matching import is_standalone_digit
 from .vault import (
     PendingMapping,
     TokenVault,
@@ -1203,6 +1204,14 @@ def _manual_repetitions(
             sources.setdefault(compact_value(value), item)
     if not sources:
         return []
+    # If an embedded digit was explicitly selected too, keep the stricter
+    # substring search for that value, regardless of the order of selection.
+    standalone_digits = {key for key in sources if len(key) == 1 and key.isdecimal()}
+    if standalone_digits:
+        for item in selected:
+            start, end = item.finding.start, item.finding.end
+            if end == start + 1 and not is_standalone_digit(text, start, end):
+                standalone_digits.discard(compact_value(text[start:end]))
     blocked = [(item.finding.start, item.finding.end) for item in selected]
     blocked.extend(
         (catalog[identifier].finding.start, catalog[identifier].finding.end)
@@ -1222,6 +1231,8 @@ def _manual_repetitions(
         # manually marked locations and stop the post-text check.
         return []
     for start, end, key in sorted(occurrences):
+        if key in standalone_digits and not is_standalone_digit(text, start, end):
+            continue
         if any(start < right and left < end for left, right in blocked):
             continue
         source = sources[key]

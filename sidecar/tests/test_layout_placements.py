@@ -239,6 +239,32 @@ def test_export_draws_what_apply_planned(
     assert placement["text"]["size"] == round(plan.size, 2)
 
 
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+@pytest.mark.parametrize("x", [0.1, 100.3, 250 + 100 / 7, 575.9])
+def test_scan_replacement_preserves_fractional_ocr_edges(rotation: int, x: float) -> None:
+    # 100.3 rounds up in single precision, past the start of the first word.
+    item = exporting.PdfRedaction(
+        0,
+        (x, 50.1, x + 7.3, 65.2),
+        "MUSTER",
+        replacement="<<PERSON_e395da1b>>",
+        verify_source_text=False,
+        text_x=x,
+    )
+    with fitz.open() as document:
+        page = document.new_page()
+        page.set_rotation(rotation)
+        (plan,) = plan_replacements(page.cropbox, [], [item])
+        assert plan.text_rect is not None
+        for box in (fitz.Rect(item.rect), plan.text_rect):
+            assert plan.cover.x0 <= box.x0 and box.x1 <= plan.cover.x1
+            assert plan.cover.y0 <= box.y0 and box.y1 <= plan.cover.y1
+        placed = exporting.redact_pdf_page(page, [item])[item]
+        assert placed.rect == tuple(plan.cover)
+        assert page.rotation == rotation
+        assert item.replacement in page.get_text()
+
+
 def test_untouched_words_are_the_obstacles() -> None:
     words = [fitz.Rect(10, 10, 30, 20), fitz.Rect(32, 10, 60, 20), fitz.Rect(10, 30, 40, 40)]
     # The editor hits the second word; the others stay as obstacles.

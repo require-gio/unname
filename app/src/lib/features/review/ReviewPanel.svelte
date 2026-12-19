@@ -17,8 +17,7 @@
 	 * is unavailable, the AI panel, “Apply all AI suggestions”, and “Resolved by local AI”
 	 * are omitted.
 	 *
-	 * Saved files are placed alongside originals; “Save to another folder …” opens the
-	 * system folder picker.
+	 * “Save to another folder …” opens the system picker instead of using the daily folder.
 	 */
 	let {
 		open = $bindable(true),

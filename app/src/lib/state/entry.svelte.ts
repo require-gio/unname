@@ -154,7 +154,10 @@ export class File {
 
 	/** Enqueue an apply when the job changed. */
 	places(job: Job): void {
-		if (job.key === this.#gestellt) return;
+		// A restarted sidecar may compute different placements for the same review.
+		if (job.connection.generation !== this.#latest?.connection.generation) {
+			this.resultFor = null;
+		} else if (job.key === this.#gestellt) return;
 		this.#gestellt = job.key;
 		this.#latest = job;
 		this.queue.places(job);
@@ -198,6 +201,8 @@ export type StorageExit =
 
 class EntryViewModel {
 	id = $state<string | null>(null);
+	/** Keep import notices available when returning from review to the overview. */
+	inputs = $state.raw<App.PageState['inputs']>();
 	entry = $state.raw<Entry | null>(null);
 	progress = $state.raw<ProgressResponse | null>(null);
 	error = $state<'missing' | 'error' | null>(null);
@@ -224,7 +229,7 @@ class EntryViewModel {
 	#viewCapture: (() => void) | null = null;
 
 	/** Open the entry and keep polling while something is running. Returns a close function. */
-	open(id: string): () => void {
+	open(id: string, inputs?: App.PageState['inputs']): () => void {
 		untrack(() => {
 			if (this.id !== id) {
 				void this.flush().catch((error) =>
@@ -232,6 +237,7 @@ class EntryViewModel {
 				);
 				this.#generation += 1;
 				this.id = id;
+				this.inputs = inputs;
 				this.entry = null;
 				this.progress = null;
 				this.error = null;
@@ -850,7 +856,6 @@ class EntryViewModel {
 	async save(options: {
 		redactionsConfirmed: boolean;
 		select: boolean;
-		folderName: string;
 		dialogTitle: string;
 		/** Finder tag for each copy. */
 		tag: string;
@@ -871,7 +876,6 @@ class EntryViewModel {
 					confirm_irreversible: masking.method === 'irreversible' || options.redactionsConfirmed
 				},
 				{
-					folderName: options.folderName,
 					select: options.select,
 					dialogTitle: options.dialogTitle,
 					tag: options.tag,

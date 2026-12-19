@@ -12,12 +12,9 @@
 //!    the entry considered saved. If a step fails, the shell reverts what it
 //!    published in this run — a batch lands entirely or not at all.
 //!
-//! The target folder is located by default next to the originals
-//! (`…/protected/`). The UI only displays the folder name in the app language,
-//! never a path. If the shell cannot write there (macOS sandbox: shares apply
-//! to the placed files, not their folder) or does not know the originals (after
-//! a restart), the system dialog asks. A folder chosen there is remembered as a
-//! Security-Scoped Bookmark and remains valid for the entry.
+//! The default is a daily folder in local app data. Access to an input file
+//! doesn't imply permission to write in its parent, especially on macOS.
+//! A folder chosen in the system dialog takes precedence for that entry.
 //!
 //! The shell knows the original paths only in memory: they often contain names
 //! ("Angebot_Hofer.docx") and therefore must not be stored unencrypted on disk.
@@ -28,6 +25,7 @@ use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
+use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -81,9 +79,7 @@ impl From<String> for SaveFailure {
 
 #[derive(Default)]
 struct Origin {
-    /// Map file IDs to their original paths, stored in the order they were
-    /// submitted.
-    files: Vec<(String, PathBuf)>,
+    files: HashMap<String, PathBuf>,
     /// The target folder selected in the dialog (identified by a bookmark key).
     target: Option<PathBuf>,
 }
@@ -121,41 +117,21 @@ impl EntryOrigins {
 
     pub fn remember_file(&self, entry_id: &str, file_id: &str, path: &Path) {
         self.with_entry(entry_id, |origin| {
-            origin.files.retain(|(id, _)| id != file_id);
-            origin.files.push((file_id.to_string(), path.to_path_buf()));
+            origin.files.insert(file_id.to_string(), path.to_path_buf());
         });
     }
 
     /// A newly imported file gets a new ID at the old location.
     pub fn replace_file(&self, entry_id: &str, old_id: &str, new_id: &str, path: &Path) {
         self.with_entry(entry_id, |origin| {
-            match origin.files.iter_mut().find(|(id, _)| id == old_id) {
-                Some(slot) => *slot = (new_id.to_string(), path.to_path_buf()),
-                None => origin.files.push((new_id.to_string(), path.to_path_buf())),
-            }
+            origin.files.remove(old_id);
+            origin.files.insert(new_id.to_string(), path.to_path_buf());
         });
     }
 
     pub fn original(&self, entry_id: &str, file_id: &str) -> Option<PathBuf> {
-        self.read(entry_id, |origin| {
-            origin
-                .files
-                .iter()
-                .find(|(id, _)| id == file_id)
-                .map(|(_, path)| path.clone())
-        })
-        .flatten()
-    }
-
-    /// Return the folder containing the first file, which is where "neben den Originalen" is located.
-    pub fn originals_folder(&self, entry_id: &str) -> Option<PathBuf> {
-        self.read(entry_id, |origin| {
-            origin
-                .files
-                .first()
-                .and_then(|(_, path)| path.parent().map(Path::to_path_buf))
-        })
-        .flatten()
+        self.read(entry_id, |origin| origin.files.get(file_id).cloned())
+            .flatten()
     }
 
     pub fn target(&self, entry_id: &str) -> Option<PathBuf> {
@@ -186,18 +162,13 @@ impl EntryOrigins {
 // -- Save -------------------------------------------------------------------
 
 pub struct SaveOptions {
-    /// Name of the subfolder alongside the originals, in the app language.
-    pub folder_name: String,
     /// Choose the target folder in a dialog, rather than the remembered or
     /// default one.
     pub choose: bool,
     pub dialog_title: String,
     /// Finder tag for each copy, in the app language (X5): "geschützt" (protected).
     pub tag: String,
-    /// The directory of the last save according to the history. It serves only
-    /// as the starting point for the dialog, never as a target without a
-    /// dialog: After a restart, the shell no longer knows the originals, yet
-    /// "Erneut speichern" still starts there.
+    /// History can suggest a starting point for the picker, never grant access.
     pub last_directory: Option<PathBuf>,
 }
 
@@ -220,8 +191,6 @@ pub async fn save(
     options: SaveOptions,
 ) -> Result<Option<Value>, SaveFailure> {
     inputs::validate_entry_id(entry_id).map_err(|error| SaveFailure::new("invalid", error))?;
-    validate_folder_name(&options.folder_name)
-        .map_err(|error| SaveFailure::new("invalid", error))?;
     validate_tag(&options.tag).map_err(|error| SaveFailure::new("invalid", error))?;
     if !request.is_object() {
         return Err(SaveFailure::new("invalid", "Die Anfrage ist kein Objekt."));
@@ -255,6 +224,25 @@ pub async fn save(
     result.map(Some)
 }
 
+fn daily_folder(app_data: &Path, date: NaiveDate) -> io::Result<PathBuf> {
+    fs::create_dir_all(app_data)?;
+    let exports = app_data.join("Exports");
+    let folder = exports.join(format!("unname {date}"));
+    // A link in either position must not silently redirect future exports.
+    for path in [&exports, &folder] {
+        match fs::create_dir(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if !fs::symlink_metadata(path)?.is_dir() {
+                    return Err(error);
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(folder)
+}
+
 async fn resolve_target(
     app: &AppHandle,
     bookmarks: &SecurityScopedBookmarks,
@@ -262,42 +250,31 @@ async fn resolve_target(
     entry_id: &str,
     options: &SaveOptions,
 ) -> Result<Option<Target>, SaveFailure> {
-    let originals = origins.originals_folder(entry_id);
+    let selected = origins.target(entry_id);
     if !options.choose {
-        if let Some(key) = origins.target(entry_id) {
-            if let Ok(directory) = bookmarks.restore(&key) {
+        if let Some(key) = &selected {
+            if let Ok(directory) = bookmarks.restore(key) {
                 if directory.is_dir() {
                     return Ok(Some(Target {
                         directory,
-                        bookmark: Some(key),
+                        bookmark: selected,
                     }));
                 }
-                let _ = bookmarks.release(&key);
+                let _ = bookmarks.release(key);
             }
-        }
-        if let Some(folder) = &originals {
-            let default = folder.join(&options.folder_name);
-            match fs::create_dir_all(&default) {
-                Ok(()) if default.is_dir() => {
+        } else if let Ok(root) = app.path().app_local_data_dir() {
+            match daily_folder(&root, Local::now().date_naive()) {
+                Ok(directory) => {
                     return Ok(Some(Target {
-                        directory: default,
+                        directory,
                         bookmark: None,
                     }))
                 }
-                // No release for the originals folder (sandbox) or a read-only
-                // location: then the dialog asks.
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
-                Err(error) => {
-                    return Err(SaveFailure::new(
-                        "target",
-                        format!("Der Zielordner ließ sich nicht anlegen: {error}"),
-                    ))
-                }
+                Err(error) => log::warn!("Exportordner nicht verfügbar: {error}"),
             }
         }
     }
-    let start = origins.target(entry_id).or(originals).or_else(|| {
+    let start = selected.or_else(|| {
         options
             .last_directory
             .clone()
@@ -618,14 +595,6 @@ fn validate_tag(name: &str) -> Result<(), String> {
     }
 }
 
-fn validate_folder_name(name: &str) -> Result<(), String> {
-    if plain_file_name(name) && !name.starts_with('.') && name.chars().count() <= 64 {
-        Ok(())
-    } else {
-        Err("Ungültiger Name für den Zielordner.".to_string())
-    }
-}
-
 // -- Publish ---------------------------------------------------------------
 
 /// Example: "Invoice_protected.pdf" → "Invoice_protected (2).pdf".
@@ -919,8 +888,7 @@ mod tests {
     #[test]
     fn same_name_copies_are_numbered_not_overwritten() {
         let root = tempfile::tempdir().expect("tempdir");
-        let target = root.path().join("geschützt");
-        fs::create_dir(&target).expect("target");
+        let target = daily_folder(root.path(), Local::now().date_naive()).expect("target");
         fs::write(target.join("Rechnung_geschützt.pdf"), b"alt").expect("existing");
         let (staged, response) = stage(root.path(), "j1", "Rechnung_geschützt.pdf", b"neu");
         let save = StagedSave::from_response(&response, root.path()).expect("staging");
@@ -1003,12 +971,27 @@ mod tests {
     }
 
     #[test]
-    fn folder_name_is_single_path_segment() {
-        assert!(validate_folder_name("geschützt").is_ok());
-        assert!(validate_folder_name("protected").is_ok());
-        for bad in ["", ".", "..", "../x", "a/b", "a\\b", ".versteckt", "C:"] {
-            assert!(validate_folder_name(bad).is_err(), "{bad}");
-        }
+    fn exports_share_a_local_day_without_needing_an_original_path() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let app_data = root.path().join("app-data");
+        let day = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
+        let first = daily_folder(&app_data, day).unwrap();
+        assert_eq!(first, app_data.join("Exports").join("unname 2026-03-09"));
+        assert!(first.is_dir());
+        assert_eq!(daily_folder(&app_data, day).unwrap(), first);
+        let next = daily_folder(&app_data, day.succ_opt().unwrap()).unwrap();
+        assert_ne!(first, next);
+        assert!(first.is_dir() && next.is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exports_do_not_follow_redirected_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.path().join("Exports")).unwrap();
+        assert!(daily_folder(root.path(), Local::now().date_naive()).is_err());
+        assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
     }
 
     #[test]
@@ -1046,8 +1029,8 @@ mod tests {
         origins.remember_file("e1", "j1", Path::new("/Kunden/Rechnung.pdf"));
         origins.remember_file("e1", "j2", Path::new("/Kunden/Angebot.docx"));
         assert_eq!(
-            origins.originals_folder("e1"),
-            Some(PathBuf::from("/Kunden"))
+            origins.original("e1", "j1"),
+            Some(PathBuf::from("/Kunden/Rechnung.pdf"))
         );
 
         origins.replace_file("e1", "j1", "j9", Path::new("/Kunden/Rechnung.pdf"));
@@ -1057,8 +1040,8 @@ mod tests {
             Some(PathBuf::from("/Kunden/Rechnung.pdf"))
         );
         assert_eq!(
-            origins.originals_folder("e1"),
-            Some(PathBuf::from("/Kunden"))
+            origins.original("e1", "j2"),
+            Some(PathBuf::from("/Kunden/Angebot.docx"))
         );
 
         for index in 0..MAX_ENTRIES {

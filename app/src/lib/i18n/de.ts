@@ -51,6 +51,8 @@ export const de = {
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert.',
 	'help.restore.view':
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert. Weitere Antworten lassen sich jederzeit hier einfügen.',
+	'help.saved.originals':
+		'Die Originale bleiben unverändert. unname speichert maskierte Dateien als neue Kopien. Mit „Ordner öffnen“ finden Sie die Kopien.',
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
 
@@ -206,6 +208,8 @@ export const de = {
 	'entry.files': 'Dateien',
 	'entry.created': 'Angelegt {time}',
 	'entry.rejected': 'Nicht übernommen',
+	'entry.partialImport':
+		'Einige Dateien wurden nicht übernommen. Details finden Sie in der Übersicht.',
 	'entry.notFound':
 		'Diesen Eintrag gibt es nicht mehr. Vielleicht wurde er gelöscht oder ist abgelaufen.',
 	'entry.error': 'Der Eintrag konnte gerade nicht geladen werden.',
@@ -737,7 +741,6 @@ export const de = {
 	},
 
 	// saved
-	'save.folder': 'geschützt',
 	'save.dialog': 'Ordner für die geschützten Dateien wählen',
 	'save.other': 'In anderen Ordner speichern …',
 	'save.running': 'Wird gespeichert …',
@@ -773,7 +776,6 @@ export const de = {
 		other: '{n} Dateien gespeichert'
 	},
 	'saved.in': 'in',
-	'saved.originals': 'Originale unverändert',
 	'saved.again': 'Nochmal bearbeiten',
 	'saved.openFolder': 'Ordner öffnen',
 	'saved.folderError': 'Der Ordner ließ sich nicht öffnen.',
@@ -804,7 +806,7 @@ export const de = {
 		'Das Original hat sich seit dem ersten Einlesen geändert. Ihre Entscheidungen gelten nur noch, wo die Stellen gleich geblieben sind.',
 	'saved.sinceSaving': 'Seit dem Speichern geändert',
 	'saved.sinceSaving.text':
-		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern" im Prüfen legt eine neue Kopie daneben; die frühere bleibt.',
+		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern“ legt eine neue Kopie an. Die frühere bleibt erhalten.',
 	'saved.earlier': 'Frühere Speicherungen',
 	'saved.report.short': 'Prüfbericht',
 	'saved.openFolder.short': 'Ordner öffnen',

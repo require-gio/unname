@@ -7,6 +7,7 @@
 		label: string;
 		icon?: IconName;
 		subline?: string;
+		example?: string;
 		title?: string;
 		attachment?: Attachment<HTMLElement>;
 	}
@@ -120,6 +121,13 @@
 					{/if}
 					{#if !iconsOnly && (!onlyActiveBeschriftet || checked)}
 						<span>{option.label}</span>
+						{#if option.example}
+							<span
+								aria-hidden="true"
+								class="rounded-xs bg-chip px-1.5 py-px font-mono text-fine font-medium text-ink-2"
+								>{option.example}</span
+							>
+						{/if}
 					{/if}
 				{/if}
 			{/snippet}

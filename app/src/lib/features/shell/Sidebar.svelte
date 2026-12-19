@@ -72,19 +72,22 @@
 
 	const retention = $derived(settings.historyRetention);
 	/** The note number follows the view markers. */
-	const savedWithReturnPath = $derived(
+	const saved = $derived(
 		page.route.id === '/(app)/entry/[id]' &&
 			entryViewModel.entry?.kind === 'documents' &&
-			entryViewModel.entry.status === 'saved' &&
-			returnPath(entryViewModel.entry) === 'restore'
+			entryViewModel.entry.status === 'saved'
+			? entryViewModel.entry
+			: null
 	);
 	const number = $derived(
 		page.route.id === '/(app)/entry/[id]/restore'
 			? 2
-			: onStart || page.route.id === '/(app)/entry/[id]/review'
+			: onStart ||
+				  page.route.id === '/(app)/entry/[id]/review' ||
+				  (saved && returnPath(saved) === 'restore')
 				? 4
-				: savedWithReturnPath
-					? 3
+				: saved
+					? 2
 					: 1
 	);
 </script>

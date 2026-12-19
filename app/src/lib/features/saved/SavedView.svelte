@@ -31,6 +31,7 @@
 	import FileRow from '#lib/ui/FileRow.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import MaskLabel from '#lib/ui/MaskLabel.svelte';
+	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import RestoreCard from './RestoreCard.svelte';
 	import { openSavedFolder } from './open-folder.js';
 
@@ -174,18 +175,18 @@
 							</time>
 						{/if}
 					</div>
-					<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-label text-muted">
-						{#if folder}
-							<span class="truncate" title={folder}>{t('saved.in')} {folderShort(folder)}</span>
-						{/if}
-						<span class="inline-flex items-center gap-1.5">
-							<Icon name="badge" size={15} />
-							{t('saved.originals')}
+					{#if folder}
+						<span class="truncate text-label text-muted" title={folder}>
+							{t('saved.in')}
+							{folderShort(folder)}
 						</span>
-					</div>
+					{/if}
 				</div>
 			</div>
-			<div class="flex flex-wrap gap-2 @max-[50rem]:flex-col">
+			<div
+				class="flex flex-wrap gap-2 @max-[50rem]:flex-col"
+				{@attach coachmark(1, 'help.saved.originals')}
+			>
 				<Button size="sm" busy={bearbeitet || view.rereads} onclick={editAgain}>
 					{t('saved.again')}
 				</Button>

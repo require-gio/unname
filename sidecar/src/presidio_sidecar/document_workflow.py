@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Final
 
 from .api_common import Utf16Offsets
-from .detection import DetectionResult
+from .detection import DetectionResult, FindingSource
 from .exporting import (
     DocxReplacement,
     ExportResult,
@@ -41,6 +41,7 @@ from .extraction import (
 from .placement import TextStyle
 from .processing import AppliedFinding, DocumentEdits, ProcessingMode
 from .redactions import PageArea
+from .value_matching import is_standalone_digit
 
 
 class DocumentWorkflowError(ExportValidationError):
@@ -366,6 +367,8 @@ def _pdf_change_redactions(
                     finding_text=source_text[change.start : change.end],
                     text_x=_text_start(line_segments, rect),
                     order=change.start,
+                    standalone_digit=change.finding.source == FindingSource.MANUAL
+                    and is_standalone_digit(source_text, change.start, change.end),
                 )
             )
     return redactions
@@ -914,7 +917,9 @@ def _covered_text(
     segments: list[TextSegment],
 ) -> str:
     parts: list[str] = []
-    for segment in segments:
+    # On a single line an OCR word can sit a fraction higher than the word
+    # before it. Geometry groups the line, source offsets give its reading order.
+    for segment in sorted(segments, key=lambda item: item.start):
         start = max(span_start, segment.start)
         end = min(span_end, segment.end)
         if end > start:

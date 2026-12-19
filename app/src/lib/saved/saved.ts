@@ -232,12 +232,13 @@ export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' 
 }
 
 /**
- * Short folder name: the last three parts, e.g. “Documents › Clients › protected”.
- * Full path is shown in the tooltip.
+ * Show up to three path components, omitting the bundle identifier for
+ * managed exports. The full path stays available in the tooltip.
  */
 export function folderShort(path: string): string {
 	const parts = path.split(/[\\/]+/).filter((part) => part !== '' && !/^[A-Za-z]:$/.test(part));
-	return parts.slice(-3).join(' › ') || path;
+	const managed = parts.at(-3) === 'org.unname.desktop' && parts.at(-2) === 'Exports';
+	return parts.slice(managed ? -2 : -3).join(' › ') || path;
 }
 
 /**

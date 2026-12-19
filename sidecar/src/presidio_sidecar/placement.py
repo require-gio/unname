@@ -256,10 +256,18 @@ def plan_replacements(
                 bounds, item, [*placed, *others], style, BASE14_FONTS[(font, bold)]
             )
         if text_rect is not None:
+            # MuPDF's rectangle union rounds to float32 and can move the left
+            # edge past an OCR word's exact start, invalidating the redaction.
+            cover = fitz.Rect(
+                min(rect.x0, text_rect.x0),
+                min(rect.y0, text_rect.y0),
+                max(rect.x1, text_rect.x1),
+                max(rect.y1, text_rect.y1),
+            )
             plans.append(
                 PlannedReplacement(
                     index,
-                    rect | text_rect,
+                    cover,
                     text_rect,
                     size,
                     baseline=(style.baseline if style is not None else _baseline(text_rect, size)),

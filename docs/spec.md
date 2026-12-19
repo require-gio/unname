@@ -19,7 +19,7 @@ data protection side.*
 
 unname processes documents entirely on the user's device. Users drop documents
 or paste text, see exactly what the result will look like beforehand, decide
-the few uncertain spots, and save a protected copy next to the original. For AI
+the few uncertain spots, and save a protected copy in a daily folder. For AI
 workflows there is a way back: the answer of a language model is translated back
 to plain text locally, even days later and with codes from all earlier entries.
 
@@ -719,6 +719,8 @@ masking differs from the saved default.
 
 **Detection running:** per file the phase and progress, "Found so far" per
 category, "Cancel". "Review" appears as soon as the first file is done.
+When the batch finishes with a reviewable file, review opens automatically.
+Cancellation and "Back to overview" keep the overview open.
 
 **Review** shows the document the way it will be saved:
 
@@ -742,7 +744,8 @@ category, "Cancel". "Review" appears as soon as the first file is done.
   a fallback and as a low-barrier view with all functions.
 - **Viewer without a header bar**, file tabs on top (back, tabs with the count of
   open questions, "+" for more files) and a floating bar at the bottom with
-  result, side-by-side and original views, the masking menu and zoom.
+  result, side-by-side and original views, the masking menu and zoom. Each
+  replacement option shows an example directly beside its label.
   Holding Space shows the original.
 - **Codes in the text:** a click opens **one** shared menu: "Keep only here",
   "Keep all names", "Mask again". The pointer shows the original.
@@ -756,7 +759,10 @@ category, "Cancel". "Review" appears as soon as the first file is done.
   wins.
 - **Adding:** select text → kind (name, place, company, number, other) → Mask,
   on request "All n occurrences in m files". Selecting across a code offers
-  "Extend spot".
+  "Extend spot". Within a file, manually masking a standalone digit also
+  masks its standalone repetitions. For example, marking house number 7
+  leaves 17, A7 and 7,50 intact. Explicitly marking a digit inside a longer
+  value keeps the substring search.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
   Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel
@@ -773,9 +779,12 @@ boundary correction belong to the core, not to the extras.
 window shows, checks PDF exports by rendering and text extraction – scans
 additionally by OCR: no original value in image or text layer, every code
 readable and as often in the text layer as placed –, writes audit and mappings
-and provides the result; the shell checks hash and size and publishes without
-collisions – by default into a `protected` folder (named in the app language) next to the originals, otherwise
-after a folder dialog. Originals stay unchanged.
+and provides the result. The shell checks hash and size and publishes without
+collisions. The default destination is `Exports/unname YYYY-MM-DD` under the
+app's local data directory, using the local date of the save. "Save to another
+folder …" opens a folder picker. A chosen folder takes precedence for that
+entry during the session. Help on the Saved screen explains that the originals
+stay unchanged.
 
 **Saved** shows the file list with a label per file (7.3), the counts (masked,
 decided by you, resolved by the local AI, masked when in doubt), "Open folder",
@@ -788,8 +797,8 @@ a file changed, the view says so.
 
 A saved entry stays a draft with exports. In review the button reads "Save
 again", the method can be switched between pseudonymisation and anonymisation, and
-every save lands next to the earlier one – same-named copies are numbered, never
-overwritten. On top is the latest save, below it "Earlier saves" with time,
+each save creates a new copy. Same-named copies in a folder are numbered.
+On top is the latest save, below it "Earlier saves" with time,
 method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the

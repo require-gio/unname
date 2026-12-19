@@ -90,6 +90,12 @@ test('Dropping files creates an entry in history', async ({ context, page }) => 
 	expect(create?.body).toEqual({ kind: 'documents', masking: JOB });
 
 	done = true;
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
+	await expect(page.getByRole('tab', { name: /Angebot_Hofer/ })).toBeVisible();
+	await expect(page.getByText(/Einige Dateien wurden nicht übernommen/)).toBeVisible();
+	await page.getByRole('link', { name: 'Zurück zur Übersicht' }).click();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1?overview=1`);
+	await expect(page.getByText('Dieses Format wird nicht unterstützt.')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Offen, ein Eintrag' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Bereit zum Prüfen', level: 1 })).toBeVisible();
 	await expect(page.getByText('Eine Stelle braucht Ihren Blick')).toBeVisible();
@@ -109,7 +115,8 @@ test('Dropping on the window follows the same path', async ({ context, page }) =
 	const { capture } = await harness(context, {
 		sidecar: (method, path) => {
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -131,7 +138,7 @@ test('Dropping on the window follows the same path', async ({ context, page }) =
 		});
 	});
 
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.find((b) => b.command === 'submit_inputs')?.args).toEqual({
 		entryId: 'e-1',
 		selection: 'ablage-7'
@@ -358,7 +365,8 @@ test('While detection starts, a dropzone is marked and then submitted', async ({
 		ready: false,
 		sidecar: (method, path) => {
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -386,7 +394,7 @@ test('While detection starts, a dropzone is marked and then submitted', async ({
 
 	await page.evaluate(() => (window as unknown as Record<string, () => void>).__FREIGEBEN__());
 
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.find((b) => b.command === 'submit_inputs')?.args).toEqual({
 		entryId: 'e-1',
 		selection: 'ablage-7'
@@ -398,7 +406,8 @@ test('State AS3.5: low free space triggers warning without blocking', async ({ c
 		sidecar: (method, path) => {
 			if (path === '/storage') return storage([], { free_bytes: 1024 ** 3 });
 			if (path === '/entries' && method === 'POST') return entry({});
-			if (path === '/entries/e-1') return entry({ status: 'review', files: [FILE] });
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
 			return undefined;
 		}
 	});
@@ -406,6 +415,6 @@ test('State AS3.5: low free space triggers warning without blocking', async ({ c
 	await page.getByRole('button', { name: 'Dateien auswählen' }).click();
 
 	await expect(page.getByText('Wenig freier Speicherplatz (1 GB).')).toBeVisible();
-	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
 	expect(capture.commands.map((command) => command.command)).toContain('submit_inputs');
 });

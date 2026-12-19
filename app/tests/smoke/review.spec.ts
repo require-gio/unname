@@ -434,6 +434,28 @@ test('Detection runs: per-file state, review from first completed, cancel', asyn
 	await expect(page.getByRole('button', { name: 'Abbrechen' })).toHaveCount(0);
 });
 
+test('Review shows each replacement example inside its option', async ({ context, page }) => {
+	await reviewHarness(context);
+	await open(page, '/entry/e-1/review');
+	await page.getByRole('button', { name: /^Maskierung: Pseudonymisierung/ }).click();
+	const menu = page.getByRole('dialog', { name: 'Maskierung' });
+	const styles = menu.getByRole('radiogroup', { name: 'Wie sieht der Ersatz aus?' });
+	await expect(styles.getByRole('radio', { name: 'Codes', exact: true })).toContainText(
+		'<<PERSON_ba903855>>'
+	);
+	await menu.getByRole('radio', { name: /^Anonymisierung/ }).click();
+	for (const [name, example] of [
+		['Platzhalter', '[Name]'],
+		['Schwärzen', '••••••'],
+		['Entfernen', '—']
+	]) {
+		const option = styles.getByRole('radio', { name, exact: true });
+		await expect(option.getByText(example, { exact: true })).toBeVisible();
+		await option.click();
+		await expect(option).toHaveAttribute('aria-checked', 'true');
+	}
+});
+
 test('Milestone E: review three files, switch, keep, add, decide', async ({ context, page }) => {
 	const { capture } = await reviewHarness(context);
 	await open(page, '/entry/e-1/review');
@@ -1044,7 +1066,11 @@ const IRREVERSIBLE = {
 	anonymize: false
 };
 
-function savedFile(file: File, method: 'reversible' | 'irreversible') {
+const DAILY_FOLDER =
+	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-03-09';
+const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt';
+
+function savedFile(file: File, method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	// Scans and images keep their original format.
 	const point = file.name.lastIndexOf('.');
 	const extension = file.name.slice(point);
@@ -1052,7 +1078,7 @@ function savedFile(file: File, method: 'reversible' | 'irreversible') {
 	return {
 		...entryFile(file),
 		label,
-		output_path: `/Users/test/Dokumente/Kunden/geschützt/${file.name.slice(0, point)}_geschützt${extension}`,
+		output_path: `${directory}/${file.name.slice(0, point)}_geschützt${extension}`,
 		output: {
 			status: 'saved',
 			name: `${file.name.slice(0, point)}_geschützt${extension}`,
@@ -1071,15 +1097,15 @@ function savedFile(file: File, method: 'reversible' | 'irreversible') {
 	};
 }
 
-function savedEntry(method: 'reversible' | 'irreversible') {
+function savedEntry(method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	return {
 		...ENTRY,
 		status: 'saved',
 		masking: method === 'reversible' ? JOB : IRREVERSIBLE,
 		saved_at: new Date().toISOString(),
-		output_dir: '/Users/test/Dokumente/Kunden/geschützt',
+		output_dir: directory,
 		irreversible_confirmed: method === 'irreversible',
-		files: FILES.map((file) => savedFile(file, method))
+		files: FILES.map((file) => savedFile(file, method, directory))
 	};
 }
 
@@ -1109,22 +1135,24 @@ function report(method: 'reversible' | 'irreversible') {
 
 async function saveHarness(
 	context: Parameters<typeof harness>[0],
-	method: 'reversible' | 'irreversible'
+	method: 'reversible' | 'irreversible',
+	directory = DAILY_FOLDER
 ) {
 	const status = { saved: false };
+	const saved = savedEntry(method, directory);
 	const start = { ...ENTRY, masking: method === 'reversible' ? JOB : IRREVERSIBLE };
 	const result = await harness(context, {
-		entries: () => [status.saved ? savedEntry(method) : start],
+		entries: () => [status.saved ? saved : start],
 		save: {
-			entry: savedEntry(method),
-			directory: '/Users/test/Dokumente/Kunden/geschützt',
+			entry: saved,
+			directory,
 			files: [],
 			unchanged: [],
 			committed_mappings: method === 'reversible' ? 9 : 0
 		},
 		sidecar: (method_, path, body) => {
 			if (path === '/entries/e-1' && method_ === 'GET') {
-				return status.saved ? savedEntry(method) : start;
+				return status.saved ? saved : start;
 			}
 			if (path === '/entries/e-1/progress') return progressResponse(() => 'review');
 			if (path === '/entries/e-1/report') return report(method);
@@ -1170,7 +1198,7 @@ function storageCall(capture: Capture) {
 	return capture.commands.find((command) => command.command === 'save_entry')?.args as
 		| {
 				entryId: string;
-				folderName: string;
+				tag: string;
 				choose: boolean;
 				lastDirectory: string | null;
 				request: {
@@ -1201,7 +1229,8 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	const call = storageCall(capture);
 	expect(call?.entryId).toBe('e-1');
-	expect(call?.folderName).toBe('geschützt');
+	expect(call).not.toHaveProperty('folderName');
+	expect(call?.tag).toBe('geschützt');
 	expect(call?.choose).toBe(false);
 	expect(call?.request.confirm_irreversible).toBe(true);
 	expect(call?.request.masking.method).toBe('irreversible');
@@ -1216,8 +1245,16 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await expect(
 		page.getByRole('heading', { name: '3 Dateien gespeichert', level: 1 })
 	).toBeVisible();
-	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
-	await expect(page.getByText('Originale unverändert')).toBeVisible();
+	await expect(page.getByText(/Exports › unname 2026-03-09/)).toBeVisible();
+	await expect(page.getByText(/Originale.*unverändert/)).toHaveCount(0);
+	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
+	const originals = page
+		.getByRole('note')
+		.filter({ hasText: 'Die Originale bleiben unverändert.' });
+	await expect(originals).toBeVisible();
+	await originals.hover();
+	await page.keyboard.press('Escape');
+	await expect(originals).toHaveCount(0);
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 	await expect(list).toContainText('Rechnung_2026-0418_geschützt.pdf');
@@ -1240,7 +1277,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await page.getByRole('button', { name: 'Ordner öffnen' }).click();
 	await expect
 		.poll(() => capture.commands.find((command) => command.command === 'reveal_export')?.args)
-		.toEqual({ path: '/Users/test/Dokumente/Kunden/geschützt' });
+		.toEqual({ path: DAILY_FOLDER });
 
 	// The history marks the entry as completed; the label stays in the “Saved” view.
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText('3 Dateien');
@@ -1248,7 +1285,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 });
 
 test('reversible save to another folder, then restore a KI answer', async ({ context, page }) => {
-	const { capture, status } = await saveHarness(context, 'reversible');
+	const { capture, status } = await saveHarness(context, 'reversible', CUSTOM_FOLDER);
 	await open(page, '/entry/e-1/review');
 
 	status.saved = true;
@@ -1256,6 +1293,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(storageCall(capture)?.choose).toBe(true);
+	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
 	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
 
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });

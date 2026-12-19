@@ -243,6 +243,44 @@ def test_scan_pdf_checks_deliberately_kept_duplicate_only_in_target_box(
     assert destination.is_file()
 
 
+@pytest.mark.parametrize("retry", ["Hans Meier", "", "Hans Meier Hans Meier"])
+def test_scan_rechecks_small_retained_text_without_allowing_extra_values(
+    tmp_path: Path, retry: str
+) -> None:
+    source = tmp_path / "scan.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_two_page_scan(source)
+
+    class SmallTextOcr:
+        def recognize(
+            self, image: Image.Image, *, languages: tuple[str, ...]
+        ) -> tuple[OcrWord, ...]:
+            if image.size == (300, 100) or not retry:
+                return ()
+            # Only the close-up of the retained line is legible.
+            assert image.convert("L").getextrema()[0] < 255
+            return (OcrWord(retry, 32, 32, 80, 35, (1, 1, 1, 1)),)
+
+    def export() -> None:
+        rect = (15, 15, 100, 40)
+        export_redacted_pdf(
+            source,
+            destination,
+            (PdfRedaction(0, rect, "Hans Meier", verify_source_text=False),),
+            retained_text=(PdfRetainedText(1, rect, "Hans Meier", verify_source_text=False),),
+            ocr_backend=SmallTextOcr(),
+            ocr_dpi=72,
+        )
+
+    if retry == "Hans Meier":
+        export()
+        assert destination.is_file()
+    else:
+        with pytest.raises(PdfVerificationError, match="fehlt|mehr sensiblen Text"):
+            export()
+        assert not destination.exists()
+
+
 def test_scan_pdf_checks_other_pages_for_unknown_duplicates(
     tmp_path: Path,
 ) -> None:
@@ -603,6 +641,38 @@ def test_pdf_verification_requires_replacement_text_in_its_box(tmp_path: Path) -
                 PdfRedaction(0, rectangle, "Hans Meier", replacement="<<PERSON_0123abcd>>"),
             ),
         )
+
+
+@pytest.mark.parametrize("other", ["17", "7"])
+def test_single_digit_in_generated_code_does_not_hide_unmasked_duplicate(
+    tmp_path: Path, other: str
+) -> None:
+    source = tmp_path / "nummer.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("7", other))
+    with fitz.open(source) as document:
+        box = tuple(document[0].search_for("7")[0])
+    item = PdfRedaction(0, box, "7", replacement="<<OTHER_7a777777>>", standalone_digit=True)
+    if other == "7":
+        with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
+            export_redacted_pdf(source, destination, [item])
+        assert not destination.exists()
+    else:
+        export_redacted_pdf(source, destination, [item])
+        with fitz.open(destination) as document:
+            assert item.replacement in document[0].get_text()
+            assert other in document[0].get_text().split()
+
+
+def test_whole_number_search_does_not_relax_the_local_redaction_check(tmp_path: Path) -> None:
+    source = tmp_path / "stelle.pdf"
+    code = "<<OTHER_7a777777>>"
+    _create_pdf(source, (f"{code} 17",))
+    with fitz.open(source) as document:
+        box = tuple(document[0].rect)
+    item = PdfRedaction(0, box, "7", replacement=code, standalone_digit=True)
+    with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
+        verify_redacted_pdf(source, ("7",), positioned_redactions=(item,))
 
 
 def test_pdf_export_keeps_words_across_a_rounding_boundary(tmp_path: Path) -> None:

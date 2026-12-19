@@ -41,6 +41,7 @@ from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
 from presidio_sidecar.document_workflow import (
+    _pdf_retained_text,
     export_processed_document,
     image_page_geometry,
     image_result_redactions,
@@ -63,6 +64,7 @@ from presidio_sidecar.restore import candidates
 from presidio_sidecar.services import PhaseOneServices
 from presidio_sidecar.workers import WorkerCapacity
 from test_layout_map import (  # noqa: F401
+    RecordingOcr,
     _extract,
     corpus,
     layout_corpus,
@@ -340,6 +342,15 @@ def test_scan_pixels_are_gone_under_every_value(
             assert part not in read.split()
     for placement in placements:
         assert placement["text"]["value"] in read
+
+
+def test_ocr_line_keeps_source_order_when_second_word_is_slightly_higher(
+    corpus: dict[str, Path],  # noqa: F811
+) -> None:
+    ocr = RecordingOcr([("Hans", (30, 101, 80, 120)), ("Meier", (82, 100, 140, 120))])
+    document = _extract(corpus["scan.pdf"], ocr=ocr)
+    (retained,) = _pdf_retained_text(document, document.text, ((0, len(document.text)),))
+    assert retained.text == "Hans Meier"
 
 
 def test_text_layer_may_not_carry_a_removed_value(

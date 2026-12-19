@@ -42,6 +42,8 @@ export const en: Record<MessageKey, Message> = {
 	'help.restore.storage': 'The reply is translated in memory only and never stored.',
 	'help.restore.view':
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
+	'help.saved.originals':
+		'Your originals stay unchanged. unname saves masked files as new copies. Choose “Open folder” to find them.',
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
@@ -192,6 +194,7 @@ export const en: Record<MessageKey, Message> = {
 	'entry.files': 'Files',
 	'entry.created': 'Created {time}',
 	'entry.rejected': 'Not accepted',
+	'entry.partialImport': 'Some files were skipped. See the overview for details.',
 	'entry.notFound': 'This entry no longer exists. It may have been deleted or have expired.',
 	'entry.error': 'The entry could not be loaded right now.',
 	'entry.flushFailed': 'The latest changes could not be saved. Please try again.',
@@ -702,7 +705,6 @@ export const en: Record<MessageKey, Message> = {
 	},
 
 	// saved
-	'save.folder': 'protected',
 	'save.dialog': 'Choose a folder for the protected files',
 	'save.other': 'Save to another folder …',
 	'save.running': 'Saving …',
@@ -731,7 +733,6 @@ export const en: Record<MessageKey, Message> = {
 	// saved (Board “4 · Saved”)
 	'saved.title': { zero: 'Nothing to save', one: 'One file saved', other: '{n} files saved' },
 	'saved.in': 'in',
-	'saved.originals': 'Originals unchanged',
 	'saved.again': 'Edit again',
 	'saved.openFolder': 'Open folder',
 	'saved.folderError': 'The folder could not be opened.',
@@ -762,7 +763,7 @@ export const en: Record<MessageKey, Message> = {
 		'The original has changed since it was first loaded. Your decisions only still apply where the spots stayed the same.',
 	'saved.sinceSaving': 'Changed since saving',
 	'saved.sinceSaving.text':
-		'The files in the target folder show the saved state. “Save again” in the review adds a new copy next to them; the earlier one stays.',
+		'The files in the target folder show the saved version. “Save again” creates a new copy and keeps the earlier one.',
 	'saved.earlier': 'Earlier saves',
 	'saved.report.short': 'Review report',
 	'saved.openFolder.short': 'Open folder',

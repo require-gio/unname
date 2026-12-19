@@ -111,6 +111,7 @@
 		styleOptions.map((option) => ({
 			value: option.value,
 			label: option.title,
+			example: option.example,
 			title: `${option.example} (${option.text})`
 		}))
 	);

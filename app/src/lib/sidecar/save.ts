@@ -4,9 +4,8 @@ import type { Entry, SaveEntryRequest } from './api.gen.js';
 /**
  * Save via the shell.
  *
- * The UI shows entry, final state and the target folder name in the app language –
- * never a path. The shell decides where to write (beside the originals, last used
- * or system dialog); it checks each file provided by the sidecar and publishes
+ * The shell chooses the daily export folder or a user-selected directory.
+ * It checks each file provided by the sidecar and publishes
  * them without collisions (`app/src-tauri/src/saving.rs`).
  */
 
@@ -55,7 +54,6 @@ export function saveEntry(
 	entryId: string,
 	request: SaveEntryRequest,
 	options: {
-		folderName: string;
 		select: boolean;
 		dialogTitle: string;
 		tag: string;
@@ -66,7 +64,6 @@ export function saveEntry(
 	return invoke<StorageResult | null>('save_entry', {
 		entryId: entryId,
 		request: request,
-		folderName: options.folderName,
 		choose: options.select,
 		dialogTitle: options.dialogTitle,
 		tag: options.tag,

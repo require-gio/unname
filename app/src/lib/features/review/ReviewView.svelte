@@ -605,7 +605,6 @@
 		const exit = await entryView.save({
 			redactionsConfirmed,
 			select,
-			folderName: t('save.folder'),
 			dialogTitle: t('save.dialog'),
 			tag: t('save.tag')
 		});

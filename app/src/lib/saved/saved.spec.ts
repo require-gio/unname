@@ -153,6 +153,9 @@ describe('Saved view', () => {
 			'Dokumente › Kunden › geschützt'
 		);
 		expect(folderShort('C:\\Users\\Ana\\Kunden\\geschützt')).toBe('Ana › Kunden › geschützt');
+		expect(folderShort('C:\\AppData\\Local\\org.unname.desktop\\Exports\\unname 2026-03-09')).toBe(
+			'Exports › unname 2026-03-09'
+		);
 		expect(reportFileName({ title: 'Rechnung/Angebot: März' }, t)).toBe(
 			'Prüfbericht – Rechnung Angebot März.txt'
 		);
