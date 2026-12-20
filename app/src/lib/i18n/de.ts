@@ -945,7 +945,6 @@ export const de = {
 
 	// Settings (framework)
 	'settingsDialog.title': 'Einstellungen',
-	'settingsDialog.live': 'Änderungen gelten sofort.',
 	'settingsDialog.appearance': 'Erscheinungsbild',
 	'settingsDialog.appearance.light': 'Hell',
 	'settingsDialog.appearance.dark': 'Dunkel',
@@ -977,6 +976,50 @@ export const de = {
 	'settings.models.description': 'Was auf diesem Gerät installiert ist – und woher es kommt.',
 	'settings.technical': 'Technik',
 	'settings.technical.description': 'Für Fehlersuche und Support.',
+	'settings.about': 'Über unname',
+	'settings.about.description':
+		'unname erkennt und maskiert persönliche Daten in Texten und Dokumenten direkt auf Ihrem Gerät.',
+	'settings.about.pii': 'Was sind personenbezogene Daten?',
+	'settings.about.definition':
+		'Personenbezogene Daten sind Angaben, an denen man jemanden erkennen kann. Oft reicht ein Name oder eine E-Mail-Adresse. Manchmal ergeben erst mehrere Hinweise zusammen ein klares Bild. Die englische Abkürzung PII steht für „Personally Identifiable Information“.',
+	'settings.about.verb': 'wohnt in',
+	'settings.about.reversible':
+		'unname ersetzt Angaben durch erfundene Namen oder feste Codes. Solange die Zuordnung in Ihrer Übersetzungstabelle steht, können Sie die Originalwerte wieder einsetzen.',
+	'settings.about.irreversible':
+		'Sie können Angaben durch Platzhalter oder Punkte ersetzen oder ganz entfernen. Dafür speichert unname keine Zuordnung. Aus der Kopie lassen sich die Originalwerte nicht zurückholen.',
+	'settings.about.workflow': 'Vom Dokument zur geschützten Kopie',
+	'settings.about.read': 'Text einlesen',
+	'settings.about.read.text':
+		'Öffnen Sie eine Datei oder fügen Sie Text ein. Bei Fotos und Scans liest die Texterkennung (OCR) die Schrift aus dem Bild.',
+	'settings.about.detect': 'Persönliche Angaben finden',
+	'settings.about.detect.text':
+		'Regeln erkennen typische Muster wie E-Mail-Adressen und IBANs. Eine lokale KI sucht im Satzzusammenhang nach Personen, Firmen und Orten. Sie können eigene Namenslisten und Suchmuster ergänzen.',
+	'settings.about.review': 'Treffer prüfen',
+	'settings.about.review.text':
+		'Sie wählen, was maskiert wird. Orte bleiben standardmäßig sichtbar. Im Beispiel ist die Kategorie „Orte“ zusätzlich aktiviert. Prüfen Sie die Vorschau und markieren Sie übersehene Stellen von Hand.',
+	'settings.about.save': 'Kopie speichern',
+	'settings.about.save.text':
+		'Das Original bleibt unverändert. Bei der absoluten Anonymisierung sind alle Kategorien ausgewählt. unname prüft die Kopie zusätzlich auf Hinweise wie Datumsangaben und Beträge.',
+	'settings.about.local': 'Was bleibt auf Ihrem Gerät?',
+	'settings.about.offline':
+		'Nach der Einrichtung funktioniert unname offline. Die App sendet Ihre Texte und Dokumente weder an einen Server noch an einen KI-Dienst.',
+	'settings.about.storage':
+		'unname verschlüsselt die Kopien Ihrer Originaldateien im Verlauf und die separate Übersetzungstabelle. Wenn Sie eine Datei in einem synchronisierten Ordner speichern, kann Ihr Cloud-Dienst sie hochladen.',
+	'settings.about.warning': 'Vor dem Teilen prüfen',
+	'settings.about.limits':
+		'unname kann persönliche Daten übersehen und keine Anonymität garantieren. Auch ohne Namen können ein seltener Beruf und ein kleiner Wohnort zusammen eine Person erkennbar machen und sensible Informationen über sie verraten.',
+	'settings.about.responsibility':
+		'Prüfen Sie die fertige Kopie. Sie sind dafür verantwortlich, was Sie weitergeben.',
+	'settings.about.technical': 'Technische Details',
+	'settings.about.rules': 'Regeln und Kontext',
+	'settings.about.rules.text':
+		'Microsoft Presidio und eigene Regeln nutzen reguläre Ausdrücke (Regex), Prüfziffern und Wörter in der Nähe. So hilft „Telefon“ vor einer Zahl, sie von einer Bestellnummer zu unterscheiden.',
+	'settings.about.models': 'Lokale Sprachmodelle',
+	'settings.about.models.text':
+		'GLiNER (urchade/gliner_multi_pii-v1) sucht nach Personen, Firmen und Orten. Es verarbeitet lange Texte in überlappenden Abschnitten und läuft mit ONNX Runtime auf der CPU. spaCy prüft Wortarten und kann die Erkennung übernehmen. Die optionale Zweitmeinung nutzt ein angepasstes Modell auf Basis von intfloat/multilingual-e5-small, um unsichere Treffer zu beurteilen.',
+	'settings.about.vault': 'Codes und Verschlüsselung',
+	'settings.about.vault.text':
+		'unname erzeugt Codes mit einem lokalen Schlüssel und HMAC-SHA256. Derselbe Name erhält so immer denselben Code. Zum Zurückübersetzen braucht die App die mit AES-256-GCM verschlüsselte Übersetzungstabelle.',
 	'settings.never': 'nie',
 	'settings.follows': 'folgt',
 	'settings.bundled': 'mitgeliefert',

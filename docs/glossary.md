@@ -23,6 +23,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Verlauf | history | |
 | Gespeichert | saved | |
 | Erkennung | detection | |
+| personenbezogene Daten | personal data | PII stands for personally identifiable information. |
 | Befund | finding | |
 | Frage | question | |
 | Entscheidung | decision | |

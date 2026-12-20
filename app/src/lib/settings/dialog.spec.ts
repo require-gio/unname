@@ -28,8 +28,9 @@ const ALL = new Set<CategoryId>([
 ]);
 
 describe('Sections', () => {
-	it('knows the nine sections of the board', () => {
-		expect(SECTIONS).toHaveLength(9);
+	it('puts About last and accepts it as a settings destination', () => {
+		expect(SECTIONS.at(-1)).toBe('about');
+		expect(istSection('about')).toBe(true);
 		expect(istSection('table')).toBe(true);
 		expect(istSection('profile')).toBe(false);
 		expect(istSection(undefined)).toBe(false);

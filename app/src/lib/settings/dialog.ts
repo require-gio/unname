@@ -9,7 +9,7 @@ import type { PatternTestHit } from '#lib/sidecar/api.gen.js';
  * only display it.
  */
 
-/** The nine sections in navigation order. */
+/** Settings sections in navigation order. */
 export const SECTIONS = [
 	'general',
 	'masking',
@@ -19,7 +19,8 @@ export const SECTIONS = [
 	'history',
 	'table',
 	'models',
-	'technical'
+	'technical',
+	'about'
 ] as const;
 
 export type Section = (typeof SECTIONS)[number];

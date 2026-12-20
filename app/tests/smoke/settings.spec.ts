@@ -91,7 +91,7 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	const settings = dialog(page);
 	await expect(settings).toBeVisible();
 	await expect(settings.getByRole('heading', { name: 'Allgemein', level: 2 })).toBeVisible();
-	await expect(settings.getByText('Änderungen gelten sofort.')).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Über unname' })).toBeVisible();
 	// The address stays; the dialog is attached to history.
 	await expect(page).toHaveURL(`${APP_ORIGIN}/`);
 
@@ -119,6 +119,48 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('About explains both methods and fits the smallest app window in both languages', async ({
+	context,
+	page
+}) => {
+	await page.setViewportSize({ width: 960, height: 640 });
+	await harness(context);
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const settings = page.getByRole('dialog');
+	for (const german of [true, false]) {
+		const title = german ? 'Über unname' : 'About unname';
+		const button = settings.getByRole('button', { name: title });
+		await button.click();
+		await expect(button).toHaveAttribute('aria-current', 'page');
+		await expect(settings.getByRole('heading', { name: title, level: 2 })).toBeVisible();
+		const article = settings.getByRole('article');
+		await expect(article.getByRole('heading').first()).toBeInViewport();
+		await expect(article).toContainText('PII');
+		const figure = article.getByRole('figure');
+		await expect(figure).toContainText(
+			german ? 'Petra Lang wohnt in Graz.' : 'Petra Lang lives in Graz.'
+		);
+		await expect(figure).toContainText(
+			german ? '[Name] wohnt in [Ort].' : '[Name] lives in [Place].'
+		);
+		await expect(article).toContainText(
+			german ? 'Sie sind dafür verantwortlich' : 'You are responsible'
+		);
+		await article.locator('summary').click();
+		await expect(article.getByText(/urchade\/gliner_multi_pii-v1/)).toBeVisible();
+		expect(
+			await article.evaluate(
+				(node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth
+			)
+		).toBe(true);
+		if (german) {
+			await settings.getByRole('button', { name: 'Allgemein' }).click();
+			await settings.getByRole('radio', { name: /English/ }).click();
+		}
+	}
 });
 
 test('Settings examples follow the app language', async ({ context, page }) => {
@@ -573,7 +615,8 @@ test('Board "settings": each section accessible and matches reference, light and
 		['Verlauf', 'history'],
 		['Übersetzungstabelle', 'table'],
 		['Modelle & Speicher', 'models'],
-		['Technik', 'technical']
+		['Technik', 'technical'],
+		['Über unname', 'about']
 	] as const) {
 		// A section may show a notice ("A list is older than one week").
 		const start = new RegExp(`^${section.replace(/[()]/g, '\\$&')}`);
