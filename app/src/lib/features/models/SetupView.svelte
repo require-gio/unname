@@ -33,6 +33,7 @@
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
 	import { models } from '#lib/state/models.svelte.js';
+	import { updates } from '#lib/state/updates.svelte.js';
 	import GateBanner from '#lib/features/shell/GateBanner.svelte';
 	import Checksums from './Checksums.svelte';
 	import SourceChoice from './SourceChoice.svelte';
@@ -164,7 +165,12 @@
 	}
 </script>
 
-<div class="min-h-dvh bg-bg px-6 pt-9 pb-12 text-ink">
+<div
+	class={cn(
+		'bg-bg px-6 pt-9 pb-12 text-ink',
+		updates.info?.platform === 'macos' ? 'min-h-[calc(100dvh-2.5rem)]' : 'min-h-dvh'
+	)}
+>
 	<div class="mx-auto flex max-w-[940px] flex-col gap-6">
 		<header class="flex flex-wrap items-center justify-between gap-4">
 			<Logo variant="full" size={28} dekorativ={false} />

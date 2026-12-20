@@ -21,6 +21,8 @@
 	} from '#lib/history/history.js';
 	import { historyHref } from '#lib/history/links.js';
 	import type { IconName } from '#lib/ui/icons.js';
+	import { updates } from '#lib/state/updates.svelte.js';
+	import UpdateButton from './UpdateButton.svelte';
 	import RecentEntries from './RecentEntries.svelte';
 
 	/**
@@ -99,12 +101,14 @@
 	>
 		<div class="flex items-center justify-between gap-2 pt-0.5 pr-0.5 pb-2.5 pl-2">
 			<Logo variant="full" size={28} dekorativ={false} />
-			<IconButton
-				label={t('sidebar.collapse')}
-				icon="sidebar"
-				size="sm"
-				onclick={() => ui.toggleSidebar()}
-			/>
+			{#if updates.info?.platform !== 'macos'}
+				<IconButton
+					label={t('sidebar.collapse')}
+					icon="sidebar"
+					size="sm"
+					onclick={() => ui.toggleSidebar()}
+				/>
+			{/if}
 		</div>
 		<a
 			href={resolve('/(app)')}
@@ -157,6 +161,7 @@
 			<RecentEntries rows={last} active={activeEntry} status={lastState} />
 		</div>
 		<div class="border-t border-line pt-2">
+			{#if updates.info?.platform === 'windows'}<UpdateButton placement="sidebar" />{/if}
 			<button
 				type="button"
 				aria-haspopup="dialog"
@@ -173,7 +178,11 @@
 		class="flex w-15 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-side py-3"
 	>
 		<Logo size={28} class="mb-1.5" />
-		<IconButton label={t('sidebar.expand')} icon="sidebar" onclick={() => ui.toggleSidebar()} />
+		{#if updates.info?.platform !== 'macos'}<IconButton
+				label={t('sidebar.expand')}
+				icon="sidebar"
+				onclick={() => ui.toggleSidebar()}
+			/>{/if}
 		<IconButton
 			href={resolve('/(app)')}
 			label={t('sidebar.new')}
@@ -193,6 +202,7 @@
 			{/each}
 		</nav>
 		<span class="flex-1"></span>
+		{#if updates.info?.platform === 'windows'}<UpdateButton placement="compact" />{/if}
 		<IconButton
 			label={t('sidebar.settings')}
 			icon="settings"

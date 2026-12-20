@@ -19,6 +19,10 @@ then **Run anyway**.
 
 **Models.** On first start unname downloads its detection models once (about
 600 MB) and checks every file against the SHA-256 built into the app. After
-that, nothing leaves the device.
+that, you can work offline.
+
+**Updates.** Choose **Check for updates** in the Mac title bar or Windows
+sidebar. Checks at launch are optional under **Settings → General**. The ZIP
+and `.sig` files below are for the built-in updater.
 
 Checksums of all files: `SHA256SUMS.txt`.

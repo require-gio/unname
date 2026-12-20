@@ -17,6 +17,12 @@ Get the latest release from [unname.giolom.com](https://unname.giolom.com) or [G
 
 On first launch, choose your languages and download the files unname needs to recognise personal details. You can also install them from a local model package. After setup, unname works offline.
 
+## Update unname
+
+Choose **Check for updates** in the Mac window header or above **Settings** in the Windows sidebar. If a new version is available, choose **Download update**, then **Install and restart** when you’re ready. Save any unsaved text first.
+
+Under **Settings → General → App updates**, you can also turn on **Check for updates on launch**. It’s off by default. Checks contact GitHub Releases. Downloads and installation always wait for your choice.
+
 ## How to use it
 
 1. **Add a document or paste text.** Drop files or a folder into unname. For a short message, switch to **Text** and paste it to see the result as you type.

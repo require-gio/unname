@@ -7,7 +7,7 @@ model files get their GitHub mirror.
 
 | Tag | What it is | Made by |
 |---|---|---|
-| `v0.2.0` | An app release: DMG, Windows installers, checksums | [`release.yml`](../.github/workflows/release.yml) |
+| `v0.2.0` | An app release: DMG, Mac update ZIP, Windows installers, update signatures, checksums | [`release.yml`](../.github/workflows/release.yml) |
 | `models-v1` | The model files the app downloads (second source after Hugging Face) | [`models-mirror.yml`](../.github/workflows/models-mirror.yml) |
 | `bundle-inputs-<run id>` | The portable Tesseract that goes into the Windows package | [`bundle-inputs.yml`](../.github/workflows/bundle-inputs.yml) |
 
@@ -53,7 +53,7 @@ else (major and minor up to 255, patch up to 65535).
 | Version | ubuntu | label → version; a re-run reuses the tag already on the commit |
 | macOS arm64 | `macos-15` | Vision helper and download service tests, `build-distribution.mjs --adhoc`, mounts the DMG, checks that the bundled sidecar and the version are correct, starts the app (`smoke-packaged-app.mjs`) |
 | Windows x64 | `windows-2025` (hosted) | Tesseract from `bundle-inputs-<run id>`, verified against the trust lock; `build-distribution.mjs --unsigned`; installs the setup.exe silently and starts the installed app; unpacks the MSI and checks its contents |
-| Tag and draft release | ubuntu | `SHA256SUMS.txt`, annotated tag, draft release |
+| Tag and draft release | ubuntu | Ed25519 update signatures, `SHA256SUMS.txt`, annotated tag, draft release |
 
 The unit, sidecar, Rust and recall tests run on the release PR itself
 (`build-guard.yml`, `quality-gate.yml`), like on any PR.
@@ -93,6 +93,59 @@ asks once. The install notes in [`.github/release-notes.md`](../.github/release-
 explain both. Once the certificates exist, the signed and notarized path in
 [`package-smoke.yml`](../.github/workflows/package-smoke.yml) (Run workflow with
 `signed_release`) is what `release.yml` should switch to.
+
+### In-app updates
+
+[The update check](../app/src-tauri/src/updates.rs) uses GitHub’s
+[latest published release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+Mark the new stable app release as latest when publishing the draft.
+Existing users need to install the first update-capable version manually once.
+A development build or a release missing the matching signature offers the
+GitHub page instead of running an installer.
+
+The publish job runs [sign-updates.mjs](../scripts/release/sign-updates.mjs)
+before creating the tag. It signs each of the following files with Ed25519.
+
+- `unname-<version>-macos-arm64.zip` contains the exact signed `unname.app`
+  from the mounted DMG, archived with `ditto --keepParent`.
+- `unname-<version>-windows-x64-setup.exe` upgrades a per-user NSIS install.
+- `unname-<version>-windows-x64.msi` upgrades an MSI install.
+
+Each corresponding `.sig` asset contains a raw 64-byte signature over the
+UTF-8 checksum line (lowercase SHA-256, two spaces, exact filename, LF).
+The filename binds the version and target. The app verifies the signature
+with its built-in key before offering to restart. This signing step is
+independent of Apple notarization and Windows Authenticode.
+
+### Update signing key
+
+Before the first release, generate one Ed25519 key pair on a trusted machine.
+Run this command outside the checkout with Node 24. It writes the private key
+to a new file and prints only the base64 public key.
+
+```sh
+node --input-type=module -e '
+  import { generateKeyPairSync } from "node:crypto"
+  import { writeFileSync } from "node:fs"
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519")
+  writeFileSync("unname-update.pem", privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600, flag: "wx" })
+  const { x } = publicKey.export({ format: "jwk" })
+  console.log(Buffer.from(x, "base64url").toString("base64"))
+'
+```
+
+In **Settings → Secrets and variables → Actions**, set the repository
+**variable** `UNNAME_UPDATE_PUBLIC_KEY` to the printed line and the repository
+**secret** `UNNAME_UPDATE_PRIVATE_KEY` to the full PEM file, including its
+header and footer. Only the publish step needs the private key. Keep a secure
+backup. Changing the key without a transition release signed by the previous
+key prevents existing installs from verifying subsequent updates.
+
+A dry run never reads the signing secret. Before rollout, test a version
+upgrade from a writable Applications folder on macOS and from both installer
+types on Windows. Verify the app reopens at the new version and the existing
+history and models remain available. On a read-only volume or when system
+policy prevents an upgrade, use the manual installer.
 
 ## One-time setup
 

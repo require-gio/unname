@@ -56,6 +56,36 @@ export const de = {
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
 
+	// Desktop updates
+	'updates.title': 'App-Updates',
+	'updates.version': 'Installierte Version {version}',
+	'updates.current': 'unname ist auf dem neuesten Stand.',
+	'updates.available': 'Version {version} ist verfügbar.',
+	'updates.check': 'Nach Updates suchen',
+	'updates.checking': 'Suche nach Updates …',
+	'updates.source': 'Neue Versionen finden Sie auf GitHub Releases.',
+	'updates.onLaunch': 'Beim Start nach Updates suchen',
+	'updates.privacy':
+		'unname fragt bei GitHub nach der neuesten Version. Ihre Dokumente bleiben auf diesem Gerät. Sie entscheiden, wann Sie das Update laden und installieren.',
+	'updates.download': 'Update {version} laden',
+	'updates.downloading': 'Update wird geladen … {percent} %',
+	'updates.restart': 'Installieren und neu starten',
+	'updates.installing': 'Update wird installiert …',
+	'updates.confirm': 'unname neu starten?',
+	'updates.unsaved':
+		'Beim Neustart gehen nicht gespeicherte Texte und Antworten verloren. Kopieren oder speichern Sie diese vorher.',
+	'updates.external': 'Version {version} auf GitHub',
+	'updates.releases': 'GitHub Releases öffnen',
+	'updates.openFailed': 'GitHub Releases konnte nicht geöffnet werden.',
+	'updates.checkFailed':
+		'Die neueste Version konnte nicht von GitHub abgerufen werden. Versuchen Sie es später erneut.',
+	'updates.verification': 'Die Prüfung des Updates ist fehlgeschlagen. Die Datei wurde verworfen.',
+	'updates.downloadFailed':
+		'Das Update konnte nicht geladen werden. Prüfen Sie die Verbindung und den freien Speicherplatz.',
+	'updates.installFailed':
+		'Das Update konnte nicht installiert werden. Versuchen Sie es erneut oder laden Sie die Version von GitHub.',
+	'updates.busy': 'Bitte warten Sie, bis die Verarbeitung und alle Downloads abgeschlossen sind.',
+
 	// Sidebar and history
 	'sidebar.collapse': 'Seitenleiste einklappen',
 	'sidebar.expand': 'Seitenleiste ausklappen',
@@ -955,7 +985,7 @@ export const de = {
 
 	// settings dialog ("Einstellungen")
 	'settings.general': 'Allgemein',
-	'settings.general.description': 'Sprache und Darstellung der App.',
+	'settings.general.description': 'Sprache, Darstellung und App-Updates.',
 	'settings.masking': 'Maskierung',
 	'settings.masking.description': 'Standard für alles Neue – in der Vorschau jederzeit umstellbar.',
 	'settings.languages': 'Dokumentsprachen',
@@ -1066,7 +1096,7 @@ export const de = {
 	'settings.languages.missing':
 		'Paket fehlt – bis es da ist, zerlegt ein anderes Sprachmodell diese Absätze.',
 	'settings.languages.onlyFile':
-		'Laden aus dem Internet ist abgeschaltet. Ein Modellpaket installieren Sie unter Modelle & Speicher.',
+		'Modell-Downloads sind abgeschaltet. Ein Modellpaket installieren Sie unter Modelle & Speicher.',
 	'settings.languages.countries': 'Länder für Nummern und Ausweise',
 	'settings.languages.countries.text':
 		'Wählen Sie Länder für Telefonnummern, Steuer-IDs und Bankdaten. So erkennen Sie US-Nummern auch in einer deutschen Rechnung.',
@@ -1128,7 +1158,7 @@ export const de = {
 	'setup.checksum': 'Jede Datei wird per Prüfsumme kontrolliert – Abweichungen werden verworfen.',
 	'setup.fromFile': 'Kein Internet erlaubt? Modellpaket aus Datei installieren',
 	'setup.start': '{size} herunterladen',
-	'setup.onlyFile': 'Laden aus dem Internet ist abgeschaltet',
+	'setup.onlyFile': 'Modell-Downloads sind abgeschaltet',
 	'setup.ready': 'Die benötigten Erkennungsmodelle sind installiert.',
 	'setup.ready.starting': 'Die Erkennung wird gestartet – einen Moment noch.',
 	'setup.ready.background': 'Der Rest lädt im Hintergrund weiter.',
@@ -1142,7 +1172,7 @@ export const de = {
 	'setup.toTheSelection': 'Zur Auswahl',
 	'setup.whatWasLoaded': 'Was genau geladen wird',
 	'setup.network':
-		'Danach ist die Netzverbindung wieder gesperrt. Neue Modelle gibt es nur, wenn Sie es auslösen.',
+		'Danach können Sie offline arbeiten. Neue Modelle gibt es nur, wenn Sie es auslösen.',
 
 	'models.ner': 'Namenserkennung',
 	'models.ner.text':
@@ -1192,7 +1222,7 @@ export const de = {
 	'models.source.local': 'Entwicklungsumgebung',
 	'models.source.system': 'im System enthalten',
 	'models.network':
-		'Die App öffnet eine Netzverbindung nur, während Sie einen Download starten – und nur zu dieser Quelle. Geladen werden ausschließlich Modelle; ihre Prüfsummen stehen fest in der signierten App. Weicht eine Datei ab, wird sie verworfen.',
+		'Für Modell-Downloads verbindet sich die App nur mit dieser Quelle und nur auf Ihren Wunsch. Die Prüfsummen der Modelle stehen in der signierten App. Weicht eine Datei ab, wird sie verworfen.',
 	'models.checksums.notice':
 		'Feste Revision und SHA-256 je Datei stehen in der signierten App. Nur ONNX und Modelldaten – kein Pickle, keine ausführbaren Formate.',
 	'models.checksums.on': 'Liste mit Prüfsummen anzeigen',
@@ -1225,7 +1255,7 @@ export const de = {
 	'models.error.general': 'Das hat gerade nicht geklappt.',
 	'models.error.busy': 'Es läuft bereits ein Download oder eine Prüfung.',
 	'models.error.onlyFile':
-		'Laden aus dem Internet ist abgeschaltet. Wählen Sie eine Quelle oder installieren Sie ein Modellpaket.',
+		'Modell-Downloads sind abgeschaltet. Wählen Sie eine Quelle oder installieren Sie ein Modellpaket.',
 	'models.error.server':
 		'Die Adresse des Servers ist ungültig. Erlaubt ist nur https:// ohne Zugangsdaten.',
 	'models.error.host':

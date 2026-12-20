@@ -43,9 +43,9 @@ Tauri desktop app "unname" (SvelteKit 3, static)
 │
 ├─ UI: history, new (documents | text), detection running, review,
 │  saved, restore, settings, first-run setup
-├─ Shell (Rust): file inputs, saving into the target folder, model download
-│  (the only network access, started by the user; on the Mac inside the
-│  download service in Contents/XPCServices, with its own sandbox)
+├─ Shell (Rust): file inputs, saving, model downloads and app updates
+│  (user-initiated network access, optional update checks at launch,
+│  sandboxed download service on macOS)
 ├─ Talks to the sidecar only through the shell: on macOS over a Unix domain
 │  socket (0600) in the app container, on Windows over 127.0.0.1; the UI calls
 │  the `unname-api` scheme, only the shell knows the token
@@ -947,7 +947,7 @@ board in light and dark with no findings.
 - **Network rights in the Mac package:** the app carries `network.client` but no
   `network.server`; `network.client` stays because WKWebView under the sandbox
   does not load the UI without it. The sidecar, the Vision helper and the office
-  helper carry no network rights and inherit the app's sandbox. Models are
+  helper carry no network rights and inherit the app's sandbox. Models and updates are
   downloaded only by the download service `org.unname.desktop.download` (own
   sandbox, only `network.client`, no `inherit`): it checks HTTPS, host and every
   redirect and passes the bytes through a pipe to the shell, which checks size
@@ -973,8 +973,18 @@ board in light and dark with no findings.
   state; settings contain no personal data; the short reference of a history
   entry is random and carries no document data (9.1).
 
-**The promise:** "Documents never leave the device; a one-time, verified model
-download, no network traffic afterwards."
+**The promise:** Documents stay on the device. After setup the app works
+offline. Network access requires a user action or explicit opt-in.
+
+**App updates.** The app checks GitHub Releases on request or once per launch
+if enabled under General. This preference defaults to off. The shell uses the
+latest stable app tag and a fixed list of GitHub hosts. No documents, file
+paths or identifiers are included in these requests. A separate click starts
+the download. The shell verifies the package size and Ed25519 signature
+before allowing installation. Applying an update waits for the user's restart
+action and a successful draft flush. On macOS an independent installer XPC
+service outside the app sandbox verifies and exchanges only its enclosing
+app bundle. See [releasing.md](releasing.md).
 
 **Model download.** The detection models are too large for the installer. They
 are downloaded exactly when the user starts it in first-run setup or under
@@ -1038,7 +1048,7 @@ the preconditions, but the real proof is produced outside the repository. See
 | **A-09** | **Way back:** mask text, send the codes through a language model, resolve the answer again – lossless, tolerant of changed spelling, also after a restart. | automated |
 | **A-10** | **Three manual interventions** (keep, add, correct a boundary) end up in result, review report and audit log. | automated |
 | **A-11** | **Negative tests for every custom recognizer**, in particular across word boundaries. | automated |
-| **A-12** | **No outgoing network traffic** from the running native app – except during a model download the user started, and then only to the hosts of the source. | external (capture) |
+| **A-12** | **No outgoing network traffic by default** except user-requested model downloads and app updates to their respective source hosts. Startup checks require opt-in. | external (capture) |
 | **A-13** | **Accessibility:** review fully with the keyboard; focus order follows the picture, also in the floating bars; contrast 4.5:1 in light and dark; axe (WCAG 2.1 AA) without findings on every board. | automated |
 | **A-14** | **Hardware acceptance on 8 GB RAM / 2 cores** under Windows 11 x64, not on 32 GB. | external (device) |
 | **A-15** | **Mappings only on save:** toggle ten times, discard → table unchanged; save → exactly the used codes. | automated |

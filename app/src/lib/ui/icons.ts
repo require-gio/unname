@@ -25,6 +25,7 @@ import PanelLeft from '@lucide/svelte/icons/panel-left';
 import PanelRight from '@lucide/svelte/icons/panel-right';
 import Plus from '@lucide/svelte/icons/plus';
 import Printer from '@lucide/svelte/icons/printer';
+import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import Search from '@lucide/svelte/icons/search';
 import Settings from '@lucide/svelte/icons/settings';
@@ -65,6 +66,7 @@ export const ICONS = {
 	copy: Copy,
 	insert: ClipboardPaste,
 	settings: Settings,
+	updates: RefreshCw,
 	sidebar: PanelLeft,
 	reviewBar: PanelRight,
 	restore: RotateCcw,

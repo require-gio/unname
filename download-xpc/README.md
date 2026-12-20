@@ -2,8 +2,7 @@
 
 The app's download service on the Mac, an XPC service at
 `unname.app/Contents/XPCServices/org.unname.desktop.download.xpc`. It downloads
-model files over HTTPS and is the only part of the package with network rights
-of its own. It sees no documents, no paths and no files of the app, and writes
+models, release metadata and update files over HTTPS. It sees no documents, no paths and no files of the app, and writes
 nothing itself.
 
 ## Interface (protocol 1)
@@ -14,7 +13,7 @@ and waits for the reply:
 | Field | Type | Content |
 |---|---|---|
 | `protocol` | int64 | `1` |
-| `url` | string | Address from `models.lock.json` or from the own server |
+| `url` | string | Model source or fixed GitHub Releases address |
 | `hosts` | [string] | Allowed hosts of the source; `*.x` allows subdomains, not `x` |
 | `offset` | int64 | `> 0` resumes with `Range: bytes=offset-` |
 | `user_agent` | string | `unname/<version>` |
@@ -36,6 +35,17 @@ The shell checks size and SHA-256.
 `Entitlements.plist`: `app-sandbox` and `network.client`, nothing else – no
 `inherit` (the service is not a child of the app; launchd starts it) and no
 `network.server`. `scripts/build-download-xpc.mjs` checks this after signing.
+
+## Update installer
+
+The separate `org.unname.desktop.install.xpc` service runs outside the app
+sandbox as the logged-in user so it can replace the app bundle. It performs
+no network requests. Its XPC peer must match the code hash of the enclosing
+app. The only inputs are a read-only ZIP descriptor, the version and a base64
+signature. It copies and hashes the ZIP in a temporary directory on the same
+volume, checks the signature against the embedded key, verifies the extracted
+app identifier, version and code signature, and exchanges the two bundles
+atomically. A failed exchange leaves the running app in place.
 
 ## Build and test
 

@@ -328,7 +328,7 @@
     },
     {
       "id": "A-12",
-      "criterion": "No outgoing network traffic from the running native app – except during a model download the user started, and then only to the hosts of the source.",
+      "criterion": "Offline by default. Allow only user-requested model downloads and app updates to their respective source hosts. Startup checks require explicit opt-in.",
       "status": "external_evidence_required",
       "evidence": [
         {
@@ -338,6 +338,14 @@
           "file": "app/tests/smoke/offline.spec.ts",
           "test": "starts without external network and matches visual reference",
           "asserts": "The UI loads only from the local origin and stays stable offline."
+        },
+        {
+          "kind": "automated_test",
+          "layer": "frontend",
+          "runner": "playwright",
+          "file": "app/tests/smoke/updates.spec.ts",
+          "test": "macOS title bar checks on request, reports progress, then waits for restart",
+          "asserts": "The app waits for a check request and a separate installation action."
         },
         {
           "kind": "ci_gate",
@@ -366,9 +374,9 @@
       ],
       "external_check": {
         "why": "Playwright sees only WebView requests and the Rust test only the downloader. A capture must also cover the sidecar, the shell, DNS and native libraries.",
-        "procedure": "Start an acceptance-grade, signed package with an empty network cache; begin a capture of all non-loopback interfaces before starting (macOS: sudo tcpdump -i any -n \"not host 127.0.0.1 and not host ::1\" -w run.pcapng); drop documents, review, save, restore an AI answer, open settings, quit the app. In a second run, also download a language pack.",
-        "pass_condition": "Run 1: no DNS, TCP, UDP or QUIC traffic from the app's process group except loopback. Run 2: traffic only during the download and only to the hosts of the chosen source.",
-        "artifact": "PCAP/PCAPNG of both runs plus operating system, package hash, time window and capture filter."
+        "procedure": "Start an acceptance-grade, signed package with an empty network cache; begin a capture of all non-loopback interfaces before starting (macOS: sudo tcpdump -i any -n \"not host 127.0.0.1 and not host ::1\" -w run.pcapng); drop documents, review, save, restore an AI answer, open settings, quit the app. In a second run, also download a language pack. In a third run, request an app update check and download. Enable launch checks and restart for a fourth run.",
+        "pass_condition": "Run 1: no DNS, TCP, UDP or QUIC traffic from the app's process group except loopback. Run 2: traffic only during the download and only to the hosts of the chosen source. Run 3 permits only the GitHub API and release hosts during the requested operations. Run 4 permits only the GitHub API check at launch.",
+        "artifact": "PCAP/PCAPNG of all four runs plus operating system, package hash, time window and capture filter."
       }
     },
     {

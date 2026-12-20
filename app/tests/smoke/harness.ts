@@ -170,6 +170,7 @@ export class Roh {
 }
 
 export interface Szenario {
+	updates?: (command: string) => unknown;
 	ready?: boolean;
 	entries?: () => unknown[];
 	/** Custom response; `undefined` means default or 500. */
@@ -209,6 +210,11 @@ export async function harness(
 	const capture: Capture = { commands: [], requests: [] };
 	const entries: unknown[] = [];
 	const views = new Map<string, unknown>();
+
+	await context.exposeBinding(
+		'__update__',
+		(_source, command: string) => szenario.updates?.(command) ?? null
+	);
 
 	await context.exposeBinding('__command__', (_source, command: string, args: string) => {
 		capture.commands.push({ command, args: JSON.parse(args) });
@@ -259,6 +265,12 @@ export async function harness(
 						}
 						case 'plugin:event|unlisten':
 							return null;
+						case 'update_info':
+						case 'check_update':
+						case 'download_update':
+						case 'install_update':
+						case 'open_releases':
+							return (runtime.__update__ as (name: string) => Promise<unknown>)(command);
 						case 'sidecar_status':
 							return snapshot();
 						case 'sidecar_connection':

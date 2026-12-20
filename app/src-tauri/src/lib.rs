@@ -22,6 +22,7 @@ mod restoring;
 mod saving;
 mod settings_io;
 mod sidecar;
+mod updates;
 
 use std::path::PathBuf;
 
@@ -433,6 +434,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .manage(SidecarState::default())
+        .manage(updates::Updates::default())
         .manage(DiagnosticsLog::new())
         .manage(InputSelections::default())
         .manage(OpenedInputs::default())
@@ -454,6 +456,11 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            updates::update_info,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
+            updates::open_releases,
             sidecar_status,
             sidecar_connection,
             restart_sidecar,
@@ -500,6 +507,7 @@ pub fn run() {
             }
             let app_data = app.path().app_data_dir()?;
             let app_cache = app.path().app_cache_dir()?;
+            updates::clean_cache(&app_cache);
             let bookmarks =
                 SecurityScopedBookmarks::new(&app_data).map_err(std::io::Error::other)?;
             let directories = SidecarRuntimeDirectories::prepare(&app_cache, &app_data)

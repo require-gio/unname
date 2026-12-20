@@ -340,6 +340,9 @@ Two further acceptance checks cannot sensibly be automated:
    saving must be blocked, the document must stay readable and the restart must
    appear in the diagnostics report.
 2. **No network traffic:** a capture of the running app, for example
-   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. Outside a model
-   download the user started, no outgoing call may appear; during the download
-   only connections to the hosts of the chosen source.
+   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. With startup
+   checks disabled, verify offline startup, review, export and settings. Trigger
+   a model download and verify only its source hosts appear. Separately test a
+   manual update check, an opted-in startup check and an update download. Only
+   GitHub API and release hosts should appear for these. See [releasing.md](releasing.md)
+   for the update signing and installation checks.

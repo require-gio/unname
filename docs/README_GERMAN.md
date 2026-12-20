@@ -17,6 +17,12 @@ Die aktuelle Version finden Sie auf [unname.giolom.com](https://unname.giolom.co
 
 Beim ersten Start wählen Sie Ihre Sprachen aus und laden die Dateien für die Erkennung persönlicher Daten herunter. Sie können auch ein vorhandenes Modellpaket von Ihrem Computer installieren. Nach der Einrichtung funktioniert unname offline.
 
+## unname aktualisieren
+
+Wählen Sie **Nach Updates suchen**. Auf dem Mac finden Sie die Schaltfläche in der Titelleiste, unter Windows in der Seitenleiste über **Einstellungen**. Ist eine neue Version verfügbar, laden Sie das Update. Speichern Sie offene Texte und wählen Sie **Installieren und neu starten**.
+
+Unter **Einstellungen → Allgemein → App-Updates** können Sie **Beim Start nach Updates suchen** einschalten. Die Suche bei GitHub Releases ist standardmäßig ausgeschaltet. Sie entscheiden, wann Sie ein Update laden und installieren.
+
 ## So funktioniert es
 
 1. **Dokument hinzufügen oder Text einfügen.** Ziehen Sie Dateien oder einen ganzen Ordner in unname. Für eine kurze Nachricht wechseln Sie zu **Text**. Dort sehen Sie schon beim Schreiben, wie das Ergebnis aussieht.

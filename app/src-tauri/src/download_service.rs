@@ -1,13 +1,13 @@
 //! The shell connects to the `org.unname.desktop.download` sidecar. The sidecar
 //! resides in `Contents/XPCServices`, has its own sandbox, and is the only part
-//! of the app with outbound network access for model files. TLS and HTTP to
+//! of the app that downloads models and updates. TLS and HTTP to
 //! external servers thus run outside the shell, which holds the user's files
 //! and shares. Per file: the shell creates a pipe (socket pair) and sends the
 //! service the address, allowed hosts, offset, and the write end of the pipe.
 //! The service writes a header (`{"status","content_length"}`) and then the
 //! bytes; it then closes the pipe and replies to the message with the result.
 //! The shell reads piece by piece as before, checks size and SHA-256, and
-//! writes the file (`models.rs`). If the shell closes its end (abort), the
+//! writes the file (`models.rs` or `updates.rs`). If the shell closes its end (abort), the
 //! service aborts.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -153,7 +153,7 @@ pub async fn get(
     std::thread::Builder::new()
         .name("download-xpc".into())
         .spawn(move || {
-            let _ = outcome_tx.send(send(message));
+            let _ = outcome_tx.send(send(SERVICE_NAME, message));
         })
         .map_err(|error| failure("io", error.to_string()))?;
 
@@ -214,10 +214,28 @@ fn request(
     }
 }
 
+/// The installer is a separate XPC service. It receives only a read-only
+/// descriptor and signed release metadata, never a path to write.
+pub fn install_update(
+    file: &std::fs::File,
+    version: &str,
+    signature: &str,
+) -> Result<(), ModelFailure> {
+    let version = key(version);
+    let signature = key(signature);
+    unsafe {
+        let message = Owned(xpc_dictionary_create(std::ptr::null(), std::ptr::null(), 0));
+        xpc_dictionary_set_fd(message.0, key("fd").as_ptr(), file.as_raw_fd());
+        xpc_dictionary_set_string(message.0, key("version").as_ptr(), version.as_ptr());
+        xpc_dictionary_set_string(message.0, key("signature").as_ptr(), signature.as_ptr());
+        send("org.unname.desktop.install", message)
+    }
+}
+
 /// Sends the request and waits for the answer; it only arrives when the service
 /// is finished or aborted. Therefore, it runs in its own thread.
-fn send(message: Owned) -> Result<(), ModelFailure> {
-    let name = key(SERVICE_NAME);
+fn send(service: &str, message: Owned) -> Result<(), ModelFailure> {
+    let name = key(service);
     unsafe {
         let connection = Owned(xpc_connection_create(name.as_ptr(), std::ptr::null_mut()));
         if connection.0.is_null() {

@@ -13,7 +13,7 @@ How the parts of unname fit together. The behavior they have to deliver is in
 │   - calls  unname-api://localhost  ──────► - unname-api scheme: forwards       │
 │                                              requests, adds the token         │
 │                                            - starts and watches the sidecar   │
-│                                            - model download (or XPC service)  │
+│                                            - model downloads and app updates  │
 └───────────────────────────────────────────────┬───────────────────────────────┘
                                                 │ Unix socket (macOS) /
                                                 │ 127.0.0.1 + token (Windows)
@@ -27,9 +27,9 @@ How the parts of unname fit together. The behavior they have to deliver is in
 | Part | Directory | Responsibility |
 |---|---|---|
 | UI | [app/src](../app/src) | Screens, state, i18n. Never touches files or the network. |
-| Shell | [app/src-tauri/src](../app/src-tauri/src) | Everything the OS must do: file access, dialogs, clipboard, saving, process supervision, the only network access (model download). Derives `can_upload` and `can_export`; the UI only reads them. |
+| Shell | [app/src-tauri/src](../app/src-tauri/src) | Everything the OS must do: file access, dialogs, clipboard, saving, process supervision, network access for models and app updates. Derives `can_upload` and `can_export`; the UI only reads them. |
 | Sidecar | [sidecar/src/presidio_sidecar](../sidecar/src/presidio_sidecar) | Extraction, detection, masking, vault, history, drafts, export. The HTTP API is described in [app/src/lib/sidecar/api.schema.json](../app/src/lib/sidecar/api.schema.json); the TypeScript client is generated from it (`node scripts/api-types.mjs`). |
-| Helpers | [vision-ocr](../vision-ocr), [download-xpc](../download-xpc), [office-engine](../office-engine) | Small programs with a narrow interface and no network rights of their own (except the download service). |
+| Helpers | [vision-ocr](../vision-ocr), [download-xpc](../download-xpc), [office-engine](../office-engine) | The download service handles HTTPS on macOS. A separate installer verifies and swaps app bundles. Document helpers stay offline. |
 
 ### Transport
 
@@ -196,8 +196,9 @@ Rules that keep the view honest:
 | Piece | Why |
 |---|---|
 | `unname-vision-ocr` | Text recognition with Apple Vision, one process per page, bytes in and JSON out. See [vision-ocr/README.md](../vision-ocr/README.md). |
-| `org.unname.desktop.download` | XPC service with its own sandbox and the only network right in the package. Checks HTTPS, host and redirects; the shell checks size and SHA-256. See [download-xpc/README.md](../download-xpc/README.md). |
-| Sandbox entitlements | The app has `network.client` (WKWebView needs it) but no `network.server`; helpers inherit the sandbox. |
+| `org.unname.desktop.download` | Sandboxed XPC service for model downloads and GitHub Releases. Checks HTTPS, host and redirects; the shell checks size and SHA-256. See [download-xpc/README.md](../download-xpc/README.md). |
+| `org.unname.desktop.install` | Separate XPC service outside the app sandbox, running as the same user. It accepts a file descriptor from its enclosing app, verifies the release signature and swaps only that app. |
+| Sandbox entitlements | The app has `network.client` (WKWebView needs it) but no `network.server`. Document helpers inherit the sandbox. |
 | Name detection | GLiNER on ONNX Runtime with its own runner (`detection/gliner_onnx.py`), CPU only, no PyTorch at runtime. |
 | Frozen sidecar | On macOS a PyInstaller onedir folder in `Contents/Resources/presidio-sidecar` (a onefile bootloader cannot start in the App Sandbox); on Windows a onefile binary next to `unname.exe`. In a release only the bundled sidecar and its `assets/` from the signed package count. |
 

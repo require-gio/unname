@@ -47,7 +47,36 @@ export const en: Record<MessageKey, Message> = {
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
-	// sidebar and history
+	// Desktop updates
+	'updates.title': 'App updates',
+	'updates.version': 'Installed version {version}',
+	'updates.current': 'unname is up to date.',
+	'updates.available': 'Version {version} is available.',
+	'updates.check': 'Check for updates',
+	'updates.checking': 'Checking for updates…',
+	'updates.source': 'New versions are published on GitHub Releases.',
+	'updates.onLaunch': 'Check for updates on launch',
+	'updates.privacy':
+		'unname checks GitHub for the latest version. Your documents stay on this device. You choose when to download and install updates.',
+	'updates.download': 'Download update {version}',
+	'updates.downloading': 'Downloading update… {percent}%',
+	'updates.restart': 'Install and restart',
+	'updates.installing': 'Installing update…',
+	'updates.confirm': 'Restart unname?',
+	'updates.unsaved':
+		'Unsaved text and replies will be lost when unname restarts. Copy or save them first.',
+	'updates.external': 'Version {version} on GitHub',
+	'updates.releases': 'Open GitHub Releases',
+	'updates.openFailed': 'Could not open GitHub Releases.',
+	'updates.checkFailed': 'Could not check GitHub for the latest version. Try again later.',
+	'updates.verification': 'The update failed verification. The file was discarded.',
+	'updates.downloadFailed':
+		'The update could not be downloaded. Check your connection and free disk space.',
+	'updates.installFailed':
+		'Could not install the update. Try again or download the release from GitHub.',
+	'updates.busy': 'Wait for processing and downloads to finish before restarting.',
+
+	// Sidebar and history
 	'sidebar.collapse': 'Collapse sidebar',
 	'sidebar.expand': 'Expand sidebar',
 	'sidebar.new': 'New',
@@ -911,7 +940,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// settings dialog
 	'settings.general': 'General',
-	'settings.general.description': 'Language and appearance of the app.',
+	'settings.general.description': 'Language, appearance and app updates.',
 	'settings.masking': 'Masking',
 	'settings.masking.description':
 		'Default for everything new – can be changed any time in the preview.',
@@ -1019,7 +1048,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.languages.missing':
 		'Pack missing – until it is here, another language model splits these paragraphs.',
 	'settings.languages.onlyFile':
-		'Downloading from the internet is switched off. You can install a model package under Models & storage.',
+		'Model downloads are switched off. You can install a model package under Models & storage.',
 	'settings.languages.countries': 'Countries for numbers and IDs',
 	'settings.languages.countries.text':
 		'Choose countries for phone numbers, tax IDs and bank details. You can check for US numbers even in a German invoice.',
@@ -1082,7 +1111,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.checksum': 'Every file is checked against its checksum – deviations are discarded.',
 	'setup.fromFile': 'No internet allowed? Install a model package from a file',
 	'setup.start': 'Download {size}',
-	'setup.onlyFile': 'Downloading from the internet is switched off',
+	'setup.onlyFile': 'Model downloads are switched off',
 	'setup.ready': 'The required detection models are installed.',
 	'setup.ready.starting': 'Detection is starting – just a moment.',
 	'setup.ready.background': 'The rest keeps downloading in the background.',
@@ -1096,7 +1125,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.toTheSelection': 'Back to selection',
 	'setup.whatWasLoaded': 'What exactly is loaded',
 	'setup.network':
-		'Afterwards the network connection is locked again. New models only arrive when you ask for them.',
+		'You can work offline after setup. New models only arrive when you ask for them.',
 
 	'models.ner': 'Name recognition',
 	'models.ner.text':
@@ -1146,7 +1175,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.source.local': 'development environment',
 	'models.source.system': 'built into the system',
 	'models.network':
-		'The app only opens a network connection while you start a download – and only to this source. Only models are downloaded; their checksums are fixed in the signed app. If a file differs, it is discarded.',
+		'For model downloads, the app connects only to this source when you request it. Model checksums are fixed in the signed app. If a file differs, it is discarded.',
 	'models.checksums.notice':
 		'Fixed revision and SHA-256 per file are part of the signed app. ONNX and model data only – no pickle, no executable formats.',
 	'models.checksums.on': 'Show list of checksums',
@@ -1179,7 +1208,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.error.general': 'That did not work just now.',
 	'models.error.busy': 'A download or check is already running.',
 	'models.error.onlyFile':
-		'Downloading from the internet is switched off. Choose a source or install a model package.',
+		'Model downloads are switched off. Choose a source or install a model package.',
 	'models.error.server':
 		'The server address is invalid. Only https:// without credentials is allowed.',
 	'models.error.host': 'The source redirected to a server that is not allowed. Nothing was loaded.',

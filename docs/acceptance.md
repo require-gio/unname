@@ -25,7 +25,7 @@ Run everything with `node scripts/check.mjs`.
 | A-09 | Way back after a restart, tolerant | automated | `test_code_round_trip_survives_llm_change_and_restart` |
 | A-10 | Three manual interventions | automated | `test_all_three_interventions_end_in_result_and_audit_log` |
 | A-11 | Recognizer word boundaries | automated | `test_word_boundary_matrix_covers_every_custom_recognizer` |
-| A-12 | No outgoing network traffic | **external evidence missing** | `starts without external network and matches visual reference` |
+| A-12 | Offline by default, downloads and update checks by request | **external evidence missing** | `starts without external network and matches visual reference` |
 | A-13 | Keyboard, focus, contrast, axe | automated | `Review works fully with the keyboard` |
 | A-14 | 8 GB / 2 cores, Windows 11 | **external evidence missing** | `test_runtime_matrix_scales_both_pools` |
 | A-15 | Mappings only on save | automated | `test_toggling_ten_times_then_discarding_leaves_table_unchanged` |
