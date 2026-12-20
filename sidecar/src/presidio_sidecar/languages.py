@@ -26,10 +26,10 @@ from typing import Final, Literal
 from .catalog import LANGUAGES
 
 DocumentLanguage = Literal["de", "en"]
-Country = Literal["DE", "AT"]
+Country = Literal["DE", "AT", "US"]
 
-#: Countries with their own recognizers. CH, UK and US will follow.
-COUNTRIES: Final[tuple[Country, ...]] = ("DE", "AT")
+#: Countries with their own recognizers. CH and UK will follow.
+COUNTRIES: Final[tuple[Country, ...]] = ("DE", "AT", "US")
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,6 +319,20 @@ ENGLISH: Final = LanguagePack(
             "as",
             "what",
             "when",
+            # A table of invoice headings often contains no prose.
+            "invoice",
+            "bill",
+            "billing",
+            "shipping",
+            "remit",
+            "ship",
+            "sold",
+            "pay",
+            "payment",
+            "subtotal",
+            "amount",
+            "due",
+            "payable",
             "where",
             "were",
         ]
@@ -352,11 +366,15 @@ ENGLISH: Final = LanguagePack(
         }
     ),  # fmt: skip
     customer_labels=(
+        r"(?:customer|client|cust\.?|vendor|account|acct\.?)[ \t]*(?=#)",
+        r"(?:cust\.?|vendor|acct\.?)[ _-]?(?:number|no\.?|id)",
         r"customer[ _-]?(?:number|no\.?|id|ref(?:erence)?)",
         r"client[ _-]?(?:id|number|no\.?)",
         r"account[ _-]?(?:number|no\.?)",
     ),
     case_labels=(
+        r"(?:case|docket|file|claim)[ \t]*(?=#)",
+        r"claim[ _-]?(?:number|no\.?|id)",
         r"case[ _-]?(?:number|no\.?)",
         r"file[ _-]?(?:number|no\.?|ref\.?)",
         r"docket[ _-]?(?:number|no\.?)",

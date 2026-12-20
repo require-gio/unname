@@ -80,6 +80,9 @@ CORPUS_DE = (
     "Die Sitzung wurde um 16 Uhr vom Vorsitzenden geschlossen.",
 )
 CORPUS_EN = (
+    "Bill To: Jordan Price",
+    "Remit To:",
+    "Amount Due: $1,296.00",
     "Dear Ms Hofer, thank you for your enquiry of Monday.",
     "Please find attached the invoice no. 2024-117 for the delivery.",
     "The tenant shall keep the apartment in good condition at all times.",
@@ -203,6 +206,11 @@ def test_countries_select_numbers_and_ids_independent_of_language() -> None:
 
     only_at = entity_types(("AT",))
     only_de = entity_types(("DE",))
+    only_us = entity_types(("US",))
+    assert {"US_SSN", "US_EIN", "US_PASSPORT", "ABA_ROUTING_NUMBER"} <= only_us
+    assert not {entity for entity in only_us if entity.startswith(("DE_", "AT_"))}
+    assert not {entity for entity in only_at | only_de if entity.startswith("US_")}
+    assert "ABA_ROUTING_NUMBER" not in only_at | only_de
     assert {"AT_UID", "AT_SVNR", "AT_FIRMENBUCH"} <= only_at
     assert not {entity for entity in only_at if entity.startswith("DE_")}
     assert "DE_TAX_ID" in only_de and not {e for e in only_de if e.startswith("AT_")}
@@ -237,6 +245,16 @@ def test_english_contract_from_vienna_detects_austrian_numbers() -> None:
     assert ("DATE_TIME", "3 March 2024") in found
 
 
+def test_us_phones_in_mixed_documents() -> None:
+    text = "Tel: +49 30 123456\nCell: 212-555-0142\nFax: +1 415 555 0199\nTel: +43 1 2345678"
+    expected = {"212-555-0142", "+1 415 555 0199"}
+    for countries in (("US",), ("DE", "AT", "US")):
+        phones = {v for k, v in _hits(text, countries=countries) if k == "PHONE_NUMBER"}
+        assert phones == (
+            expected if len(countries) == 1 else expected | {"+49 30 123456", "+43 1 2345678"}
+        )
+
+
 def test_month_names_from_language_packs() -> None:
     texts = {
         "am 3. März 2024": "3. März 2024",
@@ -261,6 +279,12 @@ def test_field_identifiers_from_language_packs() -> None:
     german_text = _hits("Aktenzeichen 4 Ob 12/24, Kundennummer 4711-22", languages=("de",))
     assert ("CUSTOMER_NUMBER", "4711-22") in german_text
     assert ("CASE_NUMBER", "KL/2024/77") not in _hits("Our ref: KL/2024/77", languages=("de",))
+    fields = _hits("Vendor #: VN-2381\nClaim # A4567\nCust. No. 56789", languages=("en",))
+    assert {
+        ("CUSTOMER_NUMBER", "VN-2381"),
+        ("CASE_NUMBER", "A4567"),
+        ("CUSTOMER_NUMBER", "56789"),
+    } <= fields
 
 
 def test_amounts_in_either_notation_are_not_numbers() -> None:
@@ -641,12 +665,12 @@ def test_settings_version_two_with_document_languages(tmp_path: Path) -> None:
     assert standard == DocumentLanguageSettings(
         languages=("de", "en"),
         per_paragraph=True,
-        countries=("DE", "AT"),
+        countries=("DE", "AT", "US"),
         placeholders_in_document_language=True,
     )
     path = tmp_path / "settings.json"
     path.write_text(json.dumps(alt), encoding="utf-8")
-    assert SettingsStore(path).get().document_languages.countries == ("DE", "AT")
+    assert SettingsStore(path).get().document_languages.countries == ("DE", "AT", "US")
 
     store = SettingsStore(tmp_path / "neu.json")
     changed = store.update({"document_languages": {"languages": ["en", "de", "en"]}})
@@ -656,6 +680,34 @@ def test_settings_version_two_with_document_languages(tmp_path: Path) -> None:
             store.update({"document_languages": wrong})
     with pytest.raises(ValidationError):
         DocumentLanguageSettings(languages=("fr",))  # type: ignore[arg-type]
+
+
+def test_saved_countries_are_preserved_and_us_can_be_added(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text('{"schema_version":3,"document_languages":{"countries":["DE","AT"]}}')
+    store = SettingsStore(path)
+    assert store.get().document_languages.countries == ("DE", "AT")
+    store.update({"document_languages": {"countries": ["US", "DE", "US"]}})
+    assert SettingsStore(path).get().document_languages.countries == ("DE", "US")
+
+
+def test_us_country_toggle_invalidates_cached_text_even_with_german_only(api: Any) -> None:
+    client, _ = api
+    for countries in (["DE"], ["US"], ["DE"]):
+        response = client.put(
+            "/settings",
+            headers=AUTH,
+            json={"document_languages": {"languages": ["de"], "countries": countries}},
+        )
+        assert response.status_code == 200
+        response = client.post(
+            "/text/mask",
+            headers=AUTH,
+            json={"text": "Rechnung aus den USA. EIN: 12-3456789", "masking": PLACEHOLDERS},
+        )
+        assert response.status_code == 200
+        output = response.json()["result"]["text"]
+        assert output.endswith("[EIN]" if "US" in countries else "12-3456789")
 
 
 def test_language_options_are_validated_and_sorted() -> None:
@@ -688,7 +740,7 @@ def test_api_settings_and_models_know_document_languages(api: Any) -> None:
     assert settings["document_languages"] == {
         "languages": ["de", "en"],
         "per_paragraph": True,
-        "countries": ["DE", "AT"],
+        "countries": ["DE", "AT", "US"],
         "placeholders_in_document_language": True,
     }
     updated = client.put(

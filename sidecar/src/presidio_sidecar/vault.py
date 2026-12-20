@@ -42,6 +42,7 @@ from faker import Faker
 from . import vault_backup
 from .languages import PACKS
 from .surrogates import invented_date, invented_number
+from .us_recognizers import uses_us_format
 
 SECRET_SIZE: Final = 32
 NONCE_SIZE: Final = 12
@@ -572,8 +573,10 @@ class TokenVault:
         )
         if entity_type == "DATE_TIME":
             return invented_date(value, Random(seed), attempt=attempt, language=language)
-        # Origin of generated names from the language pack.
-        fake = Faker(PACKS.get(language, PACKS["de"]).faker_locale)
+        locale = PACKS.get(language, PACKS["de"]).faker_locale
+        if uses_us_format(entity_type, value):
+            locale = "en_US"
+        fake = Faker(locale)
         fake.seed_instance(seed)
         if entity_type == "PERSON":
             return f"{fake.first_name()} {fake.last_name()}"

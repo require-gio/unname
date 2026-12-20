@@ -27,7 +27,7 @@ export const SETTINGS = {
 	document_languages: {
 		languages: ['de', 'en'],
 		per_paragraph: true,
-		countries: ['DE', 'AT'],
+		countries: ['DE', 'AT', 'US'],
 		placeholders_in_document_language: true
 	},
 	second_opinion: { enabled: true, policy: 'protect', keep_threshold: 0.95 },

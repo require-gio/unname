@@ -23,6 +23,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Verlauf | history | |
 | Gespeichert | saved | |
 | Erkennung | detection | |
+| personenbezogene Daten | personal data | PII stands for personally identifiable information. |
 | Befund | finding | |
 | Frage | question | |
 | Entscheidung | decision | |
@@ -64,6 +65,13 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Hülle (the Tauri app around the UI) | shell | |
 | Stoppwörter | stopwords | |
 | Wortarten / Anschriften | word classes / addresses | |
+| Postleitzahl (PLZ) | ZIP code | US postal code, including ZIP+4 |
+| Kontonummer | account number | `US_BANK_NUMBER` on US invoices |
+| Bankleitzahl | routing number | `ABA_ROUTING_NUMBER` in the US |
+| Steuernummer | tax ID | US tax fields include EIN, ITIN and TIN |
+| Sozialversicherungsnummer | Social Security number | SSN in the US |
+| Reisepassnummer | passport number | |
+| Führerscheinnummer | driver's license number | |
 | Ausgabe | output | |
 | Ordner | folder | |
 | Exportordner | export folder | The daily folder for saved copies. |

@@ -139,7 +139,7 @@
 		<div class="flex flex-col gap-10">
 			<Chapter title="MaskingControl, kompakt (Startseite)">
 				<Card radius="xl" class="w-[390px] shadow-pop">
-					<MaskingControl masking={start} scope={t('masking.applies.new')}>
+					<MaskingControl masking={start} additionalHelp={t('masking.applies.new')}>
 						{#snippet reference()}<a href="#components">{t('common.moreSettings')}</a>{/snippet}
 					</MaskingControl>
 				</Card>

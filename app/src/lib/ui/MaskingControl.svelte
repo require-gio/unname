@@ -32,6 +32,7 @@
 		stile = false,
 		count,
 		replaced,
+		additionalHelp,
 		scope,
 		reference,
 		eyebrow = false,
@@ -47,6 +48,7 @@
 		count?: Partial<Record<CategoryId, number>>;
 		/** "17 items masked" — displayed to the right of the chips. */
 		replaced?: string;
+		additionalHelp?: string;
 		scope?: string;
 		/** Reference links on the right footer: "More settings", "Change default". */
 		reference?: Snippet;
@@ -210,7 +212,10 @@
 					>?</button
 				>
 			{/snippet}
-			<p role="note" class="text-label">{t('help.masking.methods')}</p>
+			<div role="note" class="space-y-3 text-label">
+				<p>{t('help.masking.methods')}</p>
+				{#if additionalHelp}<p>{additionalHelp}</p>{/if}
+			</div>
 		</Popover>
 	</div>
 	{#if variant === 'kompakt'}
@@ -249,11 +254,11 @@
 		{#if scope || reference}
 			<div
 				class={cn(
-					'flex items-center justify-between gap-2 text-caption text-subtle',
+					'flex items-center justify-end gap-2 text-caption text-subtle',
 					categories && 'border-t border-line-soft pt-3'
 				)}
 			>
-				<span>{scope}</span>
+				{#if scope}<span class="mr-auto">{scope}</span>{/if}
 				{@render reference?.()}
 			</div>
 		{/if}

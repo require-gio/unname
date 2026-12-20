@@ -2,6 +2,7 @@
 	import { cn } from '#lib/utils.js';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import Logo from '#lib/ui/Logo.svelte';
 	import { SECTIONS, type Section } from '#lib/settings/dialog.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
@@ -16,10 +17,10 @@
 	import TechnicalSection from './TechnicalSection.svelte';
 	import HistorySection from './HistorySection.svelte';
 	import SecondOpinionSection from './SecondOpinionSection.svelte';
+	import AboutSection from './AboutSection.svelte';
 
 	/**
-	 * Settings dialog (board "settings"): navigation with nine sections on the left,
-	 * selected section on the right. It stays open while `page.state.einstellungen`
+	 * The dialog stays open while `page.state.settings`
 	 * names a section (shallow routing) — "back" and Escape close it.
 	 *
 	 * Changes apply immediately; there is no save button.
@@ -50,7 +51,7 @@
 	<div class="flex min-h-0 flex-1">
 		<nav
 			aria-label={t('settingsDialog.title')}
-			class="flex w-60 shrink-0 flex-col gap-0.5 border-r border-line bg-side px-3 pt-6 pb-5"
+			class="flex w-60 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-side px-3 pt-6 pb-5"
 		>
 			<p aria-hidden="true" class="px-3 pb-4 font-serif text-heading text-ink">
 				{t('settingsDialog.title')}
@@ -62,11 +63,13 @@
 					onclick={() => settings.switch(entry)}
 					class={cn(
 						'flex items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-ui transition-colors',
+						entry === 'about' && 'mt-auto justify-start',
 						entry === shown
 							? 'bg-surface font-semibold text-ink shadow-raised'
 							: 'font-medium text-ink-2 hover:bg-surface-2'
 					)}
 				>
+					{#if entry === 'about'}<Logo size={20} />{/if}
 					<span>{t(`settings.${entry}`)}</span>
 					{#if entry === 'names' && names.notice}
 						<span
@@ -77,8 +80,6 @@
 					{/if}
 				</button>
 			{/each}
-			<span class="flex-1"></span>
-			<p class="px-3 text-caption text-subtle">{t('settingsDialog.live')}</p>
 		</nav>
 		<div class="flex min-w-0 flex-1 flex-col">
 			<div class="flex items-start justify-between gap-4 border-b border-line-soft px-8 pt-7 pb-5">
@@ -95,17 +96,20 @@
 					onclick={() => settings.close()}
 				/>
 			</div>
-			<div class="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-10">
-				{#if shown === 'general'}<GeneralSection />
-				{:else if shown === 'masking'}<MaskingSection />
-				{:else if shown === 'languages'}<LanguagesSection />
-				{:else if shown === 'secondOpinion'}<SecondOpinionSection />
-				{:else if shown === 'names'}<NamesSection />
-				{:else if shown === 'history'}<HistorySection />
-				{:else if shown === 'table'}<TableSection />
-				{:else if shown === 'models'}<ModelsSection />
-				{:else}<TechnicalSection />{/if}
-			</div>
+			{#key shown}
+				<div class="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-10">
+					{#if shown === 'general'}<GeneralSection />
+					{:else if shown === 'masking'}<MaskingSection />
+					{:else if shown === 'languages'}<LanguagesSection />
+					{:else if shown === 'secondOpinion'}<SecondOpinionSection />
+					{:else if shown === 'names'}<NamesSection />
+					{:else if shown === 'history'}<HistorySection />
+					{:else if shown === 'table'}<TableSection />
+					{:else if shown === 'models'}<ModelsSection />
+					{:else if shown === 'about'}<AboutSection />
+					{:else}<TechnicalSection />{/if}
+				</div>
+			{/key}
 		</div>
 	</div>
 </Dialog>

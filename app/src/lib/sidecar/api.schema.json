@@ -298,7 +298,7 @@
 		},
 		"DocumentLanguageSettings": {
 			"additionalProperties": false,
-			"description": "Document languages and countries.\n\n``languages``: languages to check documents in; the first is the default\nfor sections without a detectable language. ``per_paragraph``:\ndetect language per paragraph instead of once per document.\n``countries``: numeric IDs and IDs of countries to recognize –\nindependent of language. ``placeholders_in_document_language``:\nplaceholders and invented names in the paragraph's language instead of the app's.",
+			"description": "Document languages and countries.\n\n``languages``: languages to check documents in; the first is the default\nfor sections without a detectable language. ``per_paragraph``:\ndetect language per paragraph instead of once per document.\n``countries``: countries whose phone and ID formats are recognized –\nindependent of language. ``placeholders_in_document_language``:\nplaceholders and invented names in the paragraph's language instead of the app's.",
 			"properties": {
 				"languages": {
 					"default": ["de", "en"],
@@ -308,8 +308,8 @@
 				},
 				"per_paragraph": { "default": true, "type": "boolean" },
 				"countries": {
-					"default": ["DE", "AT"],
-					"items": { "enum": ["DE", "AT"], "type": "string" },
+					"default": ["DE", "AT", "US"],
+					"items": { "enum": ["DE", "AT", "US"], "type": "string" },
 					"minItems": 1,
 					"type": "array"
 				},

@@ -7,17 +7,17 @@ import type { ModelPart } from '#lib/sidecar/models.js';
  *
  * Languages and countries are lists with at least one entry; the sidecar
  * validates the same (`DocumentLanguageSettings`). Order is fixed
- * (German before English, DE before AT): the first language is the default
+ * (German before English, DE, AT, US): the first language is the default
  * for paragraphs whose language cannot be determined.
  */
 
 export const DOCUMENT_LANGUAGES = ['de', 'en'] as const;
 export type DocumentLanguage = (typeof DOCUMENT_LANGUAGES)[number];
 
-/** Countries with dedicated recognizers; CH, UK, US follow. */
-export const COUNTRIES = ['DE', 'AT'] as const;
+/** Countries with dedicated recognizers; CH and UK follow. */
+export const COUNTRIES = ['DE', 'AT', 'US'] as const;
 export type Country = (typeof COUNTRIES)[number];
-export const COUNTRIES_SEQUENCES = ['CH', 'UK', 'US'] as const;
+export const COUNTRIES_SEQUENCES = ['CH', 'UK'] as const;
 
 type Languages = NonNullable<DocumentLanguageSettings['languages']>;
 type Countries = NonNullable<DocumentLanguageSettings['countries']>;
@@ -26,7 +26,7 @@ type Countries = NonNullable<DocumentLanguageSettings['countries']>;
 export const LANGUAGE_PRESET: Required<DocumentLanguageSettings> = {
 	languages: ['de', 'en'],
 	per_paragraph: true,
-	countries: ['DE', 'AT'],
+	countries: [...COUNTRIES],
 	placeholders_in_document_language: true
 };
 

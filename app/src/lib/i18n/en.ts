@@ -901,7 +901,6 @@ export const en: Record<MessageKey, Message> = {
 
 	// settings (framework)
 	'settingsDialog.title': 'Settings',
-	'settingsDialog.live': 'Changes apply immediately.',
 	'settingsDialog.appearance': 'Appearance',
 	'settingsDialog.appearance.light': 'Light',
 	'settingsDialog.appearance.dark': 'Dark',
@@ -931,6 +930,50 @@ export const en: Record<MessageKey, Message> = {
 	'settings.models.description': 'What is installed on this device – and where it came from.',
 	'settings.technical': 'Technical',
 	'settings.technical.description': 'For troubleshooting and support.',
+	'settings.about': 'About unname',
+	'settings.about.description':
+		'unname finds and masks personal data in text and documents on your device.',
+	'settings.about.pii': 'What is personal data?',
+	'settings.about.definition':
+		'Personal data is information that can identify someone. A name or an email address might be enough. Sometimes it takes several clues together to work out who someone is. PII stands for “personally identifiable information”.',
+	'settings.about.verb': 'lives in',
+	'settings.about.reversible':
+		'unname replaces details with invented names or consistent codes. You can restore the originals as long as the mappings remain in your translation table.',
+	'settings.about.irreversible':
+		'You can replace details with placeholders or dots, or remove them entirely. unname saves no mapping for these changes. You cannot restore the original values from the copy.',
+	'settings.about.workflow': 'From document to protected copy',
+	'settings.about.read': 'Read the text',
+	'settings.about.read.text':
+		'Open a file or paste text. For photos and scans, optical character recognition (OCR) reads the text in the image.',
+	'settings.about.detect': 'Find personal details',
+	'settings.about.detect.text':
+		'Rules recognise patterns such as email addresses and IBANs. A local AI model uses the surrounding words to find people, companies and places. You can add your own name lists and search patterns.',
+	'settings.about.review': 'Check the matches',
+	'settings.about.review.text':
+		'You choose what to mask. Places stay visible by default. In the example, we also selected the Places category. Check the preview and manually mark anything the app missed.',
+	'settings.about.save': 'Save a copy',
+	'settings.about.save.text':
+		'Your original stays unchanged. Absolute anonymisation selects all categories. unname also checks the copy for remaining clues such as dates and amounts.',
+	'settings.about.local': 'What stays on your device?',
+	'settings.about.offline':
+		'After setup, unname works offline. The app never sends your text or documents to a server or an AI service.',
+	'settings.about.storage':
+		'unname encrypts the copies of your original files in History and the separate translation table. If you save a file in a synced folder, your cloud service may upload it.',
+	'settings.about.warning': 'Check before sharing',
+	'settings.about.limits':
+		'unname can miss personal data and cannot guarantee anonymity. Even without a name, a rare occupation and a small town together can identify someone and reveal sensitive information about them.',
+	'settings.about.responsibility':
+		'Review the finished copy. You are responsible for what you share.',
+	'settings.about.technical': 'Technical details',
+	'settings.about.rules': 'Rules and context',
+	'settings.about.rules.text':
+		'Microsoft Presidio and custom rules use regular expressions (regex), check digits and nearby words. For example, “Phone” before a number helps distinguish it from an order number.',
+	'settings.about.models': 'Local language models',
+	'settings.about.models.text':
+		'GLiNER (urchade/gliner_multi_pii-v1) looks for people, companies and places. It processes long texts in overlapping sections and runs on the CPU using ONNX Runtime. spaCy checks parts of speech and can take over detection. The optional second opinion uses a fine-tuned version of intfloat/multilingual-e5-small to assess uncertain matches.',
+	'settings.about.vault': 'Codes and encryption',
+	'settings.about.vault.text':
+		'unname generates codes using a local key and HMAC-SHA256. This gives the same name the same code each time. To restore the original, the app needs the translation table, which it encrypts with AES-256-GCM.',
 	'settings.never': 'never',
 	'settings.follows': 'coming soon',
 	'settings.bundled': 'included',
@@ -979,7 +1022,7 @@ export const en: Record<MessageKey, Message> = {
 		'Downloading from the internet is switched off. You can install a model package under Models & storage.',
 	'settings.languages.countries': 'Countries for numbers and IDs',
 	'settings.languages.countries.text':
-		'Tax, social security and ID numbers depend on the country, not the language: an English contract from Vienna contains Austrian numbers.',
+		'Choose countries for phone numbers, tax IDs and bank details. You can check for US numbers even in a German invoice.',
 	'settings.languages.countries.last': 'At least one country stays switched on.',
 	'settings.country.DE': 'Germany',
 	'settings.country.AT': 'Austria',

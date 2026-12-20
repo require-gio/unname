@@ -49,10 +49,10 @@ def test_factory_enables_all_requested_types_except_plz() -> None:
     assert "DE_PLZ" not in entities
 
 
-def test_phone_recognizer_configured_only_for_de_and_at() -> None:
+def test_phone_recognizer_uses_all_supported_countries_by_default() -> None:
     recognizer = _recognizer_for(create_deterministic_recognizers(), "PHONE_NUMBER")
     assert isinstance(recognizer, PhoneRecognizer)
-    assert recognizer.supported_regions == ("DE", "AT")
+    assert recognizer.supported_regions == ("DE", "AT", "US")
 
     assert _matched_texts(recognizer, "DE +49 30 123456, AT +43 1 2345678")
 

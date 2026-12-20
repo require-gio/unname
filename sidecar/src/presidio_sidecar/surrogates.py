@@ -62,9 +62,24 @@ def invented_number(entity_type: str, value: str, random: Random) -> str | None:
     if entity_type == "URL":
         path = "".join(random.choice(_LETTERS.lower() + _DIGITS) for _ in range(8))
         return f"https://example.com/{path}"
+    if entity_type == "US_ZIP" and re.fullmatch(r"[0-9]{5}", value):
+        # A ZIP+4 stays recognizable while providing enough digits for restore.
+        value += "-0000"
     if entity_type not in _KEPT_PARTS and not any(character.isdigit() for character in value):
         return None
     invented = _same_shape(entity_type, value, random)
+    # An invented routing number must fail the ABA checksum even if the
+    # source itself was marked manually. The last digit has weight one.
+    if entity_type == "ABA_ROUTING_NUMBER":
+        digits = [int(c) for c in invented if c.isdigit()]
+        if (
+            len(digits) == 9
+            and sum(n * w for n, w in zip(digits, (3, 7, 1) * 3, strict=True)) % 10 == 0
+        ):
+            return invented[:-1] + str((digits[-1] + 1) % 10)
+    if entity_type in {"US_SSN", "US_ITIN", "US_TIN", "US_EIN"} and invented[0].isdigit():
+        # Keep punctuation but never issue a plausible personal tax number.
+        return "00" + invented[2:] if entity_type == "US_EIN" else "000" + invented[3:]
     return _without_valid_luhn(invented) if entity_type == "CREDIT_CARD" else invented
 
 

@@ -41,6 +41,7 @@ from presidio_sidecar.processing import (
 from presidio_sidecar.registry import MasterDataRegistry, RegistrySources
 from presidio_sidecar.registry_crypto import generate_registry_key
 from presidio_sidecar.residual_risk import ResidualRiskStatus
+from presidio_sidecar.us_recognizers import UsInvoiceRecognizer
 from presidio_sidecar.vault import TokenVault
 
 
@@ -238,6 +239,13 @@ CUSTOM_RECOGNIZER_CASES: tuple[
         "Hauptstraße 12",
         "Anschrift: äHauptstraße 12",
         "Anschrift: Hauptstraße 12ö",
+    ),
+    (
+        UsInvoiceRecognizer(),
+        "SSN: 234-56-7812",
+        "234-56-7812",
+        "SSN: X234-56-7812",
+        "SSN: 234-56-7812X",
     ),
 )
 

@@ -59,12 +59,15 @@ _FOREIGN_NUMBER_STEMS = (
     "invoice",
     "item",
     "order",
+    "po",
+    "part",
+    "product",
 )
 FOREIGN_NUMBER_LABELS = frozenset(
-    stem + suffix for stem in _FOREIGN_NUMBER_STEMS for suffix in _NUMBER_SUFFIXES
+    stem + suffix for stem in _FOREIGN_NUMBER_STEMS for suffix in (*_NUMBER_SUFFIXES, "id")
 )
 #: Types that a foreign number label disproves.
-NUMBER_ENTITY_TYPES = frozenset({"PHONE_NUMBER", "DE_TAX_NUMBER", "DE_TAX_ID"})
+NUMBER_ENTITY_TYPES = frozenset({"PHONE_NUMBER", "DE_TAX_NUMBER", "DE_TAX_ID", "US_SSN", "US_ITIN"})
 
 #: German street suffixes – a closed word formation, not a list of individual values.
 #: The address recognizer builds its pattern from these.
@@ -134,10 +137,9 @@ def apply_rule_context(
     if is_number_fragment(text, finding):
         return None
     tokens, label_tokens = _preceding_tokens(text, finding.start)
-    label = "".join(label_tokens[-2:])
-    if finding.entity_type in NUMBER_ENTITY_TYPES and (
-        label in FOREIGN_NUMBER_LABELS
-        or (label_tokens and label_tokens[-1] in FOREIGN_NUMBER_LABELS)
+    # "P.O. Number" consists of three tokens, "PO #" of one.
+    if finding.entity_type in NUMBER_ENTITY_TYPES and any(
+        "".join(label_tokens[i:]) in FOREIGN_NUMBER_LABELS for i in range(len(label_tokens))
     ):
         return None
 

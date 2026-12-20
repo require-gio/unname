@@ -28,9 +28,11 @@ If you used codes, paste the reply into unname to put the original details back.
 
 ## What can I use it with?
 
-- German and English documents, including numbers and IDs used in Germany and Austria.
+- German and English documents, including numbers and IDs used in Germany, Austria and the US.
 - PDFs, Word documents (.docx), Excel workbooks (.xlsx), CSV, plain text and Markdown.
 - Scanned PDFs and photos (.jpg or .png). Each file can be up to 50 MB.
+
+For US invoices, turn on **USA** under **Settings → Document languages → Countries for numbers and IDs**. This checks for US phone numbers, postal addresses, tax IDs and bank details. New installations include the USA by default. Existing country selections stay as saved.
 
 ## What stays on my computer?
 

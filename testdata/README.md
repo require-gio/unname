@@ -7,7 +7,7 @@ missing real, previously pseudonymized corpus are documented under
 
 ## Regression cases
 
-[`regression/`](regression/) holds extracted texts of real documents in which
+[`regression/`](regression/) includes extracted texts of real documents in which
 person and company data have been replaced; line structure and number shapes
 stay unchanged, because detection depends on exactly those.
 
@@ -25,8 +25,12 @@ stay unchanged, because detection depends on exactly those.
   recognition the whole file is rejected; with it, every page contributes its
   part. The test builds the fixture itself, with invented values; tested in
   `sidecar/tests/test_regression_invoice_scan.py`.
+- [`us-invoice.txt`](regression/us-invoice.txt) is a synthetic US invoice with
+  billing and shipping addresses, a customer number and ACH payment details.
+  `sidecar/tests/test_us_invoices.py` checks that masking and restoration
+  preserve the invoice number, purchase order, SKU, amounts and payment terms.
 
-The file names and the document text are German data and stay as they are.
+Keep the file names and document text in their original language.
 
 ## Layout corpus
 
