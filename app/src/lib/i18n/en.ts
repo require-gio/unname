@@ -979,7 +979,7 @@ export const en: Record<MessageKey, Message> = {
 		'Downloading from the internet is switched off. You can install a model package under Models & storage.',
 	'settings.languages.countries': 'Countries for numbers and IDs',
 	'settings.languages.countries.text':
-		'Tax, social security and ID numbers depend on the country, not the language: an English contract from Vienna contains Austrian numbers.',
+		'Choose countries for phone numbers, tax IDs and bank details. You can check for US numbers even in a German invoice.',
 	'settings.languages.countries.last': 'At least one country stays switched on.',
 	'settings.country.DE': 'Germany',
 	'settings.country.AT': 'Austria',

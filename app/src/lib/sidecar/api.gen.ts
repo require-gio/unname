@@ -957,7 +957,7 @@ export interface MaskingDefaults {
  * ``languages``: languages to check documents in; the first is the default
  * for sections without a detectable language. ``per_paragraph``:
  * detect language per paragraph instead of once per document.
- * ``countries``: numeric IDs and IDs of countries to recognize –
+ * ``countries``: countries whose phone and ID formats are recognized –
  * independent of language. ``placeholders_in_document_language``:
  * placeholders and invented names in the paragraph's language instead of the app's.
  *
@@ -973,7 +973,7 @@ export interface DocumentLanguageSettings {
 	/**
 	 * @minItems 1
 	 */
-	countries?: ['DE' | 'AT', ...('DE' | 'AT')[]];
+	countries?: ['DE' | 'AT' | 'US', ...('DE' | 'AT' | 'US')[]];
 	placeholders_in_document_language?: boolean;
 }
 /**

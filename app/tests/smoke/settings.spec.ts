@@ -248,10 +248,14 @@ test('Document languages: per paragraph, languages, load language pack, countrie
 		settings.getByRole('switch', { name: 'Dokumente auf Deutsch prüfen' })
 	).toBeDisabled();
 
-	// Countries: disable Austria, keep Germany as last.
+	// US formats can be selected independently of the English language pack.
 	await expect(settings.getByText('Schweiz (folgt)')).toBeVisible();
+	await settings.getByRole('button', { name: 'USA', exact: true }).click();
+	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE', 'AT'] } });
 	await settings.getByRole('button', { name: 'Österreich' }).click();
 	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE'] } });
+	await settings.getByRole('button', { name: 'USA', exact: true }).click();
+	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE', 'US'] } });
 
 	await settings
 		.getByRole('switch', {

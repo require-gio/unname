@@ -67,3 +67,64 @@ Business
 Components
 Agents
 Skills
+# Invoices, remittance slips and bank transfer instructions.
+Bill To
+Ship To
+Remit To
+Sold To
+Pay To
+Billing
+Address
+Remittance
+Remit
+Ship
+Payable
+Accounts
+Receivable
+Due
+Balance
+Paid
+Terms
+Method
+Instructions
+Description
+Unit
+Unit Price
+USB
+Hard Drive
+Flash Drive
+Rate
+Qty
+Discount
+Tax
+Social Security
+Employer Identification
+Taxpayer
+Passport
+License
+Licence
+Fees
+Freight
+Handling
+Amount Due
+Net
+Routing
+Account
+Number
+Bank
+ACH
+ABA
+EIN
+FEIN
+SSN
+ITIN
+TIN
+ZIP
+Code
+ID
+SKU
+PO
+USD
+Phone
+Fax
+Email

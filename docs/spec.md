@@ -277,7 +277,12 @@ structured data, always active:
 - Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum),
   `DE_TAX_NUMBER`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_SOCIAL_SECURITY`,
   `DE_HEALTH_INSURANCE`, `DE_KFZ`, `DE_HANDELSREGISTER`, `DE_PLZ`
-- `PhoneRecognizer` with `supported_regions=["DE","AT"]`
+- `PhoneRecognizer` uses the selected regions, initially DE, AT and US.
+- US invoice rules recognize street addresses, PO boxes, ZIP codes with a
+  state or field label, and labelled tax, identity and bank numbers. The
+  recognizer validates ABA checksums. Only the distinctive hyphenated SSN
+  and ITIN formats can match personal tax numbers without a label. Invoice,
+  order and product labels suppress ambiguous phone and tax number matches.
 
 > **`DE_PLZ`:** base confidence is **0.05** according to the Presidio docs,
 > with an explicit warning about a high false-positive risk; usable only with
@@ -340,7 +345,7 @@ names, field labels, placeholders and invented names; German and English ship.
   (then one language per document).
 - **Countries independent of language:** tax, social security and ID numbers
   belong to the country. An English contract from Vienna contains Austrian
-  numbers. Shipped: DE, AT; CH, UK and US follow.
+  numbers. DE, AT and US are available. CH and UK are planned.
 - **Placeholders in the language of the paragraph:** an English paragraph gets
   `[Company]`, a German one `[Firma]`. Codes are language-independent.
 
@@ -459,14 +464,14 @@ to the classified types (`ENTITY_MINIMUM_LEVEL`).
 
 | Category | Types | Former level | Default |
 |---|---|---|---|
-| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
+| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
 | Names | `PERSON` | 2 | on |
 | Addresses | `ADDRESS`, `STREET_ADDRESS` | 2 | on |
 | Phone & email | `PHONE_NUMBER`, `EMAIL_ADDRESS`, `IP_ADDRESS` | 2 | on |
 | Customer & case numbers | `CUSTOMER_NUMBER`, `CASE_NUMBER`, `DE_KFZ`, custom patterns | 2 | on |
 | Web addresses | `URL` | 3 | off |
 | Companies | `ORGANIZATION`, `DE_HANDELSREGISTER`, `AT_FIRMENBUCH` | 3 | off |
-| Places *(circumstances)* | `LOCATION`, `DE_PLZ` | 3 | off |
+| Places *(circumstances)* | `LOCATION`, `DE_PLZ`, `US_ZIP` | 3 | off |
 | Dates *(circumstances)* | `DATE_TIME` | 3 | off |
 | Other attributes *(circumstances)* | `NRP`, `JOB_TITLE`, `PROFESSION`, `OTHER` | 3 | off |
 
@@ -1064,11 +1069,11 @@ network identical to the reference image, the CSP blocks `font-src` outside
    suspicion check, review with questions, saving as a commit, restoring,
    settings.
 2. **Models, languages, second opinion (done):** download with checksum and
-   package file, document languages DE/EN, countries DE/AT, local classifier.
+   package file, document languages DE/EN, countries DE/AT/US, local classifier.
 3. **Acceptance (open):** network capture, limit device, real corpus (A-12,
    A-14, A-22); hosting the models under an organization of our own with a
    mirror; secret in the OS keychain.
-4. **More countries:** CH, UK, US with recognizers and negative tests.
+4. **More countries.** Add recognizers and negative tests for CH and UK.
 5. **GPU:** measurement per hardware class, batch sizes.
 6. **Enterprise:** signed templates, central distribution through Intune/Jamf,
    offline operation stays possible.

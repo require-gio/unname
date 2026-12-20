@@ -48,6 +48,13 @@ _SOFTWARE_VERSION = re.compile(
 )
 
 _DATE_TIME_PATTERNS = (
+    # Month-first dates with a day above 12 are missed by the day-first pattern.
+    re.compile(r"(?<!\w)(?:0?[1-9]|1[0-2])[/-](?:1[3-9]|2\d|3[01])[/-](?:19|20)?\d{2}(?!\w)"),
+    re.compile(
+        r"(?<!\w)(?:January|February|March|April|May|June|July|August|September|"
+        r"October|November|December)\s+(?:0?[1-9]|[12]\d|3[01]),?\s+(?:19|20)\d{2}(?!\w)",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"(?<!\w)(?:0?[1-9]|[12]\d|3[01])[./-]"
         r"(?:0?[1-9]|1[0-2])[./-](?:19|20)?\d{2}(?!\w)"
@@ -66,6 +73,7 @@ _DATE_TIME_PATTERNS = (
 )
 
 _AMOUNT_QUANTITY_PATTERNS = (
+    re.compile(r"(?:\$|\bUSD\b)[ \t]*\d+(?:,\d{3})*(?:\.\d{2})?(?!\w)", re.IGNORECASE),
     re.compile(
         r"(?<!\w)(?:\d{1,3}(?:[.\s]\d{3})*|\d+)(?:,\d{1,2})?"
         r"\s*(?:€|EUR|USD|CHF)(?!\w)",
@@ -80,6 +88,12 @@ _AMOUNT_QUANTITY_PATTERNS = (
 )
 
 _REFERENCE_NUMBER_PATTERNS = (
+    re.compile(
+        r"\b(?:invoice|purchase[ \t]+order|order|p\.?o\.?|sku|tracking)(?!\w)"
+        r"(?:[ \t]+(?:number|no\.?|id))?[ \t]*+#?:?[ \t]*"
+        r"(?=[A-Z0-9./-]{0,39}\d)[A-Z0-9][A-Z0-9./-]{2,39}\b",
+        re.IGNORECASE,
+    ),
     re.compile(
         r"(?<!\w)(?:Artikel|Art\.?|Vertrag|Vorgang|Akte|Aktenzeichen|"
         r"Rechnung|Auftrag|Bestellung|Sendung|Ticket)"
@@ -143,6 +157,7 @@ _LOCATION_PATTERNS = (
         r"(?<!\w)(?:PLZ|Postleitzahl)\s*:?\s*\d{4,5}(?!\w)",
         re.IGNORECASE,
     ),
+    re.compile(r"\bZIP(?:[ -]?Code|\+4)?\s*+:?\s*\d{5}(?:-\d{4})?\b", re.IGNORECASE),
     re.compile(r"(?<!\w)(?:A-|D-)\d{4,5}\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß.' -]{2,40}(?!\w)"),
 )
 
@@ -161,6 +176,7 @@ _ENTITY_CLASS = {
     "DATE_TIME": ResidualRiskClass.DATE_TIME,
     "LOCATION": ResidualRiskClass.LOCATION_REGION,
     "DE_PLZ": ResidualRiskClass.LOCATION_REGION,
+    "US_ZIP": ResidualRiskClass.LOCATION_REGION,
     "ADDRESS": ResidualRiskClass.LOCATION_REGION,
     "STREET_ADDRESS": ResidualRiskClass.LOCATION_REGION,
     "NRP": ResidualRiskClass.RARE_TERM,

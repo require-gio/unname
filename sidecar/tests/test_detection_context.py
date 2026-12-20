@@ -26,6 +26,22 @@ def _finding(text: str, value: str, entity_type: str, score: float) -> Finding:
 
 
 @pytest.mark.parametrize(
+    ("label", "value", "entity"),
+    [
+        ("P.O. Number: ", "2125550123", "PHONE_NUMBER"),
+        ("SKU #: ", "2125550123", "PHONE_NUMBER"),
+        ("Invoice ID: ", "234-56-7812", "US_SSN"),
+        ("Part #: ", "912-71-2345", "US_ITIN"),
+    ],
+)
+def test_us_business_references_override_ambiguous_numbers(
+    label: str, value: str, entity: str
+) -> None:
+    text = label + value
+    assert apply_rule_context(text, _finding(text, value, entity, 0.85), ()) is None
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Tel: 050123/154-100",

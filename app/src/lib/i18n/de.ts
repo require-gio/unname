@@ -1026,7 +1026,7 @@ export const de = {
 		'Laden aus dem Internet ist abgeschaltet. Ein Modellpaket installieren Sie unter Modelle & Speicher.',
 	'settings.languages.countries': 'Länder für Nummern und Ausweise',
 	'settings.languages.countries.text':
-		'Steuer-, Sozialversicherungs- und Ausweisnummern hängen am Land, nicht an der Sprache: Ein englischer Vertrag aus Wien enthält österreichische Nummern.',
+		'Wählen Sie Länder für Telefonnummern, Steuer-IDs und Bankdaten. So erkennen Sie US-Nummern auch in einer deutschen Rechnung.',
 	'settings.languages.countries.last': 'Mindestens ein Land bleibt eingeschaltet.',
 	'settings.country.DE': 'Deutschland',
 	'settings.country.AT': 'Österreich',

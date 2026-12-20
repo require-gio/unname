@@ -143,8 +143,8 @@ Whatever these checks find should be fixed and covered by a test.
   `package-smoke.yml`, `bundle-inputs.yml`) from the PyTorch snapshot to the ONNX
   folder, checked against `models.lock.json`; and run the recall gate with the
   real model in CI.
-- **More countries**: CH, UK, US, with recognizers, negative tests, field names
-  and phone regions.
+- **More countries**. Add recognizers, negative tests, field names and phone
+  regions for CH and UK.
 - **Cleanup without behavior change**: remove the remaining profile helpers of
   the old UI (`Profile.apply_defaults`, `assert_export_allowed`, `validate_mode`)
   with their tests, and move the Starlette constants

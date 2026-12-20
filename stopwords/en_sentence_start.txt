@@ -45,3 +45,9 @@ Invoice
 Order
 Date
 Total
+# A heading may be followed directly by the recipient's name.
+Sold
+Pay
+Make
+Checks
+Attn

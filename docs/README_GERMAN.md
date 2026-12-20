@@ -28,9 +28,11 @@ Haben Sie Codes verwendet? Fügen Sie die Antwort in unname ein, um die ursprün
 
 ## Welche Dokumente eignen sich?
 
-- Deutsche und englische Dokumente, auch mit Nummern und Kennungen aus Deutschland und Österreich.
+- Deutsche und englische Dokumente, auch mit Nummern und Kennungen aus Deutschland, Österreich und den USA.
 - PDF, Word (.docx), Excel (.xlsx), CSV, einfacher Text und Markdown.
 - Gescannte PDFs und Fotos (.jpg oder .png). Jede Datei darf bis zu 50 MB groß sein.
+
+Aktivieren Sie für US-Rechnungen unter **Einstellungen → Dokumentsprachen → Länder für Nummern und Ausweise** die **USA**. Damit prüft unname US-Telefonnummern, Postanschriften, Steuernummern und Bankverbindungen. Bei Neuinstallationen sind die USA bereits ausgewählt. Ihre bisherige Länderauswahl bleibt erhalten.
 
 ## Was bleibt auf meinem Computer?
 

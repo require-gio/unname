@@ -31,6 +31,7 @@ from pydantic import (
 )
 
 from .catalog import CATEGORY_IDS, STYLES, default_category_ids, locked_category_ids
+from .languages import COUNTRIES, Country
 
 SCHEMA_VERSION: Final = 3
 
@@ -84,14 +85,14 @@ class DocumentLanguageSettings(_Section):
     ``languages``: languages to check documents in; the first is the default
     for sections without a detectable language. ``per_paragraph``:
     detect language per paragraph instead of once per document.
-    ``countries``: numeric IDs and IDs of countries to recognize –
+    ``countries``: countries whose phone and ID formats are recognized –
     independent of language. ``placeholders_in_document_language``:
     placeholders and invented names in the paragraph's language instead of the app's.
     """
 
     languages: tuple[Literal["de", "en"], ...] = Field(default=("de", "en"), min_length=1)
     per_paragraph: bool = True
-    countries: tuple[Literal["DE", "AT"], ...] = Field(default=("DE", "AT"), min_length=1)
+    countries: tuple[Country, ...] = Field(default=COUNTRIES, min_length=1)
     placeholders_in_document_language: bool = True
 
     @field_validator("languages")
@@ -102,7 +103,7 @@ class DocumentLanguageSettings(_Section):
     @field_validator("countries")
     @classmethod
     def _countries_in_order(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(item for item in ("DE", "AT") if item in set(value))
+        return tuple(item for item in COUNTRIES if item in set(value))
 
 
 class SecondOpinionSettings(_Section):

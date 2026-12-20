@@ -1,0 +1,29 @@
+INVOICE
+Northwind Outfitters LLC
+Invoice #: INV-2026-0815
+Invoice Date: 07/24/2026
+Due Date: August 23, 2026
+Purchase Order #: 2125550123
+Customer #: C-783420
+
+Bill To:
+Jordan Rivera
+1234 W Maple St., Apt 5B
+Portland, OR 97205-1234
+Phone: (503) 555-0142
+Email: jordan.rivera@example.com
+
+Ship To:
+P.O. Box 782
+Austin, TX 78701
+
+Item Description    Qty    Unit Price    Amount
+SKU: 123456789      1      $1,200.00     $1,200.00
+Sales Tax: $96.00
+Total Due: $1,296.00
+Payment Terms: Net 30
+
+Remit To:
+Federal Tax ID: 12-3456789
+ACH Routing Number: 021000021
+Bank Account #: 004567891234
