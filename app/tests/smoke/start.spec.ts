@@ -297,23 +297,27 @@ test('Adjust masking changes example and default', async ({ context, page }) => 
 	const { capture } = await harness(context);
 	await open(page);
 
-	await expect(page.getByRole('heading', { name: 'Pseudonymisierung' })).toBeVisible();
+	const heading = page.getByRole('heading', { level: 2, name: /^Maskierung:/ });
+	await expect(heading).toHaveText('Maskierung: Pseudonymisierung');
 	await page.getByRole('button', { name: 'Maskierung anpassen' }).click();
+	const hint = 'Gilt für alles Neue – beim Prüfen umstellbar.';
+	await expect(page.getByText(hint)).toHaveCount(0);
 	const all = page.getByRole('switch', { name: 'Absolute Anonymisierung' });
 	await expect(all).toHaveCount(0);
 	await page.getByRole('button', { name: 'Maskierungsarten erklären' }).click();
 	const note = page.getByRole('note');
-	await expect(note).toContainText('Pseudonymisierung');
-	await expect(note).toContainText('Anonymisierung');
+	await expect(note.getByRole('paragraph')).toHaveText([/Pseudonymisierung.*Anonymisierung/, hint]);
 	await note.click();
 	await expect(note).toHaveCount(0);
 	await page.getByRole('radio', { name: /^Anonymisierung/ }).click();
 	await expect(all).toBeVisible();
 
-	await expect(page.getByRole('heading', { name: 'Anonymisierung' })).toBeVisible();
+	await expect(heading).toHaveText('Maskierung: Anonymisierung');
 	await expect
 		.poll(() => capture.requests.find((a) => a.method === 'PUT')?.body)
 		.toEqual({ masking: { ...STANDARD, method: 'irreversible', style: 'placeholder' } });
+	await all.click();
+	await expect(heading).toHaveText('Maskierung: Absolute Anonymisierung');
 });
 
 test('Sidebar collapses and stays; "?" shows notices', async ({ context, page }) => {

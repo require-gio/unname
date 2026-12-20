@@ -102,6 +102,7 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Masking', exact: true })).toBeVisible();
 	// English UI is fully functional, including the home page behind the dialog.
+	await expect(page.getByRole('heading', { name: 'Masking: Pseudonymisation' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Adjust masking' })).toBeVisible();
 	const puts = capture.requests.filter((a) => a.path === '/settings' && a.method === 'PUT');
 	expect(puts.map((a) => a.body)).toEqual([
