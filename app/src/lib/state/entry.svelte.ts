@@ -506,7 +506,7 @@ class EntryViewModel {
 				const findings = await fetchFindings(connection, file.id);
 				if (generation !== this.#generation) return;
 				file.findings = findings;
-				file.status = fromSaved(this.entry?.review?.[file.id], findings.findings);
+				file.status = fromSaved(this.entry?.review?.[file.id], findings.findings, findings.text);
 				void this.#loadLayout(connection, file, generation);
 			} catch {
 				if (generation === this.#generation) file.ladefehler = true;

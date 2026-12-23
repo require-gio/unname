@@ -155,6 +155,26 @@ def normalize_value(value: str) -> str:
     return normalized
 
 
+def shows_original(invented: str, value: str) -> bool:
+    """Whether an invented value contains the original: "Erika Schneider" for "Schneider"."""
+
+    original = re.escape(normalize_value(value))
+    return re.search(rf"(?<!\w){original}(?!\w)", normalize_value(invented)) is not None
+
+
+def telling_parts(entity_type: str, value: str) -> tuple[str, ...]:
+    """The value and, for a person, each name in it.
+
+    "Peter Schneider" would still show the surname of "Anna Schneider".
+    """
+
+    return (value, *re.findall(r"\w+", value)) if entity_type == "PERSON" else (value,)
+
+
+def _keeps_original(invented: str, entity_type: str, value: str) -> bool:
+    return any(shows_original(invented, part) for part in telling_parts(entity_type, value))
+
+
 def normalize_entity_type(entity_type: str) -> str:
     if not isinstance(entity_type, str):
         raise TypeError("Entitaetstyp muss Text sein.")
@@ -191,6 +211,7 @@ class TokenVault:
         self.mapping_path = self.state_directory / "token-vault.sqlite.enc"
         self._secret = _load_or_create_secret(self.secret_path)
         self._mapping: _EncryptedSqliteMapping | None = None
+        self._fakers: dict[str, Faker] = {}
         self._lock = threading.RLock()
 
     @property
@@ -253,7 +274,7 @@ class TokenVault:
         same surrogate, causing a conflict only at commit time.
 
         ``clashes`` tells whether a candidate contains an original of the document.
-        That would look like a leak to the export check and block saving. It is a
+        Readers could not tell it from a value that was overlooked. It is a
         preference: if no free value turns up, a clashing surrogate is better than
         none. A stored surrogate is returned even if it clashes with this document.
         """
@@ -269,9 +290,9 @@ class TokenVault:
                 surrogate = self._generate_surrogate(
                     pending.entity_type, pending.token, attempt, value, language
                 )
-                if normalize_value(surrogate) == pending.normalized_value:
-                    continue
                 if clashes is not None and attempt < 50 and clashes(surrogate):
+                    continue
+                if _keeps_original(surrogate, pending.entity_type, value):
                     continue
                 if taken.get(surrogate, pending.token) != pending.token:
                     continue
@@ -366,7 +387,7 @@ class TokenVault:
 
             for attempt in range(100):
                 surrogate = self._generate_surrogate(entity, token, attempt, value)
-                if normalize_value(surrogate) == normalize_value(value):
+                if _keeps_original(surrogate, entity, value):
                     continue
                 if mapping.surrogate_available(surrogate, token=token):
                     try:
@@ -576,7 +597,10 @@ class TokenVault:
         locale = PACKS.get(language, PACKS["de"]).faker_locale
         if uses_us_format(entity_type, value):
             locale = "en_US"
-        fake = Faker(locale)
+        # Creating a Faker takes much longer than a name, and a table needs thousands.
+        if locale not in self._fakers:
+            self._fakers[locale] = Faker(locale)
+        fake = self._fakers[locale]
         fake.seed_instance(seed)
         if entity_type == "PERSON":
             return f"{fake.first_name()} {fake.last_name()}"

@@ -83,6 +83,9 @@ question. How far the search goes depends on the value:
 - The PDF residual-text check uses these rules too (`value_matching.py`). What the
   search leaves readable on purpose, the check has to accept. Otherwise the
   document could not be saved.
+- The check also accepts a value inside inserted text: an invented name from an
+  earlier document can contain a name from this one, such as "Klaus" in
+  "Klaus-Jürgen Lindner". One occurrence more than was inserted stops the save.
 - If a repetition is only part of a word, the second opinion judges the whole
   word: "Klausel" rather than "Klaus". With the default policy, its "keep" stays
   a suggestion, as for every repetition of a recognized value.

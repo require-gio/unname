@@ -8,6 +8,7 @@ and returns a full, content-free processing log alongside the cleaned text.
 from __future__ import annotations
 
 import hashlib
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -47,6 +48,8 @@ from .vault import (
     canonical_rank,
     normalize_entity_type,
     normalize_value,
+    shows_original,
+    telling_parts,
 )
 
 
@@ -749,14 +752,12 @@ class _Staging:
 
         self._by_token: dict[str, PendingMapping] = {}
         self.reserved_surrogates: dict[str, str] = {}
-        #: Longer originals practically never occur inside an invented value, except
-        #: dates. A single character would rule out almost every one.
+        #: A single character would rule out almost every invented value.
         self._originals = frozenset(
             compact
-            for entity_type, compact in (
-                (entity_type, _compact(value)) for entity_type, value in originals
-            )
-            if 2 <= len(compact) <= 6 or entity_type == "DATE_TIME"
+            for entity_type, value in originals
+            for part in telling_parts(entity_type, value)
+            if len(compact := _compact(part)) > 1
         )
         self._original_lengths = frozenset(map(len, self._originals))
 
@@ -806,8 +807,11 @@ class _Staging:
         surrogate = self._by_token[token].surrogate
         assert surrogate is not None
         # An invented date stored for an earlier document can be a real date in this
-        # one. Both would look the same here, so the code takes its place.
-        if pending.entity_type == "DATE_TIME" and self.clashes(surrogate):
+        # one. Both would look the same here, so the code takes its place. The same goes
+        # for a name that an earlier version stored although it contains the original.
+        if shows_original(surrogate, pending.canonical) or (
+            pending.entity_type == "DATE_TIME" and self.clashes(surrogate)
+        ):
             return token
         return surrogate
 
@@ -881,8 +885,11 @@ class TextProcessor:
         unresolved_suspicion_count = 0
         unresolved_suspicion_entities = Counter[str]()
         _validate_manual_corrections(catalog, decisions)
+        replaced_by_mark = _replaced_by_mark(catalog, decisions)
 
         for finding_id_value, entry in catalog.items():
+            if finding_id_value in replaced_by_mark:
+                continue
             finding, kind, entity_type = entry.finding, entry.kind, entry.entity_type
             decision = decisions.get(finding_id_value)
             accepted = kind is FindingKind.CONFIRMED
@@ -972,7 +979,9 @@ class TextProcessor:
                     replace(source, finding=finding, finding_id=finding_id_value, kind=entry.kind)
                 )
 
-        repetitions = _manual_repetitions(text, selected, catalog, decisions)
+        marks = [item for item in selected if catalog[item.finding_id].manual]
+        selected = _with_marks_merged(text, selected, marks)
+        repetitions = _manual_repetitions(text, selected, marks, catalog, decisions)
         for item in repetitions:
             manual_applied[item.entity_type] += 1
         selected.extend(repetitions)
@@ -1250,6 +1259,30 @@ def _validate_manual_corrections(
             )
 
 
+def _replaced_by_mark(
+    catalog: Mapping[str, _CatalogEntry],
+    decisions: Mapping[str, ReviewDecision],
+) -> frozenset[str]:
+    """Findings inside a mark, which already decides about the whole place.
+
+    "Detect again" can find what the user had marked before.
+    """
+
+    marks = sorted(
+        (entry.finding.start, entry.finding.end) for entry in catalog.values() if entry.manual
+    )
+    starts = [start for start, _ in marks]
+    replaced: set[str] = set()
+    for identifier, entry in catalog.items():
+        index = bisect_right(starts, entry.finding.start) - 1
+        if entry.manual or index < 0 or entry.finding.end > marks[index][1]:
+            continue
+        decision = decisions.get(identifier)
+        if decision is None or decision.action is not ReviewAction.REJECT:
+            replaced.add(identifier)
+    return frozenset(replaced)
+
+
 def _should_handle(
     entity_type: str,
     level: ProtectionLevel,
@@ -1275,6 +1308,51 @@ def _reversibility_for(
     return Reversibility.NONE
 
 
+def _with_marks_merged(
+    text: str,
+    selected: list[_SelectedFinding],
+    marks: Sequence[_SelectedFinding],
+) -> list[_SelectedFinding]:
+    """Mask a mark and the findings it overlaps as one place.
+
+    "Detect again" can find "Anna Weber" where the user had marked "Weber" or
+    "Weber GmbH" before. Two replacements cannot share a place, and dropping one would
+    leave a part readable. So the finding grows to include the mark. It keeps its ID,
+    and the user can still decide about it.
+    """
+
+    if not marks:
+        return selected
+    manual = {item.finding_id for item in marks}
+    groups: list[list[_SelectedFinding]] = []
+    reach = 0
+    for item in sorted(selected, key=lambda item: (item.finding.start, item.finding.end)):
+        if item.finding.start < reach:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+        reach = max(reach, item.finding.end)
+
+    grown: dict[str, _SelectedFinding] = {}
+    included: set[str] = set()
+    for group in groups:
+        findings = [item for item in group if item.finding_id not in manual]
+        if not findings or len(findings) == len(group):
+            continue
+        place = findings[0]
+        included.update(item.finding_id for item in group if item is not place)
+        start = group[0].finding.start
+        end = max(item.finding.end for item in group)
+        if (place.finding.start, place.finding.end) != (start, end):
+            grown[place.finding_id] = replace(
+                place,
+                finding=replace(place.finding, start=start, end=end, text=text[start:end]),
+            )
+    return [
+        grown.get(item.finding_id, item) for item in selected if item.finding_id not in included
+    ]
+
+
 #: Detector for occurrences that trigger a manual entry.
 MANUAL_REPETITION_DETECTOR: Final = "review_repetition"
 
@@ -1282,6 +1360,7 @@ MANUAL_REPETITION_DETECTOR: Final = "review_repetition"
 def _manual_repetitions(
     text: str,
     selected: Sequence[_SelectedFinding],
+    marks: Sequence[_SelectedFinding],
     catalog: Mapping[str, _CatalogEntry],
     decisions: Mapping[str, ReviewDecision],
 ) -> list[_SelectedFinding]:
@@ -1298,16 +1377,18 @@ def _manual_repetitions(
 
     A mark can also cut a word in two: once "anna" is masked in "annahuber",
     "huber" stands alone. If that is a value of the review, it is masked as well.
+
+    ``marks`` includes those that became part of a finding. Their values still count,
+    or the other occurrences would become readable again after a new detection.
     """
 
-    manual = [item for item in selected if catalog[item.finding_id].manual]
-    if not manual:
+    if not marks:
         return []
     sources: dict[str, _SelectedFinding] = {}
     # If part of a word or number was marked too, that stricter search applies to
     # the value, regardless of the order of selection.
     rules: dict[str, Repetition] = {}
-    for item in (*manual, *selected):
+    for item in (*marks, *selected):
         key = compact_value(text[item.finding.start : item.finding.end])
         sources.setdefault(key, item)
         rules[key] = max(item.repetition, rules.get(key, item.repetition))
@@ -1331,7 +1412,7 @@ def _manual_repetitions(
         if decision.action is ReviewAction.REJECT and identifier in catalog
     )
     added: list[_SelectedFinding] = []
-    cuts = {edge for item in manual for edge in (item.finding.start, item.finding.end)}
+    cuts = {edge for item in marks for edge in (item.finding.start, item.finding.end)}
     while cuts:
         free_text = without_findings(text, (item.finding for item in (*selected, *added)))
         fresh: list[_SelectedFinding] = []

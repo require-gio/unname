@@ -445,6 +445,13 @@ where codes disturb. The price: real and invented names can no longer be told
 apart in the result. So the label says "contains invented names", the review
 report notes it, and invented names are restored only on explicit request.
 
+A new invented name for a person contains no part of the real one. Invented names
+also avoid the other names masked in the document, unless a long table uses up
+almost all of them. Once stored, an invented name stays the same in every
+document, even if a later one masks a name that it contains. The PDF check
+accepts that ([detection.md](detection.md#repetitions)). Only a stored name that
+contains its own original gives way to a code.
+
 Numbers, IDs and access data get an invented value of the same shape instead of
 a name ([surrogates.py](../sidecar/src/presidio_sidecar/surrogates.py)). Short
 numbers are lengthened to at least six random characters, so that restoring does
@@ -801,7 +808,10 @@ Cancellation and "Back to overview" keep the overview open.
   "Extend spot". Within a file, a mark also masks the repetitions of its
   value, by the rules of 6.2 (stage 3). For example, marking house number 7
   leaves 17, A7 and 7,50 intact, and marking "Ben" leaves "haben" intact.
-  Marking part of a word or number masks this part everywhere.
+  Marking part of a word or number masks this part everywhere. A mark decides
+  about its whole place: it replaces the findings inside it. If a finding only
+  overlaps a mark, both are masked as one place. If that finding is kept, only
+  the mark is masked.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
   Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel
@@ -832,7 +842,8 @@ after a restart: the draft holds original, extraction and detection, so the
 originals need not be present anymore. Only entries from before drafts and files
 whose saved copy is no longer readable need the original once more ("Choose
 original"); the shell reads it again and reapplies the stored decisions, and if
-a file changed, the view says so.
+a file changed, the view says so. Marks behind the end of a shorter file are
+dropped.
 
 A saved entry stays a draft with exports. In review the button reads "Save
 again", the method can be switched between pseudonymisation and anonymisation, and
@@ -843,9 +854,10 @@ export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the
 detection of a file no longer matches the settings (languages, second opinion,
 text recognition, detection model), review offers "Detect again" – from the
-saved copy, never by itself; decisions stay where the spots stayed the same. For
-"Pseudonymisation", the card "Restore an AI answer" follows directly. It stays as
-long as one of the saves was reversible.
+saved copy, never by itself; decisions stay where the spots stayed the same,
+marks and corrected boundaries where the text did, whatever the new detection
+finds there. For "Pseudonymisation", the card "Restore an AI answer" follows
+directly. It stays as long as one of the saves was reversible.
 
 The **review report** appears in the app language and names the masking, the
 derived level, the counts, the residual risk, the label with its technical term,
