@@ -87,7 +87,7 @@ function notReplaced(
 function istReplaced(
 	finding: FindingOut,
 	input: SegmentInput,
-	angewandt: ReadonlySet<string> | null
+	angewandt: ReadonlyMap<string, AppliedFindingOut> | null
 ): boolean {
 	if (angewandt) return angewandt.has(finding.id);
 	const decision = input.status.decisions[finding.id];
@@ -136,7 +136,7 @@ export function originalSegments(input: SegmentInput): Segment[] {
 	const numbers = openNumbers(input.questions);
 	const without = korrigierte(input.status);
 	const angewandt = input.result
-		? new Set(input.result.applied_findings.map((item) => item.finding_id))
+		? new Map(input.result.applied_findings.map((item) => [item.finding_id, item]))
 		: null;
 	const marken: Mark[] = [];
 	for (const finding of input.findings) {
@@ -146,7 +146,7 @@ export function originalSegments(input: SegmentInput): Segment[] {
 			end: finding.end,
 			id: finding.id,
 			type: finding.type,
-			category: categoryBy(finding)
+			category: angewandt?.get(finding.id)?.category ?? categoryBy(finding)
 		};
 		const number = numbers.get(finding.id);
 		if (number !== undefined) {
@@ -280,7 +280,8 @@ function replacement(
 	const basis = {
 		id: finding?.id ?? own?.id ?? item.finding_id,
 		type: item.entity_type,
-		category: finding ? categoryBy(finding) : (item.category ?? categoryForType(item.entity_type)),
+		// The sidecar decides: a name repeated from a masked company is masked as a company.
+		category: item.category ?? (finding ? categoryBy(finding) : categoryForType(item.entity_type)),
 		source
 	};
 	const number = finding ? numbers.get(finding.id) : undefined;

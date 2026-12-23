@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import unicodedata
 from bisect import bisect_left
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from time import monotonic
 
 import regex
 
+from ..catalog import CATEGORY_BY_ENTITY
 from ..languages import DEFAULT_DOCUMENT_LANGUAGE
 from ..value_matching import Repetition, is_repetition, repetition_rule
 from .models import DetectionResult, Finding, FindingSource, LanguageSegment
@@ -390,7 +391,9 @@ def _expand_duplicate_suspicions(
     occupied = (*confirmed, *suspicious)
     if not occupied:
         return suspicious
-    seeds_by_value: dict[str, list[Finding]] = {}
+    # "Heß" and "HESS" are the same value but differ in length.
+    keys: dict[str, str] = {}
+    seeds: dict[str, list[Finding]] = {}
     rules: dict[str, Repetition] = {}
     for seed in occupied:
         value = text[seed.start : seed.end]
@@ -398,26 +401,13 @@ def _expand_duplicate_suspicions(
             value, seed.entity_type, rest=seed.detector == DUPLICATE_REST_DETECTOR
         )
         if value.strip() and rule is not Repetition.NOWHERE:
-            seeds_by_value.setdefault(normalize_term(value), []).append(seed)
-            # "Heß" and "HESS" are the same value but differ in length.
-            key = compact_value(value)
+            key = keys[normalize_term(value)] = compact_value(value)
+            seeds.setdefault(key, []).append(seed)
             rules[key] = max(rule, rules.get(key, rule))
-
-    unambiguous_seeds: dict[str, str] = {}
-    ordered_seeds = sorted(
-        seeds_by_value.items(),
-        key=lambda item: (min(seed.start for seed in item[1]), item[0]),
-    )
-    for value, seeds in ordered_seeds:
-        entity_types = {seed.entity_type for seed in seeds}
-        # The same clear text can carry different types depending on context.
-        # Without evidence at the new location, no type is guessed; the
-        # strict rest-text check remains the fail-closed fallback.
-        if len(entity_types) != 1:
-            continue
-        unambiguous_seeds[value] = entity_types.pop()
-    if not unambiguous_seeds:
+    if not keys:
         return suspicious
+    types = {key: _type_of_repetitions(found) for key, found in seeds.items()}
+    patterns = {value: types[key] for value, key in keys.items()}
 
     occupied_intervals = _merged_intervals(occupied)
     occupied_starts = tuple(start for start, _end in occupied_intervals)
@@ -427,7 +417,7 @@ def _expand_duplicate_suspicions(
     returning: dict[int, Finding] = {}
     candidates: dict[tuple[int, int, str], Finding] = {}
     existing_duplicates = sum(item.detector in DUPLICATE_DETECTORS for item in suspicious)
-    for start, end, value, entity_type in _iter_duplicate_matches(text, unambiguous_seeds):
+    for start, end, value, entity_type in _iter_duplicate_matches(text, patterns):
         rule = rules.get(compact_value(value), Repetition.ANYWHERE)
         if not is_repetition(free_text, start, end, rule):
             continue
@@ -479,6 +469,24 @@ def _expand_duplicate_suspicions(
     )
 
 
+def _type_of_repetitions(seeds: Iterable[Finding]) -> str:
+    """The type for further places of a value that may have been recognized as several.
+
+    The same name can be a person in a signature and a company in a list. Nothing at the
+    new place tells which one is right, so the type that needs more protection wins: a
+    name must not stay readable because it was once taken for a company. After that, the
+    most frequent type counts, then the first.
+    """
+
+    counts = Counter(seed.entity_type for seed in sorted(seeds, key=lambda seed: seed.start))
+
+    def rank(entity_type: str) -> tuple[int, int]:
+        category = CATEGORY_BY_ENTITY.get(entity_type)
+        return category.level if category is not None else 0, -counts[entity_type]
+
+    return min(counts, key=rank)
+
+
 def iter_value_occurrences(text: str, values: Iterable[str]) -> Iterator[tuple[int, int, str]]:
     """Every literal occurrence of the values in the text, also inside other words.
 
@@ -513,17 +521,14 @@ def _iter_duplicate_matches(
     NFKC and casefolding can change the length (ß → ss). Grapheme-based normalization
     therefore preserves the source span for each search character. Whitespace may be
     missing or appear between letters as in the export; only for such tolerant matches
-    are word boundaries additionally enforced.
+    are word boundaries additionally enforced. Values that differ only in whitespace
+    must share their entry in ``patterns``.
     """
 
     compact_patterns: dict[str, list[str]] = {}
     for value in patterns:
         compact_patterns.setdefault("".join(value.split()), []).append(value)
-    unambiguous = {
-        compact: patterns[values[0]]
-        for compact, values in compact_patterns.items()
-        if len({patterns[value] for value in values}) == 1
-    }
+    entries = {compact: patterns[values[0]] for compact, values in compact_patterns.items()}
     characters: list[str] = []
     offsets: list[tuple[int, int]] = []
     for cluster in regex.finditer(r"\X", text):
@@ -532,7 +537,7 @@ def _iter_duplicate_matches(
                 characters.append(character)
                 offsets.append(cluster.span())
     compact_text = "".join(characters)
-    for start, end, value, entity_type in _iter_exact_matches(compact_text, unambiguous):
+    for start, end, value, entity_type in _iter_exact_matches(compact_text, entries):
         left, right = offsets[start][0], offsets[end - 1][1]
         original = text[left:right]
         direct = normalize_term(original) in compact_patterns[value]

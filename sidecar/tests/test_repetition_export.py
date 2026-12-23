@@ -13,7 +13,7 @@ from pathlib import Path
 import fitz
 import pytest
 
-from presidio_sidecar.catalog import CATEGORY_IDS
+from presidio_sidecar.catalog import CATEGORY_IDS, default_category_ids
 from presidio_sidecar.detection import DetectionPipeline, Finding, FindingSource
 from presidio_sidecar.document_workflow import export_processed_document, pdf_retained_spans
 from presidio_sidecar.extraction import DocumentExtractor
@@ -38,7 +38,14 @@ class Case:
     #: Beginnings of the lines in which the user keeps every finding.
     kept: tuple[str, ...] = ()
     marked: str | None = None
+    categories: tuple[str, ...] = CATEGORY_IDS
 
+
+BOTH_TYPES = (
+    "Unterschrift [Weber|PERSON]",
+    "Kunde [Weber|ORGANIZATION] liefert",
+    "Lieferung an Weber erfolgt",
+)
 
 CASES = {
     "rest of a product name": Case(
@@ -72,6 +79,21 @@ CASES = {
         marked="Anna",
         readable=("Benutzer", "zahlt"),
         masked=("huber", "Anna"),
+    ),
+    "name that is also a company": Case(
+        BOTH_TYPES, readable=("Lieferung an", "erfolgt"), masked=("Weber",)
+    ),
+    "name that is also a company, only names": Case(
+        BOTH_TYPES,
+        categories=default_category_ids(),
+        readable=("Kunde Weber liefert",),
+        masked=("Unterschrift Weber", "an Weber"),
+    ),
+    "name that is also a company, only companies": Case(
+        BOTH_TYPES,
+        categories=("organizations",),
+        readable=("Unterschrift Weber",),
+        masked=("Kunde Weber", "an Weber"),
     ),
 }
 
@@ -134,8 +156,8 @@ def test_pdf_saves_what_the_review_shows(
     spec = MaskingSpec(
         method="reversible" if reversible else "irreversible",
         style=style,  # type: ignore[arg-type]
-        categories=CATEGORY_IDS,
-        anonymize=not reversible,
+        categories=case.categories,
+        anonymize=not reversible and case.categories == CATEGORY_IDS,
     )
     decisions = tuple(
         ReviewDecision(finding_id(finding, kind=kind), ReviewAction.REJECT)

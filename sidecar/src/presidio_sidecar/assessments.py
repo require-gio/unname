@@ -20,7 +20,7 @@ AI label it as a “term”, the spot is not a finding.
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Sequence, Set
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -116,7 +116,6 @@ def with_assessments(
     questions = question_ids(visible, profile)
     candidates: list[tuple[str, str]] = []
     heuristic: set[str] = set()
-    parts_of_words: set[str] = set()
     seeds = _duplicate_seeds(text, detection)
     for kind, findings in (
         (FindingKind.CONFIRMED, visible.confirmed),
@@ -130,8 +129,6 @@ def with_assessments(
             if finding.detector == EXACT_DUPLICATE_DETECTOR:
                 # Only the whole word tells that the "Klaus" in "Klausel" is no name.
                 start, end = enclosing_word(text, start, end)
-                if (start, end) != (finding.start, finding.end):
-                    parts_of_words.add(identifier)
             if kind is FindingKind.SUSPICIOUS and (
                 finding.detector == NAME_SUSPICION_DETECTOR
                 or (
@@ -178,7 +175,7 @@ def with_assessments(
         )
         for (identifier, _input), values in zip(candidates, probabilities, strict=True)
     }
-    classified = _reclassified(replace(detection, assessments=assessments), parts_of_words)
+    classified = _reclassified(replace(detection, assessments=assessments))
     if classified.suspicious == detection.suspicious:
         return classified
     # Derived repetitions inherit the type of their source. After
@@ -208,13 +205,23 @@ def with_assessments(
     retained_ids.update(
         finding_id(item, kind=FindingKind.CONFIRMED) for item in classified.confirmed
     )
-    return replace(
-        classified,
-        suspicious=rebuilt,
-        assessments={
-            key: value for key, value in classified.assessments.items() if key in retained_ids
-        },
-    )
+    retained = {key: value for key, value in classified.assessments.items() if key in retained_ids}
+    # A repetition can have another type than the AI would give it: that "Huberhof" is a
+    # place does not make the "Huber" in it one. The judgment still belongs to its place.
+    # If the question was about another type, the AI does not keep it on its own.
+    judged = {
+        (item.start, item.end): assessments.get(finding_id(item, kind=FindingKind.SUSPICIOUS))
+        for item in detection.suspicious
+        if item.detector in DUPLICATE_DETECTORS
+    }
+    for item in rebuilt:
+        own = judged.get((item.start, item.end))
+        if own is not None and item.detector in DUPLICATE_DETECTORS:
+            retained.setdefault(
+                finding_id(item, kind=FindingKind.SUSPICIOUS),
+                replace(own, decided=own.decided and own.suggestion == "accept"),
+            )
+    return replace(classified, suspicious=rebuilt, assessments=retained)
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +266,7 @@ def _repeats_only_capitalization(value: str, seeds: _DuplicateSeeds) -> bool:
 _SUSPICION_TYPES = {"organization_or_product": "ORGANIZATION", "location": "LOCATION"}
 
 
-def _reclassified(detection: DetectionResult, parts_of_words: Set[str]) -> DetectionResult:
+def _reclassified(detection: DetectionResult) -> DetectionResult:
     """A name suspicion that the AI reads as a company, product, or place with certainty
     becomes that.
     becomes that.
@@ -269,9 +276,6 @@ def _reclassified(detection: DetectionResult, parts_of_words: Set[str]) -> Detec
     which it decides towards protection (``PROTECT_MINIMUM``), the
     spot belongs to the category of its label – it is then masked if
     the task masks companies or places. Below that, it remains a name suspicion.
-
-    ``parts_of_words`` keep their type: that "Huberhof" is a place does not make the
-    "Huber" in it one.
     """
 
     assessments = dict(detection.assessments)
@@ -285,7 +289,6 @@ def _reclassified(detection: DetectionResult, parts_of_words: Set[str]) -> Detec
             or target is None
             or finding.entity_type != "PERSON"
             or assessment.confidence < PROTECT_MINIMUM
-            or identifier in parts_of_words
         ):
             suspicious.append(finding)
             continue

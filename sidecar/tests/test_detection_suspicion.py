@@ -364,6 +364,57 @@ def test_whole_value_wins_over_the_rest_of_another() -> None:
     assert _repeated(text, confirmed) == [("Café [Eva]", "exact_duplicate")]
 
 
+@pytest.mark.parametrize(
+    ("recognized", "expected"),
+    [
+        # A name must not stay readable because it was once taken for a company.
+        (("ORGANIZATION", "ORGANIZATION", "PERSON"), "PERSON"),
+        (("LOCATION", "ADDRESS"), "ADDRESS"),
+        # If both need the same protection, the more frequent type counts, then the first.
+        (("LOCATION", "ORGANIZATION", "ORGANIZATION"), "ORGANIZATION"),
+        (("LOCATION", "ORGANIZATION"), "LOCATION"),
+    ],
+)
+def test_value_with_several_types_is_repeated_with_the_one_that_needs_most_protection(
+    recognized: tuple[str, ...], expected: str
+) -> None:
+    # Two further places, because the second one is found together with the first.
+    text = " | ".join(["Weber"] * (len(recognized) + 2))
+    starts = range(0, len(text), len("Weber | "))
+    confirmed = tuple(
+        Finding(entity_type, start, start + 5, 0.9, FindingSource.NER, text="Weber")
+        for start, entity_type in zip(starts, recognized, strict=False)
+    )
+
+    result = DetectionPipeline(EmptyNer()).analyze(
+        text, confirmed=confirmed, suspicion_enabled=False
+    )
+
+    assert result.confirmed == confirmed
+    assert [(finding.start, finding.entity_type) for finding in result.suspicious] == [
+        (start, expected) for start in starts[len(recognized) :]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("company", "person", "further"),
+    [("Heß", "HESS", "Hess"), ("Max Reich", "MaxReich", "Max\nReich")],
+)
+def test_spellings_of_a_value_are_repeated_with_the_same_type(
+    company: str, person: str, further: str
+) -> None:
+    text = f"Firma {company}; Frau {person}; an {further}"
+    confirmed = _found(text, (company, "ORGANIZATION"), (person, "PERSON"))
+
+    result = DetectionPipeline(EmptyNer()).analyze(
+        text, confirmed=confirmed, suspicion_enabled=False
+    )
+
+    assert [(finding.text, finding.entity_type) for finding in result.suspicious] == [
+        (further, "PERSON")
+    ]
+
+
 def test_duplicate_matcher_keeps_free_shorter_prefix_candidate() -> None:
     text = "AB|ABC|ABC"
     confirmed = (

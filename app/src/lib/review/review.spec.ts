@@ -443,6 +443,17 @@ describe('Segments of the review view', () => {
 		expect(fremd.find((s) => s.text === '[B]')?.hand).toBeUndefined();
 	});
 
+	it('offers the category under which the sidecar masks a repetition', () => {
+		// "Linz" was found as a place, but is masked as the company it is elsewhere.
+		const answer = apply([{ ...code(LINZ, '[Firma]'), type: 'ORGANIZATION' }]);
+		answer.applied_findings[0].category = 'organizations';
+		for (const view of [resultSegments, originalSegments]) {
+			const place = view(input(EMPTY_STATE, answer)).find((s) => s.id === 'f_linz');
+			expect(place?.category).toBe('organizations');
+			expect(['placeholder', 'masked-original']).toContain(place?.kind);
+		}
+	});
+
 	it('marks in the original what will be masked, and shows prediction without answer', () => {
 		const segments = originalSegments(input(EMPTY_STATE, null));
 		expect(segmentText(segments)).toBe(TEXT);

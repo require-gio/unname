@@ -1,5 +1,10 @@
 # Second opinion: corpus, distillation, measurement
 
+This page describes the current local pipeline. The proposed
+[mmBERT-small and Decima-small training experiment](training-plan.md)
+uses Claude Haiku 5.5 through Databricks Unity Gateway for synthetic training
+data only. It has a separate training workflow and leaves app inference offline.
+
 The second opinion is a small classifier that reads every open question of
 detection (a suspicion or an uncertainly recognized name, company, place) with
 a bit of context and picks one of four fixed labels: `person`,
@@ -7,7 +12,7 @@ a bit of context and picks one of four fixed labels: `person`,
 only ONNX int8 runs, on the CPU
 (`sidecar/src/presidio_sidecar/detection/second_opinion.py`).
 
-Every step runs locally. Language models are asked only through Ollama on
+Every step in the current pipeline runs locally. It calls Ollama on
 `127.0.0.1`; `ollama.py` rejects models with `:cloud` in the name.
 
 | Step | Module | reads | writes |

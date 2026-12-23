@@ -333,7 +333,10 @@ judges every place on its own and may miss the next one. Names are looked for
 from the start of a word, so "Reich" is not found in "Bereich". Values of up to
 three letters or digits must stand alone: "Ben" is not found in "haben". If only
 "Kronkraft" of a repeated "Kronkraft S" was recognized, the "S" is asked about
-there, but not looked for anywhere else.
+there, but not looked for anywhere else. If a value was recognized as several
+types, a repetition gets the one that needs the most protection: a name before a
+company or a place. If the spec does not mask that type, but masks the value
+elsewhere, the repetition is masked as well.
 
 **Stage 4 – human review.** Uncertain spots become numbered **questions**:
 "Looks like a name – but was not recognized" (suspicion) and "Recognized as a

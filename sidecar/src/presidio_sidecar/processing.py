@@ -27,6 +27,7 @@ from .detection import (
     replace_back_to_front,
 )
 from .detection.pipeline import (
+    DUPLICATE_DETECTORS,
     DUPLICATE_REST_DETECTOR,
     compact_value,
     iter_value_occurrences,
@@ -868,6 +869,7 @@ class TextProcessor:
             )
 
         selected: list[_SelectedFinding] = []
+        repeated: list[tuple[str, _CatalogEntry]] = []
         remaining_entity_types: list[str] = []
         kept_plain = Counter[str]()
         rejected = Counter[str]()
@@ -910,6 +912,9 @@ class TextProcessor:
             if not entry.manual and not _should_handle(
                 entity_type, request.protection_level, request.overrides
             ):
+                if finding.detector in DUPLICATE_DETECTORS:
+                    repeated.append((finding_id_value, entry))
+                    continue
                 kept_plain[entity_type] += 1
                 remaining_entity_types.append(entity_type)
                 continue
@@ -947,6 +952,25 @@ class TextProcessor:
                     ),
                 )
             )
+
+        # A repetition only borrowed its type. If the same value is masked elsewhere as a
+        # company, it must not stay readable here because names are not selected.
+        masked: dict[str, _SelectedFinding] = {}
+        if repeated:
+            for item in selected:
+                if not catalog[item.finding_id].manual:
+                    value = text[item.finding.start : item.finding.end]
+                    masked.setdefault(compact_value(value), item)
+        for finding_id_value, entry in repeated:
+            finding = entry.finding
+            source = masked.get(compact_value(text[finding.start : finding.end]))
+            if source is None:
+                kept_plain[entry.entity_type] += 1
+                remaining_entity_types.append(entry.entity_type)
+            else:
+                selected.append(
+                    replace(source, finding=finding, finding_id=finding_id_value, kind=entry.kind)
+                )
 
         repetitions = _manual_repetitions(text, selected, catalog, decisions)
         for item in repetitions:

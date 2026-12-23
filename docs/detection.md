@@ -71,6 +71,13 @@ question. How far the search goes depends on the value:
 
 - Web addresses, file names and user names run words together. There, names are
   also found inside a word: "www.tischlereihuber.at", "maxhuber84".
+- The same value can be recognized as several types: "Weber" signs a letter and is
+  a company in a list. A further place then gets the type that needs the most
+  protection, so a name comes before a company or a place. Recognized places keep
+  their own type.
+- A repetition is masked as soon as its value is masked anywhere. If only companies
+  are masked, the further "Weber" is masked like the company, although it counts as
+  a name.
 - Marks set by the user follow the same rules. Only a mark on part of a word or
   number looks for exactly this part, everywhere.
 - The PDF residual-text check uses these rules too (`value_matching.py`). What the

@@ -573,6 +573,71 @@ def test_repetition_inside_a_word_is_judged_by_the_whole_word() -> None:
     assert huberhof.entity_type == "PERSON"
 
 
+class OrderedModel:
+    """Return one distribution per question, in text order."""
+
+    folder = Path("/nirgends")
+    version = "ordered-1"
+
+    def __init__(self, *distributions: list[float]) -> None:
+        self.distributions = distributions
+
+    def probabilities(self, inputs: Sequence[str]) -> list[list[float]]:
+        assert len(inputs) == len(self.distributions)
+        return list(self.distributions)
+
+
+def test_repetition_keeps_the_type_of_its_source_and_its_own_judgment() -> None:
+    from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
+    from presidio_sidecar.base_profile import base_profile
+    from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
+    from presidio_sidecar.detection.pipeline import _with_exact_duplicate_suspicions
+    from presidio_sidecar.detection.suspicion import NAME_SUSPICION_DETECTOR
+    from presidio_sidecar.processing import FindingKind, finding_id
+
+    text = "Frau Rose dankt der Neuen Welt. Es grüßt die Abteilung Rose der Neuen Welt."
+    person = Finding("PERSON", 5, 9, 0.99, FindingSource.RULE, text="Rose")
+    suspicion = Finding(
+        "PERSON",
+        text.index("Neuen Welt"),
+        text.index("Neuen Welt") + 10,
+        0.25,
+        FindingSource.SUSPICION,
+        text="Neuen Welt",
+        detector=NAME_SUSPICION_DETECTOR,
+    )
+    detection = DetectionResult(
+        confirmed=(person,),
+        suspicious=_with_exact_duplicate_suspicions(
+            text, confirmed=(person,), suspicious=(suspicion,)
+        ),
+    )
+
+    result = with_assessments(
+        text,
+        detection,
+        base_profile(),
+        OrderedModel(  # type: ignore[arg-type]
+            _distribution(organization_or_product=0.97, term=0.03),
+            _distribution(organization_or_product=0.97, term=0.03),
+            _distribution(term=0.99, person=0.01),
+        ),
+        SecondOpinionOptions(policy="protect", keep_threshold=0.95),
+    )
+
+    judged = [
+        (finding.text, finding.entity_type, opinion.label, opinion.suggestion, opinion.decided)
+        for finding in result.suspicious
+        for opinion in [result.assessments[finding_id(finding, kind=FindingKind.SUSPICIOUS)]]
+    ]
+    assert judged == [
+        ("Neuen Welt", "ORGANIZATION", "organization_or_product", "accept", True),
+        ("Rose", "PERSON", "organization_or_product", "accept", True),
+        # Asked as a name, now a company: the AI may advise, but not keep it on its own.
+        ("Neuen Welt", "ORGANIZATION", "term", "reject", False),
+    ]
+
+
 def test_reclassified_partial_value_reinherits_category_of_its_source() -> None:
     from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
     from presidio_sidecar.base_profile import base_profile

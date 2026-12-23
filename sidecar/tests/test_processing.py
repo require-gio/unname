@@ -21,6 +21,7 @@ from presidio_sidecar.processing import (
     ReviewDecision,
     TextProcessor,
     UnknownEntityTypeError,
+    UnresolvedPolicy,
     finding_id,
 )
 from presidio_sidecar.residual_risk import ResidualRiskAnalyzer
@@ -409,6 +410,63 @@ def test_reject_and_unknown_review_id_are_handled_unambiguously(
                 decisions=(ReviewDecision("f_unbekannt", ReviewAction.ACCEPT),),
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("selected", "kept", "expected"),
+    [
+        # Recognized as a person, as a company, and a third time only by the search.
+        ({"PERSON"}, (), "[Name] | Weber | [Name] | Optiflow"),
+        ({"PERSON", "ORGANIZATION"}, (), "[Name] | [Firma] | [Name] | [Firma]"),
+        ({"ORGANIZATION"}, (), "Weber | [Firma] | [Firma] | [Firma]"),
+        # The decision of the user and a value that is masked nowhere stay as they are.
+        ({"ORGANIZATION"}, (2,), "Weber | [Firma] | Weber | [Firma]"),
+        ({"ORGANIZATION"}, (1,), "Weber | Weber | Weber | [Firma]"),
+        (set(), (), "Weber | Weber | Weber | Optiflow"),
+    ],
+)
+def test_repetition_is_masked_wherever_its_value_is(
+    processor: TextProcessor, selected: set[str], kept: tuple[int, ...], expected: str
+) -> None:
+    text = "Weber | Weber | Weber | Optiflow"
+    person, company = (
+        Finding(entity_type, start, start + 5, 0.9, FindingSource.NER, text="Weber")
+        for start, entity_type in ((0, "PERSON"), (8, "ORGANIZATION"))
+    )
+    other = _finding(text, "Optiflow", "ORGANIZATION")
+    repetition = Finding(
+        "PERSON", 16, 21, 0.35, FindingSource.SUSPICION, text="Weber", detector="exact_duplicate"
+    )
+    identifiers = (
+        finding_id(person, kind=FindingKind.CONFIRMED),
+        finding_id(company, kind=FindingKind.CONFIRMED),
+        finding_id(repetition, kind=FindingKind.SUSPICIOUS),
+        finding_id(other, kind=FindingKind.CONFIRMED),
+    )
+
+    result = processor.apply(
+        text,
+        DetectionResult(confirmed=(person, company, other), suspicious=(repetition,)),
+        ProcessingRequest(
+            mode=ProcessingMode.PLACEHOLDER,
+            overrides=ProtectionOverrides(
+                keep_plain=frozenset({"PERSON", "ORGANIZATION"} - selected),
+                force_handle=frozenset(selected),
+            ),
+            decisions=tuple(
+                ReviewDecision(identifiers[index], ReviewAction.REJECT) for index in kept
+            ),
+            unresolved=UnresolvedPolicy.MASK,
+        ),
+    )
+
+    assert result.text == expected
+    # What the review shows for a place is what has been applied to it.
+    assert {item.finding_id: item.entity_type for item in result.applied_findings} == {
+        identifier: {"[Name]": "PERSON", "[Firma]": "ORGANIZATION"}[shown]
+        for identifier, shown in zip(identifiers, expected.split(" | "), strict=True)
+        if shown.startswith("[")
+    }
 
 
 def test_finding_id_is_stable_and_contains_no_plain_value() -> None:
