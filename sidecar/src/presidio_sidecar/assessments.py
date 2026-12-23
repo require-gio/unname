@@ -86,12 +86,7 @@ def term_check_for(
             for finding in chosen
         ]
         try:
-            # Individually: int8 quantization determines its scale over the
-            # entire batch. In a batch, the judgment on „Monat Juni"
-            # depends on what else is in the document (0.62 alone, 0.79 to
-            # 0.89 in a batch). A decision without a question must
-            # be reproducible; the number of such spots is small.
-            probabilities = model.probabilities(inputs, batch_size=1)
+            probabilities = model.probabilities(inputs)
         except SecondOpinionUnavailableError:
             return []
         return [

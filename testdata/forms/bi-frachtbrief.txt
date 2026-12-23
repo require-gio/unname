@@ -1,0 +1,15 @@
+Internationaler Frachtbrief / International Consignment Note
+Absender / Sender [[organization|Spedition Kvapil & Sohn]]
+Empfänger / Consignee [[organization|Lindqvist Möbler AB]]
+Auslieferungsort / Place of Delivery [[location|Jönköping]]
+Ort und Tag der Übernahme / Place and Date of Taking Over [[location|Enns]]
+Beigefügte Dokumente / Documents Attached   Packliste / Packing List
+Kennzeichen und Nummern / Marks and Numbers   Anzahl der Packstücke / Number of Packages
+Art der Verpackung / Method of Packing   Bezeichnung des Gutes / Nature of the Goods
+Bruttogewicht / Gross Weight   Rauminhalt / Volume
+Anweisungen des Absenders / Sender's Instructions   Rückerstattung / Cash on Delivery
+Frachtzahlungsanweisungen / Instructions as to Payment for Carriage   Frei / Carriage Paid
+Frachtführer / Carrier   Fahrer / Driver [[person|Radomir Hlaváček]]
+Amtliches Kennzeichen / Registration Number   Nutzlast / Payload
+Gut empfangen / Goods Received   Unterschrift und Stempel des Empfängers
+Lagerleiter / Warehouse Manager [[person|Torbjörn Ekdahl]]

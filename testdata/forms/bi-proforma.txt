@@ -1,0 +1,12 @@
+Proformarechnung / Proforma Invoice   Nur für Zollzwecke / For Customs Purposes Only
+Exporteur / Exporter [[organization|Glashütte Rosenkranz]]
+Ansprechperson / Contact Person [[person|Balthasar Rosenkranz]]
+Importeur / Importer [[organization|Harcourt Lighting Ltd]]
+Contact Person [[person|Perpetua Harcourt]]
+Ursprungsland / Country of Origin   Zolltarifnummer / Commodity Code
+Warenbeschreibung / Description of Goods   Mundgeblasene Lampenschirme
+Nettogewicht / Net Weight   Warenwert / Customs Value   Währung / Currency
+Lieferbedingungen / Terms of Delivery   Grund der Ausfuhr / Reason for Export
+Muster ohne Handelswert / Samples Without Commercial Value
+Unterschrift des Versenders / Signature of Shipper [[person|B. Rosenkranz]]
+Zollagentur / Customs Broker [[organization|Agentur Feldhofer]]

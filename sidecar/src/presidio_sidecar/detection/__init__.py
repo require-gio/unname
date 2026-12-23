@@ -34,8 +34,10 @@ from .spans import (
 )
 from .suspicion import find_name_suspicions
 from .wordlists import (
+    LabelWords,
     LanguageWordlists,
     load_business_terms,
+    load_label_words,
     load_language_wordlists,
     load_sentence_starters,
     load_wordlist,
@@ -56,6 +58,7 @@ __all__ = [
     "Finding",
     "FindingSource",
     "GLiNERNerAdapter",
+    "LabelWords",
     "LanguageSegment",
     "LanguageWordlists",
     "NerAdapter",
@@ -70,6 +73,7 @@ __all__ = [
     "filter_ner_findings",
     "find_name_suspicions",
     "load_business_terms",
+    "load_label_words",
     "load_language_wordlists",
     "load_sentence_starters",
     "load_wordlist",

@@ -22,7 +22,14 @@ from .ner import (
 from .spans import resolve_overlaps, trim_finding
 from .suspicion import find_name_suspicions
 from .word_classes import TermCheck, WordClassTagger, language_lookup, without_non_names
-from .wordlists import load_business_terms, load_sentence_starters, normalize_term, normalize_terms
+from .wordlists import (
+    LabelWords,
+    load_business_terms,
+    load_label_words,
+    load_sentence_starters,
+    normalize_term,
+    normalize_terms,
+)
 
 EXACT_DUPLICATE_DETECTOR = "exact_duplicate"
 _MAX_DUPLICATE_PATTERNS = 10_000
@@ -59,6 +66,7 @@ class DetectionPipeline:
         thresholds: EntityThresholds | None = None,
         business_terms: Iterable[str] | None = None,
         sentence_starters: Iterable[str] | None = None,
+        label_words: LabelWords | None = None,
         language: str = DEFAULT_DOCUMENT_LANGUAGE,
         word_classes: WordClassTagger | None = None,
     ) -> None:
@@ -76,6 +84,7 @@ class DetectionPipeline:
             if sentence_starters is None
             else normalize_terms(sentence_starters)
         )
+        self.label_words = load_label_words() if label_words is None else label_words
 
     def analyze(
         self,
@@ -226,6 +235,13 @@ class DetectionPipeline:
                 sentence_starters=default_starters,
                 business_terms=active_business_terms,
             )
+        # Forms consist mostly of capitalized words ("Verfügbarer Betrag"). A single
+        # unknown word keeps the question, and with it every name next to a label.
+        names: list[Finding] = []
+        field_labels: list[Finding] = []
+        for finding in suspicious:
+            words = text[finding.start : finding.end].split()
+            (field_labels if self.label_words.is_label(words) else names).append(finding)
         # This position-accurate recall closure is not an optional
         # name heuristic: Even profiles without ``capitalized_bigram`` must
         # present a skipped occurrence of an already recognized value for
@@ -233,7 +249,8 @@ class DetectionPipeline:
         suspicious = _with_exact_duplicate_suspicions(
             text,
             confirmed=resolved,
-            suspicious=suspicious,
+            suspicious=tuple(names),
+            field_labels=tuple(field_labels),
         )
         return DetectionResult(confirmed=resolved, suspicious=suspicious, languages=languages)
 
@@ -321,11 +338,14 @@ def _with_exact_duplicate_suspicions(
     *,
     confirmed: tuple[Finding, ...],
     suspicious: tuple[Finding, ...],
+    field_labels: tuple[Finding, ...] = (),
 ) -> tuple[Finding, ...]:
     # Partially covered repetitions can generate new partial values.
     # Their occurrences also need a review decision before export.
     for _ in range(_MAX_DUPLICATE_PASSES):
-        expanded = _expand_duplicate_suspicions(text, confirmed=confirmed, suspicious=suspicious)
+        expanded = _expand_duplicate_suspicions(
+            text, confirmed=confirmed, suspicious=suspicious, field_labels=field_labels
+        )
         if expanded == suspicious:
             return expanded
         suspicious = expanded
@@ -339,6 +359,7 @@ def _expand_duplicate_suspicions(
     *,
     confirmed: tuple[Finding, ...],
     suspicious: tuple[Finding, ...],
+    field_labels: tuple[Finding, ...],
 ) -> tuple[Finding, ...]:
     """Add repetitions skipped by the model to the explicit review.
 
@@ -350,6 +371,10 @@ def _expand_duplicate_suspicions(
     rejectable. This preserves position-accurate review decisions
     even with identical values and prevents the PDF rest-text check
     from discovering the gap only after the review is completed.
+
+    ``field_labels`` are suspicions withdrawn before, in text order. A repetition
+    may be a mere fragment, such as the "S" of "Kronkraft S". Instead of tearing
+    it out of "WITNESS REPORT", the whole label returns to review.
     """
 
     occupied = (*confirmed, *suspicious)
@@ -379,6 +404,8 @@ def _expand_duplicate_suspicions(
 
     occupied_intervals = _merged_intervals(occupied)
     occupied_starts = tuple(start for start, _end in occupied_intervals)
+    label_starts = tuple(label.start for label in field_labels)
+    returning: dict[int, Finding] = {}
     candidates: dict[tuple[int, int, str], Finding] = {}
     existing_duplicates = sum(item.detector == EXACT_DUPLICATE_DETECTOR for item in suspicious)
     for start, end, _value, entity_type in _iter_duplicate_matches(text, unambiguous_seeds):
@@ -393,6 +420,10 @@ def _expand_duplicate_suspicions(
             while right > left and text[right - 1].isspace():
                 right -= 1
             if left == right:
+                continue
+            nearest = bisect_left(label_starts, right) - 1
+            if nearest >= 0 and field_labels[nearest].end > left:
+                returning[nearest] = field_labels[nearest]
                 continue
             candidates.setdefault(
                 (left, right, entity_type),
@@ -418,7 +449,10 @@ def _expand_duplicate_suspicions(
     # resolution applies to these review hints as well.
     duplicates = _resolve_duplicate_overlaps(candidates.values())
     return tuple(
-        sorted((*suspicious, *duplicates), key=lambda finding: (finding.start, finding.end))
+        sorted(
+            (*suspicious, *returning.values(), *duplicates),
+            key=lambda finding: (finding.start, finding.end),
+        )
     )
 
 

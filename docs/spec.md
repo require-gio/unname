@@ -324,6 +324,10 @@ test this heuristic found `Gebrüder Wachtelhuber`, the name for which the NER
 model returned **nothing**. The rule is cheap, runs on CPU only and closes
 exactly the gap that would otherwise stay invisible.
 
+Field labels are the exception. In "Verfügbarer Betrag" or "Card Product" every
+word belongs to a fixed list of **label words**, so there is no question. A
+single unknown word keeps it: "Karteninhaber Maier" is still asked.
+
 **Stage 4 – human review.** Uncertain spots become numbered **questions**:
 "Looks like a name – but was not recognized" (suspicion) and "Recognized as a
 name – but uncertain". The user masks or keeps, keeps single occurrences
@@ -360,8 +364,9 @@ names, field labels, placeholders and invented names; German and English ship.
 
 A small classifier on the device judges every question about names, companies
 and places with four fixed answers (person, company or product, place, term)
-plus a confidence. It writes no text and sends nothing. What it may decide on
-its own is set by the user:
+plus a confidence. It writes no text and sends nothing. It judges each question
+on its own, so an answer never depends on the other questions in the document.
+What it may decide on its own is set by the user:
 
 | Policy | Effect |
 |---|---|

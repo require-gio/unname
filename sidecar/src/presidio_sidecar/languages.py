@@ -42,6 +42,9 @@ class LanguagePack:
     faker_locale: str
     business_terms_file: str
     sentence_starters_file: str
+    #: Words of field labels and headings ("Verfügbarer Betrag"). Unlike the two
+    #: lists above, those of all languages apply together: forms are bilingual.
+    label_words_file: str
     #: Frequent short words that appear almost only in this language. The
     #: language detection counts them per line (``detection/language.py``).
     function_words: frozenset[str]
@@ -68,6 +71,7 @@ GERMAN: Final = LanguagePack(
     faker_locale="de_DE",
     business_terms_file="de_business.txt",
     sentence_starters_file="de_sentence_start.txt",
+    label_words_file="de_label_words.txt",
     function_words=frozenset(
         [
             "der",
@@ -230,6 +234,7 @@ ENGLISH: Final = LanguagePack(
     faker_locale="en_GB",
     business_terms_file="en_business.txt",
     sentence_starters_file="en_sentence_start.txt",
+    label_words_file="en_label_words.txt",
     function_words=frozenset(
         [
             "the",

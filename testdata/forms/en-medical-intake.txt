@@ -1,0 +1,13 @@
+Patient Registration Form   Medical Record Number 55-20817
+Patient Name [[person|Clementine Vandermolen]]   Preferred Name [[person|Clem]]
+Date of Birth 04/17/1988   Marital Status Single   Preferred Language English
+Primary Care Physician [[person|Dr. Oswald Hathersage]]
+Referring Provider [[person|Dr. Lucretia Mbeki]]
+Emergency Contact [[person|Augustin Vandermolen]]   Relationship to Patient Brother
+Insurance Carrier   Subscriber Identification Number   Group Number
+Reason for Visit   Annual Physical Examination
+Current Medications   Known Drug Allergies   Past Surgical History
+Family History   Social History   Tobacco Use Never
+Consent to Treatment   Assignment of Benefits   Financial Responsibility
+Privacy Practices Acknowledgment   Responsible Party Signature
+Witness [[person|Hathersage]]   Front Desk Staff [[person|Marisol Quintanar]]

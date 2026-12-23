@@ -215,11 +215,18 @@ class SecondOpinionModel:
         except Exception as error:  # noqa: BLE001 – jede Ladeursache gleich behandeln
             raise SecondOpinionUnavailableError(str(error)) from error
         tokenizer.enable_truncation(int(config.get("max_length", 128)))
-        tokenizer.enable_padding(pad_id=int(config.get("pad_id", 1)), pad_token="<pad>")
         self._tokenizer = tokenizer
         self._session = session
 
-    def probabilities(self, inputs: Sequence[str], *, batch_size: int = 32) -> list[list[float]]:
+    def probabilities(self, inputs: Sequence[str]) -> list[list[float]]:
+        """Label distribution per input, each scored on its own.
+
+        int8 quantization determines its scale over the entire batch. In a batch, the
+        verdict on „Monat Juni" would depend on what else is in the document (0.62
+        alone, 0.79 to 0.89 in a batch), and one question less could flip another. A
+        batch would not even be faster, because its texts are padded to equal length.
+        """
+
         if not inputs:
             return []
         import numpy
@@ -229,14 +236,12 @@ class SecondOpinionModel:
             temperature = float(self.config.get("temperature", 1.0))
             names = {item.name for item in self._session.get_inputs()}
             result: list[list[float]] = []
-            for offset in range(0, len(inputs), batch_size):
-                encoded = self._tokenizer.encode_batch(list(inputs[offset : offset + batch_size]))
+            for text in inputs:
+                encoded = self._tokenizer.encode(text)
                 feed = {
-                    "input_ids": numpy.array([item.ids for item in encoded], dtype=numpy.int64),
-                    "attention_mask": numpy.array(
-                        [item.attention_mask for item in encoded], dtype=numpy.int64
-                    ),
+                    "input_ids": numpy.array([encoded.ids], dtype=numpy.int64),
+                    "attention_mask": numpy.array([encoded.attention_mask], dtype=numpy.int64),
                 }
                 logits = self._session.run(None, {k: v for k, v in feed.items() if k in names})[0]
-                result.extend(softmax(row.tolist(), temperature) for row in logits)
+                result.append(softmax(logits[0].tolist(), temperature))
             return result

@@ -222,21 +222,19 @@ def _distribution(**values: float) -> list[float]:
 
 
 class LabelModel:
-    """Fixed distribution per label; records batch sizes."""
+    """Fixed distribution per label."""
 
     folder = Path("/nirgends")
     version = "label-1"
 
     def __init__(self, distributions: dict[str, list[float]]) -> None:
         self.distributions = distributions
-        self.batch_sizes: list[int] = []
 
-    def probabilities(self, inputs: Sequence[str], *, batch_size: int = 32) -> list[list[float]]:
-        self.batch_sizes.append(batch_size)
+    def probabilities(self, inputs: Sequence[str]) -> list[list[float]]:
         return [self.distributions[item.split("|")[0].split(": ", 1)[1].strip()] for item in inputs]
 
 
-def test_term_check_decides_individually_and_only_by_policy() -> None:
+def test_term_check_decides_only_by_policy() -> None:
     from presidio_sidecar.assessments import SecondOpinionOptions, term_check_for
 
     model = LabelModel(
@@ -252,8 +250,6 @@ def test_term_check_decides_individually_and_only_by_policy() -> None:
     answers = check(text, [_ner(text, "Verbraucher"), _ner(text, "Kranebitter")])
     # Below 80 % confidence, a common noun remains a name.
     assert answers == [True, False]
-    # Reproducible: no batch size that would shift the decision.
-    assert model.batch_sizes == [1]
 
 
 def test_repetition_of_pure_uppercase_suspicion_can_be_kept_by_ai() -> None:

@@ -1,0 +1,21 @@
+Entgeltabrechnung   Abrechnungsmonat Oktober 2026
+Arbeitgeber [[organization|Holzwerk Brinkmeier GmbH]]
+Personalnummer 00417   Kostenstelle 2300   Abteilung Oberflächentechnik
+Mitarbeiterin [[person|Swantje Dreesen]]
+Eintrittsdatum 01.04.2019   Steuerklasse IV   Kinderfreibeträge 1,0
+Konfession rk   Krankenkasse Gesetzliche Pflichtversicherung
+Sozialversicherungsnummer 65 190384 D 512
+Lohnart   Bezeichnung   Menge   Faktor   Betrag
+1000   Grundgehalt   3.150,00
+1210   Überstunden Zuschlag   6,00   25,40   152,40
+2050   Vermögenswirksame Leistungen Arbeitgeberanteil   26,59
+Gesamtbrutto   3.328,99
+Lohnsteuer   401,16   Solidaritätszuschlag   0,00   Kirchensteuer   36,10
+Krankenversicherung Beitrag   271,31   Pflegeversicherung Beitrag   59,92
+Rentenversicherung Beitrag   309,60   Arbeitslosenversicherung Beitrag   43,28
+Gesetzliche Abzüge   1.121,37
+Nettoverdienst   2.207,62
+Auszahlungsbetrag   2.181,03
+Bankverbindung [[person|Swantje Dreesen]]
+Resturlaub Vorjahr 2 Tage   Jahresurlaub 30 Tage   Genommene Tage 21
+Lohnbüro [[person|Folkert Janssen]]   Telefon 0441 77 12 04

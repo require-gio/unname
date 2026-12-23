@@ -1,0 +1,14 @@
+Laborbefund   Eingangsdatum 11.05.2026   Befunddatum 12.05.2026
+Patientin [[person|Theodora Blaschke]]   Geburtsdatum 02.09.1971   Geschlecht weiblich
+Zuweisender Arzt [[person|Dr. Kilian Harlander]]
+Kostenträger Gesetzliche Krankenversicherung   Fallnummer 26-118842
+Untersuchung   Ergebnis   Einheit   Referenzbereich
+Rotes Blutbild   Leukozyten   6,1   Thrombozyten   241
+Nüchternblutzucker   94   Gesamtcholesterin   212
+Schilddrüsenwerte   Leberwerte unauffällig
+Klinische Angaben   Verdacht auf Eisenmangel
+Allergien keine bekannt   Dauermedikation Blutdrucksenker
+Beurteilung   Normalbefund   Kontrolle in sechs Monaten empfohlen
+Medizinisch freigegeben [[person|Dr. Apollonia Reisch]]
+Probenentnahme durch Schwester [[person|Edeltraud]]
+Aufklärungsgespräch erfolgt   Einverständniserklärung liegt vor

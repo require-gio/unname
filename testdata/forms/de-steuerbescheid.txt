@@ -1,0 +1,19 @@
+FINANZAMT ÖSTERREICH   Dienststelle [[location|Braunau]]
+EINKOMMENSTEUERBESCHEID 2025
+Steuernummer 41 207/8816   Bescheiddatum 22.06.2026
+Abgabepflichtiger [[person|Severin Moosleitner]]
+Einkünfte aus nichtselbständiger Arbeit   38.114,70
+Einkünfte aus Vermietung und Verpachtung   2.106,00
+Gesamtbetrag der Einkünfte   40.220,70
+Werbungskosten Pauschbetrag   -132,00
+Sonderausgaben Kirchenbeitrag   -312,00
+Außergewöhnliche Belastungen vor Abzug des Selbstbehaltes   0,00
+Einkommen   39.776,70
+Verkehrsabsetzbetrag   -487,00
+Festgesetzte Einkommensteuer   6.418,00
+Anrechenbare Lohnsteuer   -6.901,44
+Abgabengutschrift   483,44
+Rechtsmittelbelehrung   Gegen diesen Bescheid ist das Rechtsmittel der Beschwerde zulässig
+Zustellungsbevollmächtigter [[organization|Steuerberatung Gföllner]]
+Sachbearbeiterin [[person|Hermine Sperl]]   Klappe 5104
+FÜR DEN VORSTAND [[person|HOFRAT WIESINGER]]

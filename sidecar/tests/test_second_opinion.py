@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import numpy
 import pytest
 
 from presidio_sidecar import resources
@@ -368,6 +370,34 @@ def test_loaded_classifier_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         resources.use_models_directory(None)
 
 
+def test_model_scores_every_question_on_its_own(tmp_path: Path) -> None:
+    # int8 quantization scales over the whole batch. Scored together, one question
+    # less in the document could flip the verdict on another.
+    batches: list[tuple[int, int]] = []
+
+    class Session:
+        def get_inputs(self) -> list[Any]:
+            return [SimpleNamespace(name="input_ids"), SimpleNamespace(name="attention_mask")]
+
+        def run(self, _outputs: None, feed: dict[str, Any]) -> list[Any]:
+            batches.append(feed["input_ids"].shape)
+            return [numpy.array([[0.0, 0.0, 0.0, float(feed["input_ids"].sum())]])]
+
+    def encode(text: str) -> Any:
+        return SimpleNamespace(ids=[len(word) for word in text.split()], attention_mask=[1])
+
+    (tmp_path / "zweitmeinung.json").write_text(json.dumps({"labels": list(LABELS)}))
+    model = SecondOpinionModel(tmp_path)
+    model._session, model._tokenizer = Session(), SimpleNamespace(encode=encode)
+    texts = ["a", "bb cc", "d"]
+
+    together = model.probabilities(texts)
+
+    assert batches == [(1, 1), (1, 2), (1, 1)]
+    assert together == [model.probabilities([text])[0] for text in texts]
+    assert together[1][3] > together[0][3]
+
+
 DEV_MODEL_FOLDER = resources.repository_root() / "sidecar" / "models" / "second-opinion"
 
 
@@ -406,6 +436,8 @@ def test_real_model_separates_names_from_terms() -> None:
     for (_text, (_value, label)), values in zip(cases.items(), results, strict=True):
         assert LABELS[max(range(4), key=values.__getitem__)] == label
     assert classifier_model.version.startswith("zweitmeinung-")
+    # Exactly the same numbers, whatever else is asked.
+    assert results == [classifier_model.probabilities([text])[0] for text in classifier_texts]
 
 
 # -- Stage: reorder suspicion and keep it -------------------------------------
