@@ -26,7 +26,12 @@ from .detection import (
     SpanReplacement,
     replace_back_to_front,
 )
-from .detection.pipeline import compact_value, iter_value_occurrences
+from .detection.pipeline import (
+    DUPLICATE_REST_DETECTOR,
+    compact_value,
+    iter_value_occurrences,
+    without_findings,
+)
 from .redactions import NO_REDACTIONS, RedactionPlan
 from .residual_risk import (
     ResidualRiskAnalyzer,
@@ -34,7 +39,7 @@ from .residual_risk import (
     ResidualRiskResult,
     ResidualRiskStatus,
 )
-from .value_matching import is_standalone_digit
+from .value_matching import Repetition, is_repetition, marked_rule, repetition_rule
 from .vault import (
     PendingMapping,
     TokenVault,
@@ -508,6 +513,8 @@ class AppliedFinding:
     original_end: int
     output_start: int
     output_end: int
+    #: Where the value was looked for, and must no longer be found after export.
+    repetition: Repetition = Repetition.ANYWHERE
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -726,6 +733,7 @@ class _SelectedFinding:
     entity_type: str
     mode: ProcessingMode
     reversibility: Reversibility
+    repetition: Repetition
 
 
 def _compact(value: str) -> str:
@@ -930,6 +938,13 @@ class TextProcessor:
                     entity_type=entity_type,
                     mode=mode,
                     reversibility=reversibility,
+                    repetition=marked_rule(text, finding.start, finding.end, entity_type)
+                    if entry.manual
+                    else repetition_rule(
+                        text[finding.start : finding.end],
+                        entity_type,
+                        rest=finding.detector == DUPLICATE_REST_DETECTOR,
+                    ),
                 )
             )
 
@@ -1252,28 +1267,39 @@ def _manual_repetitions(
     single occurrence among many. The PDF post-text check already requires that
     a masked value no longer appears anywhere; without this step saving would
     fail at the end and the preview would differ from the final output. The
-    search follows the same logic as in the review
-    (``iter_value_occurrences``).
+    search follows the same rules as in the review (``value_matching``).
 
     Locations that will be replaced anyway, or that the user explicitly kept,
     are skipped. The review deliberately leaves kept values untouched.
+
+    A mark can also cut a word in two: once "anna" is masked in "annahuber",
+    "huber" stands alone. If that is a value of the review, it is masked as well.
     """
 
-    sources: dict[str, _SelectedFinding] = {}
-    for item in selected:
-        if catalog[item.finding_id].manual:
-            value = text[item.finding.start : item.finding.end]
-            sources.setdefault(compact_value(value), item)
-    if not sources:
+    manual = [item for item in selected if catalog[item.finding_id].manual]
+    if not manual:
         return []
-    # If an embedded digit was explicitly selected too, keep the stricter
-    # substring search for that value, regardless of the order of selection.
-    standalone_digits = {key for key in sources if len(key) == 1 and key.isdecimal()}
-    if standalone_digits:
-        for item in selected:
-            start, end = item.finding.start, item.finding.end
-            if end == start + 1 and not is_standalone_digit(text, start, end):
-                standalone_digits.discard(compact_value(text[start:end]))
+    sources: dict[str, _SelectedFinding] = {}
+    # If part of a word or number was marked too, that stricter search applies to
+    # the value, regardless of the order of selection.
+    rules: dict[str, Repetition] = {}
+    for item in (*manual, *selected):
+        key = compact_value(text[item.finding.start : item.finding.end])
+        sources.setdefault(key, item)
+        rules[key] = max(item.repetition, rules.get(key, item.repetition))
+    try:
+        occurrences = sorted(
+            iter_value_occurrences(
+                text,
+                (text[item.finding.start : item.finding.end] for item in sources.values()),
+            ),
+            # "Anna Huber" before "Anna", which would leave "Huber" behind.
+            key=lambda occurrence: (occurrence[0], -occurrence[1]),
+        )
+    except DuplicateReviewCapacityError:
+        # More values than the search can safely handle: keep only the
+        # manually marked locations and stop the post-text check.
+        return []
     blocked = [(item.finding.start, item.finding.end) for item in selected]
     blocked.extend(
         (catalog[identifier].finding.start, catalog[identifier].finding.end)
@@ -1281,43 +1307,42 @@ def _manual_repetitions(
         if decision.action is ReviewAction.REJECT and identifier in catalog
     )
     added: list[_SelectedFinding] = []
-    try:
-        occurrences = tuple(
-            iter_value_occurrences(
-                text,
-                (text[item.finding.start : item.finding.end] for item in sources.values()),
+    cuts = {edge for item in manual for edge in (item.finding.start, item.finding.end)}
+    while cuts:
+        free_text = without_findings(text, (item.finding for item in (*selected, *added)))
+        fresh: list[_SelectedFinding] = []
+        for start, end, key in occurrences:
+            source = sources[key]
+            # Detection has already looked for all values that were not marked.
+            if not catalog[source.finding_id].manual and cuts.isdisjoint((start, end)):
+                continue
+            if not is_repetition(free_text, start, end, rules[key]):
+                continue
+            if any(start < right and left < end for left, right in blocked):
+                continue
+            finding = Finding(
+                entity_type=source.finding.entity_type,
+                start=start,
+                end=end,
+                score=1.0,
+                source=FindingSource.MANUAL,
+                text=text[start:end],
+                detector=MANUAL_REPETITION_DETECTOR,
             )
-        )
-    except DuplicateReviewCapacityError:
-        # More values than the search can safely handle: keep only the
-        # manually marked locations and stop the post-text check.
-        return []
-    for start, end, key in sorted(occurrences):
-        if key in standalone_digits and not is_standalone_digit(text, start, end):
-            continue
-        if any(start < right and left < end for left, right in blocked):
-            continue
-        source = sources[key]
-        finding = Finding(
-            entity_type=source.finding.entity_type,
-            start=start,
-            end=end,
-            score=1.0,
-            source=FindingSource.MANUAL,
-            text=text[start:end],
-            detector=MANUAL_REPETITION_DETECTOR,
-        )
-        added.append(
-            _SelectedFinding(
-                finding=finding,
-                finding_id=finding_id(finding, kind=FindingKind.CONFIRMED),
-                kind=FindingKind.CONFIRMED,
-                entity_type=source.entity_type,
-                mode=source.mode,
-                reversibility=source.reversibility,
+            fresh.append(
+                _SelectedFinding(
+                    finding=finding,
+                    finding_id=finding_id(finding, kind=FindingKind.CONFIRMED),
+                    kind=FindingKind.CONFIRMED,
+                    entity_type=source.entity_type,
+                    mode=source.mode,
+                    reversibility=source.reversibility,
+                    repetition=rules[key],
+                )
             )
-        )
-        blocked.append((start, end))
+            blocked.append((start, end))
+        added.extend(fresh)
+        cuts = {edge for item in fresh for edge in (item.finding.start, item.finding.end)}
     return added
 
 
@@ -1368,6 +1393,7 @@ def _applied_metadata(
                 original_end=_utf16_offset(source_text, finding.end),
                 output_start=_utf16_offset(output_text, output_start_python),
                 output_end=_utf16_offset(output_text, output_end_python),
+                repetition=selected.repetition,
             )
         )
         delta += len(plan.value) - finding.length

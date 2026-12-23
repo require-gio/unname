@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Final
 
 from .api_common import Utf16Offsets
-from .detection import DetectionResult, FindingSource
+from .detection import DetectionResult, DuplicateReviewCapacityError
+from .detection.pipeline import compact_value, iter_value_occurrences
 from .exporting import (
     DocxReplacement,
     ExportResult,
@@ -41,7 +42,7 @@ from .extraction import (
 from .placement import TextStyle
 from .processing import AppliedFinding, DocumentEdits, ProcessingMode
 from .redactions import PageArea
-from .value_matching import is_standalone_digit
+from .value_matching import Repetition, is_repetition
 
 
 class DocumentWorkflowError(ExportValidationError):
@@ -89,17 +90,14 @@ def export_processed_document(
         )
     if document.format is DocumentFormat.PDF:
         redactions = _pdf_redactions(document, source_text, changes, source) if changes else ()
+        kept = tuple(span for span in pdf_retained_spans if not processing.redactions.covers(*span))
         return export_redacted_pdf(
             source,
             destination,
             redactions,
             areas=processing.redactions.areas,
             retained_text=_pdf_retained_text(
-                document,
-                source_text,
-                tuple(
-                    span for span in pdf_retained_spans if not processing.redactions.covers(*span)
-                ),
+                document, source_text, (*kept, *_kept_in_parts(source_text, kept, changes))
             ),
             text_layer=_pdf_text_layer(document, source_text, changes, processing.redactions.spans),
             ocr_backend=ocr_backend,
@@ -197,6 +195,42 @@ def pdf_retained_spans(
             continue
         retained.add((finding.start, finding.end))
     return tuple(sorted(retained))
+
+
+def _kept_in_parts(
+    source_text: str, kept: tuple[tuple[int, int], ...], changes: tuple[_Change, ...]
+) -> tuple[tuple[int, int], ...]:
+    """Places of a masked value that consist of several kept findings.
+
+    "Kronkraft" and "S" can be two questions in the review. If both are kept, the check
+    must not take "Kronkraft S" for a repetition that was overlooked.
+    """
+
+    if len(kept) < 2:
+        return ()
+    rules: dict[str, Repetition] = {}
+    for change in changes:
+        key = compact_value(source_text[change.start : change.end])
+        rules[key] = max(change.finding.repetition, rules.get(key, Repetition.NOWHERE))
+    characters = list(source_text)
+    for start, end in kept:
+        characters[start:end] = " " * (end - start)
+    others = "".join(characters)
+    try:
+        occurrences = tuple(
+            iter_value_occurrences(
+                source_text, (source_text[change.start : change.end] for change in changes)
+            )
+        )
+    except DuplicateReviewCapacityError:
+        return ()
+    return tuple(
+        (start, end)
+        for start, end, key in occurrences
+        if others[start:end].isspace()
+        and is_repetition(source_text, start, end, rules[key])
+        and not any(left <= start and end <= right for left, right in kept)
+    )
 
 
 def _changes(source_text: str, processing: DocumentEdits) -> tuple[_Change, ...]:
@@ -367,8 +401,7 @@ def _pdf_change_redactions(
                     finding_text=source_text[change.start : change.end],
                     text_x=_text_start(line_segments, rect),
                     order=change.start,
-                    standalone_digit=change.finding.source == FindingSource.MANUAL
-                    and is_standalone_digit(source_text, change.start, change.end),
+                    repetition=change.finding.repetition,
                 )
             )
     return redactions

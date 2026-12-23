@@ -20,12 +20,16 @@ AI label it as a “term”, the spot is not a finding.
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, replace
 from typing import Any
 
 from .detection import DetectionResult, Finding
-from .detection.pipeline import EXACT_DUPLICATE_DETECTOR, _with_exact_duplicate_suspicions
+from .detection.pipeline import (
+    DUPLICATE_DETECTORS,
+    EXACT_DUPLICATE_DETECTOR,
+    _with_exact_duplicate_suspicions,
+)
 from .detection.second_opinion import (
     ASSESSED_TYPES,
     MAX_QUESTIONS,
@@ -43,6 +47,7 @@ from .detection.wordlists import normalize_term
 from .findings_view import detection_for_profile, question_ids
 from .processing import FindingKind, finding_id
 from .profiles import Profile
+from .value_matching import enclosing_word
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +116,7 @@ def with_assessments(
     questions = question_ids(visible, profile)
     candidates: list[tuple[str, str]] = []
     heuristic: set[str] = set()
+    parts_of_words: set[str] = set()
     seeds = _duplicate_seeds(text, detection)
     for kind, findings in (
         (FindingKind.CONFIRMED, visible.confirmed),
@@ -120,10 +126,16 @@ def with_assessments(
             identifier = finding_id(finding, kind=kind)
             if identifier not in questions or finding.entity_type not in ASSESSED_TYPES:
                 continue
+            start, end = finding.start, finding.end
+            if finding.detector == EXACT_DUPLICATE_DETECTOR:
+                # Only the whole word tells that the "Klaus" in "Klausel" is no name.
+                start, end = enclosing_word(text, start, end)
+                if (start, end) != (finding.start, finding.end):
+                    parts_of_words.add(identifier)
             if kind is FindingKind.SUSPICIOUS and (
                 finding.detector == NAME_SUSPICION_DETECTOR
                 or (
-                    finding.detector == EXACT_DUPLICATE_DETECTOR
+                    finding.detector in DUPLICATE_DETECTORS
                     and _repeats_only_capitalization(text[finding.start : finding.end], seeds)
                 )
             ):
@@ -133,8 +145,8 @@ def with_assessments(
                     identifier,
                     classifier_input(
                         text,
-                        finding.start,
-                        finding.end,
+                        start,
+                        end,
                         entity_type=finding.entity_type,
                         suspicion=kind is FindingKind.SUSPICIOUS,
                     ),
@@ -166,7 +178,7 @@ def with_assessments(
         )
         for (identifier, _input), values in zip(candidates, probabilities, strict=True)
     }
-    classified = _reclassified(replace(detection, assessments=assessments))
+    classified = _reclassified(replace(detection, assessments=assessments), parts_of_words)
     if classified.suspicious == detection.suspicious:
         return classified
     # Derived repetitions inherit the type of their source. After
@@ -174,7 +186,7 @@ def with_assessments(
     # sub-spans must not produce a different category (e.g., "GE KOS" as a company,
     # while the complete source remains a name suspicion).
     original = tuple(
-        item for item in classified.suspicious if item.detector != EXACT_DUPLICATE_DETECTOR
+        item for item in classified.suspicious if item.detector not in DUPLICATE_DETECTORS
     )
     rebuilt = _with_exact_duplicate_suspicions(
         text, confirmed=classified.confirmed, suspicious=original
@@ -186,7 +198,7 @@ def with_assessments(
     # it; a reclassification must never reduce coverage.
     orphaned: list[Finding] = []
     for item in classified.suspicious:
-        if item.detector != EXACT_DUPLICATE_DETECTOR:
+        if item.detector not in DUPLICATE_DETECTORS:
             continue
         before = bisect_left(starts, item.end)
         if not before or occupied[before - 1].end <= item.start:
@@ -217,7 +229,7 @@ def _duplicate_seeds(text: str, detection: DetectionResult) -> _DuplicateSeeds:
     capitalization: list[str] = []
     evidenced: list[str] = []
     for finding in (*detection.confirmed, *detection.suspicious):
-        if finding.detector == EXACT_DUPLICATE_DETECTOR:
+        if finding.detector in DUPLICATE_DETECTORS:
             continue
         value = normalize_term(text[finding.start : finding.end])
         (capitalization if finding.detector == NAME_SUSPICION_DETECTOR else evidenced).append(value)
@@ -247,7 +259,7 @@ def _repeats_only_capitalization(value: str, seeds: _DuplicateSeeds) -> bool:
 _SUSPICION_TYPES = {"organization_or_product": "ORGANIZATION", "location": "LOCATION"}
 
 
-def _reclassified(detection: DetectionResult) -> DetectionResult:
+def _reclassified(detection: DetectionResult, parts_of_words: Set[str]) -> DetectionResult:
     """A name suspicion that the AI reads as a company, product, or place with certainty
     becomes that.
     becomes that.
@@ -257,6 +269,9 @@ def _reclassified(detection: DetectionResult) -> DetectionResult:
     which it decides towards protection (``PROTECT_MINIMUM``), the
     spot belongs to the category of its label – it is then masked if
     the task masks companies or places. Below that, it remains a name suspicion.
+
+    ``parts_of_words`` keep their type: that "Huberhof" is a place does not make the
+    "Huber" in it one.
     """
 
     assessments = dict(detection.assessments)
@@ -270,6 +285,7 @@ def _reclassified(detection: DetectionResult) -> DetectionResult:
             or target is None
             or finding.entity_type != "PERSON"
             or assessment.confidence < PROTECT_MINIMUM
+            or identifier in parts_of_words
         ):
             suspicious.append(finding)
             continue

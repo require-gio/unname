@@ -142,6 +142,46 @@ def test_explicitly_masking_an_embedded_digit_preserves_substring_search(
     assert len(result.applied_findings) == 4
 
 
+def test_short_mark_is_not_repeated_inside_other_words(processor: TextProcessor) -> None:
+    text = "Modell S für Ben.\nSaldo und Zinsen haben für Ben das Modell S verteuert."
+    letter = text.index(" S ") + 1
+    marks = (
+        ManualFinding("OTHER", letter, letter + 1),
+        ManualFinding("PERSON", *_span("Ben", text=text)),
+    )
+
+    result = processor.apply(text, DetectionResult(), _manual_request(*marks))
+
+    masked = [text[item.original_start : item.original_end] for item in result.applied_findings]
+    assert masked == ["S", "Ben", "Ben", "S"]
+    assert "Saldo und Zinsen haben für" in result.text
+
+
+def test_longer_of_two_marked_values_is_repeated_as_a_whole(processor: TextProcessor) -> None:
+    text = "Anna kam.\nFrau Anna Huber zahlt.\nAnna Huber unterschreibt."
+    start, end = _span("Anna Huber", text=text)
+    marks = (ManualFinding("PERSON", 0, 4), ManualFinding("PERSON", start, end))
+
+    result = processor.apply(text, DetectionResult(), _manual_request(*marks))
+
+    masked = [text[item.original_start : item.original_end] for item in result.applied_findings]
+    assert masked == ["Anna", "Anna Huber", "Anna Huber"]
+
+
+def test_mark_that_cuts_a_word_also_masks_a_known_name_in_the_rest(
+    processor: TextProcessor,
+) -> None:
+    text = "Frau Huber\nBenutzer annahuber\nElektrohuber\nAnna zahlt"
+    detection = DetectionResult(confirmed=(_finding("Huber", "PERSON", text=text),))
+    mark = ManualFinding("PERSON", *_span("Anna", text=text))
+
+    result = processor.apply(text, detection, _manual_request(mark))
+
+    masked = [text[item.original_start : item.original_end] for item in result.applied_findings]
+    # Without the mark, "huber" is only the end of an ordinary word, as in "Elektrohuber".
+    assert masked == ["Huber", "anna", "huber", "Anna"]
+
+
 def test_explicitly_kept_occurrence_remains(processor: TextProcessor) -> None:
     first = POLICY_TEXT.index("1132784527")
     last = POLICY_TEXT.rindex("1132784527")

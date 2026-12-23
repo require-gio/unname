@@ -135,13 +135,10 @@ def test_language_segments_use_the_same_label_words() -> None:
 
 
 def test_repetition_inside_a_field_label_brings_the_whole_label_back() -> None:
-    # NER finds "Kronkraft S" once and once only "Kronkraft". The left-over "S" must
-    # be masked wherever it occurs, or the residual-text check stops the PDF export.
-    text = "Kronkraft S liefert.\nKronkraft S zahlt.\nVerfügbarer Saldo\nFälliger Zeitraum"
-    found = tuple(
-        Finding("ORGANIZATION", start, end, 0.9, FindingSource.NER, text=text[start:end])
-        for start, end in ((0, 11), (21, 30))
-    )
+    # A company can be called like a field. Its name must be masked wherever it
+    # occurs, or the residual-text check stops the PDF export.
+    text = "Saldo liefert.\nVerfügbarer Saldo\nFälliger Zeitraum"
+    found = (Finding("ORGANIZATION", 0, 5, 0.9, FindingSource.NER, text="Saldo"),)
 
     def suspicions(label_words: LabelWords | None) -> list[Finding]:
         pipeline = DetectionPipeline(StubNer(found), label_words=label_words)
@@ -149,10 +146,23 @@ def test_repetition_inside_a_field_label_brings_the_whole_label_back() -> None:
 
     with_labels, without_labels = suspicions(None), suspicions(NO_LABELS)
 
-    # "Saldo" keeps its first letter: the question covers the label as it always did.
-    assert [finding.text for finding in with_labels] == ["S", "Verfügbarer Saldo"]
-    assert with_labels == without_labels[:2]
-    assert [finding.text for finding in without_labels[2:]] == ["Fälliger Zeitraum"]
+    assert [finding.text for finding in with_labels] == ["Verfügbarer Saldo"]
+    assert with_labels == without_labels[:1]
+    assert [finding.text for finding in without_labels[1:]] == ["Fälliger Zeitraum"]
+
+
+def test_rest_of_a_repetition_does_not_bring_field_labels_back() -> None:
+    # NER finds "Kronkraft S" once and once only "Kronkraft". The "S" left over says
+    # nothing about the "S" in "Saldo".
+    text = "Kronkraft S liefert.\nKronkraft S zahlt.\nVerfügbarer Saldo"
+    found = tuple(
+        Finding("ORGANIZATION", start, end, 0.9, FindingSource.NER, text=text[start:end])
+        for start, end in ((0, 11), (21, 30))
+    )
+
+    result = DetectionPipeline(StubNer(found)).analyze(text)
+
+    assert [finding.text for finding in result.suspicious] == ["S"]
 
 
 # -- the notation ------------------------------------------------------------

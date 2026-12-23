@@ -28,6 +28,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -41,6 +42,7 @@ from openpyxl.packaging.core import DocumentProperties
 from openpyxl.utils.cell import coordinate_to_tuple
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
+from .detection.pipeline import compact_value, iter_value_occurrences
 from .extraction.docx_units import (
     docx_has_notes,
     docx_paragraph_runs,
@@ -58,7 +60,7 @@ from .placement import (
     untouched_words,
 )
 from .redactions import PageArea
-from .value_matching import count_standalone_digit
+from .value_matching import Repetition, enclosing_word, is_repetition
 
 # Redactions in PyMuPDF remove every character with a non-empty bounding-box
 # overlap. The compact glyph geometry prevents closely adjacent lines from being
@@ -123,8 +125,10 @@ class PdfRedaction:
     #: Position in the source text: reading order of the code in the text layer of
     #: a scan (:class:`PdfTextLayerWord`).
     order: int = 0
-    #: A manually selected whole number must not match digits inside other values.
-    standalone_digit: bool = False
+    #: Where the check looks for further occurrences of ``finding_text``.
+    repetition: Repetition = Repetition.ANYWHERE
+    #: Where the text was, once ``rect`` has grown to the size of the replacement.
+    removed_rect: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.page_index, bool) or self.page_index < 0:
@@ -145,16 +149,8 @@ class PdfRedaction:
             raise ExportValidationError("PDF-Replacement muss Text sein.")
         if not isinstance(self.verify_source_text, bool):
             raise ExportValidationError("verify_source_text muss boolesch sein.")
-        if (
-            not isinstance(self.standalone_digit, bool)
-            or self.standalone_digit
-            and not (
-                len(self.removed_text) == 1
-                and self.removed_text.isdecimal()
-                and self.removed_text == finding_text
-            )
-        ):
-            raise ExportValidationError("Die Markierung muss eine einzelne Ziffer sein.")
+        if not isinstance(self.repetition, Repetition):
+            raise ExportValidationError("PDF-Redaktion braucht eine gueltige Wiederholungsregel.")
         if len(self.fill) != 3 or not all(
             isinstance(value, int | float) and 0.0 <= value <= 1.0 for value in self.fill
         ):
@@ -545,7 +541,7 @@ def export_redacted_pdf(
 
         verification = verify_redacted_pdf(
             temporary,
-            (item.finding_text for item in requested),
+            (item.finding_text for item in requested if item.repetition is not Repetition.NOWHERE),
             areas=areas,
             positioned_redactions=requested,
             required_redactions=(item for item in requested if item.replacement),
@@ -772,7 +768,7 @@ def _draw_pdf_replacements(
             if plan.blackened:
                 verified = replace(item, replacement="", fill=(0.0, 0.0, 0.0))
             elif plan.text_rect is not None:
-                verified = replace(item, rect=tuple(plan.cover))
+                verified = replace(item, rect=tuple(plan.cover), removed_rect=item.rect)
             else:
                 verified = item
             page.draw_rect(
@@ -866,23 +862,84 @@ def pdf_replacement_fits(
 
 
 def _pdf_text_variants(page: fitz.Page, clip: fitz.Rect | None = None) -> tuple[str, ...]:
+    """Different readings of the same text; the last one joins lines without a space."""
+
     # Only the character runs are needed here. Extracting the entire scan image
     # for every clipped redaction can dominate verification on large PDFs.
     flags = fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES
+    lines = groupby(page.get_text("words", clip=clip), key=lambda word: word[5:7])
     return (
         page.get_text("text", clip=clip),
-        " ".join(str(word[4]) for word in page.get_text("words", clip=clip)),
+        "\n".join(" ".join(str(word[4]) for word in words) for _line, words in lines),
         _raw_pdf_characters(page.get_text("rawdict", clip=clip, flags=flags)),
     )
 
 
 def _has_local_residue(text: str, item: PdfRedaction) -> bool:
     # Keep the literal check at the redaction site, even when the global
-    # duplicate search is for whole numbers. Only the exact inserted token
-    # itself may contain the digit. Its presence is checked separately.
-    if item.standalone_digit and _READBACK_CODE.fullmatch(item.replacement):
-        text = text.translate(_READBACK_EQUIVALENTS).replace(item.replacement, " ", 1)
-    return _contains_sensitive_fragment(text, item.removed_text)
+    # search is for whole words. Only the exact inserted replacement itself may
+    # contain a value like "S" or "7". Its presence is checked separately.
+    text, removed, inserted = (
+        _normalized_text(value.translate(_READBACK_EQUIVALENTS))
+        for value in (text, item.removed_text, item.replacement)
+    )
+    if inserted:
+        text = text.replace(inserted, "\0", 1)
+    return _contains_sensitive_fragment(text, removed)
+
+
+def _joined_by_removal(text: str, start: int, end: int) -> bool:
+    """Whether a value only seems to stand here because text in between was removed.
+
+    PDF text continues after the gap in a new line. "Café" and "evahof" on both sides
+    of a masked name are not the "Café Eva" that was masked elsewhere.
+    """
+
+    return "\n" in text[start:end] and enclosing_word(text, start, end) != (start, end)
+
+
+class _ResidualValues:
+    """Looks for masked values in extracted text, by the rules of the repetition search."""
+
+    def __init__(self, fragments: Sequence[str], positioned: Sequence[PdfRedaction]) -> None:
+        self.fragments = {_normalized_text(fragment): fragment for fragment in fragments}
+        self._rules: dict[str, Repetition] = {}
+        for item in positioned:
+            key = compact_value(item.finding_text or item.removed_text)
+            self._rules[key] = max(item.repetition, self._rules.get(key, item.repetition))
+        self._codes = {
+            item.replacement for item in positioned if _READBACK_CODE.fullmatch(item.replacement)
+        }
+
+    def remaining(self, variants: Sequence[str]) -> set[str]:
+        """Keys of ``fragments`` that are still there and should have been masked."""
+
+        variants = self._without_codes(variants)
+        return {key for key in self.fragments if self._count(variants, key)}
+
+    def count(self, variants: Sequence[str], fragment: str) -> int:
+        return self._count(self._without_codes(variants), fragment)
+
+    def _count(self, variants: Sequence[str], fragment: str) -> int:
+        found = max(_count_sensitive_fragments(text, fragment) for text in variants)
+        rule = self._rules.get(compact_value(fragment), Repetition.ANYWHERE)
+        if not found or rule is Repetition.ANYWHERE:
+            return found
+        # Text without spaces between the lines has no reliable word boundaries.
+        return max(
+            sum(
+                is_repetition(text, start, end, rule) and not _joined_by_removal(text, start, end)
+                for start, end, _key in iter_value_occurrences(text, (fragment,))
+            )
+            for text in variants[:2]
+        )
+
+    def _without_codes(self, variants: Sequence[str]) -> list[str]:
+        # The "S" in an inserted <<PERSON_…>> is not left over from the source.
+        def replaced(match: re.Match[str]) -> str:
+            return "\0" if match.group() in self._codes else match.group()
+
+        return [_READBACK_CODE.sub(replaced, text) for text in variants]
 
 
 def verify_redacted_pdf(
@@ -910,7 +967,7 @@ def verify_redacted_pdf(
     supplied_required = tuple(required_redactions)
     retained = tuple(retained_text)
     supplied_ocr = tuple(ocr_redactions)
-    if (not fragments and not areas) or not all(
+    if (not fragments and not areas and not positioned) or not all(
         isinstance(fragment, str) and fragment.strip() for fragment in fragments
     ):
         raise ExportValidationError("PDF-Pruefung braucht nicht-leere Resttextfragmente.")
@@ -927,7 +984,9 @@ def verify_redacted_pdf(
             "PDF-Klartextausnahmen brauchen lokal pruefbare Redaktionsboxen."
         )
     if retained and _normalized_fragment_counts(
-        item.finding_text or item.removed_text for item in positioned
+        item.finding_text or item.removed_text
+        for item in positioned
+        if item.repetition is not Repetition.NOWHERE
     ) != (_normalized_fragment_counts(fragments)):
         raise ExportValidationError(
             "PDF-Klartextausnahmen muessen alle entfernten Texte positioniert pruefen."
@@ -955,26 +1014,9 @@ def verify_redacted_pdf(
         ocr_languages=ocr_languages,
         ocr_dpi=ocr_dpi,
     )
-    fragments_by_key = {_normalized_text(fragment): fragment for fragment in fragments}
-    whole_digits = {
-        _normalized_text(item.removed_text) for item in positioned if item.standalone_digit
-    }
-    whole_digits.difference_update(
-        _normalized_text(item.finding_text or item.removed_text)
-        for item in positioned
-        if not item.standalone_digit
-    )
-
-    def contains_value(text: str, fragment: str) -> bool:
-        return _count_sensitive_fragments(text, fragment, whole_digits=whole_digits) > 0
-
+    values = _ResidualValues(fragments, positioned)
     retained = tuple(
-        item
-        for item in retained
-        if any(
-            contains_value(item.finding_text or item.text, fragment)
-            for fragment in fragments_by_key.values()
-        )
+        item for item in retained if values.remaining((item.finding_text or item.text,))
     )
     retained_ocr = tuple(item for item in retained if not item.verify_source_text)
     if ocr_backend is not None:
@@ -1041,9 +1083,7 @@ def verify_redacted_pdf(
                 page = document.load_page(item.page_index)
                 rect = fitz.Rect(item.rect)
                 local_variants = _pdf_text_variants(page, rect)
-                _validate_retained_pdf_region(
-                    item, local_variants, fragments_by_key.values(), whole_digits=whole_digits
-                )
+                _validate_retained_pdf_region(item, local_variants, values)
 
             local_variants_by_redaction: dict[PdfRedaction, tuple[str, ...]] = {}
             for item in positioned:
@@ -1055,7 +1095,13 @@ def verify_redacted_pdf(
                 rect = fitz.Rect(item.rect)
                 local_variants = _pdf_text_variants(page, rect)
                 local_variants_by_redaction[item] = local_variants
-                if any(_has_local_residue(text, item) for text in local_variants):
+                if any(_has_local_residue(text, item) for text in local_variants) and (
+                    item.removed_rect is None
+                    or any(
+                        _has_local_residue(text, item)
+                        for text in _pdf_text_variants(page, fitz.Rect(item.removed_rect))
+                    )
+                ):
                     raise PdfVerificationError(
                         "Entfernter Text ist in einer PDF-Redaktionsbox weiterhin extrahierbar."
                     )
@@ -1119,14 +1165,19 @@ def verify_redacted_pdf(
                 )
                 page_ocr[page_index] = words
                 for item in ocr_by_page.get(page_index, ()):
-                    local_ocr_text = _ocr_text_in_pdf_rect(
-                        words,
-                        page=page,
-                        pixmap_width=pixmap_width,
-                        pixmap_height=pixmap_height,
-                        rect=fitz.Rect(item.rect),
-                    )
-                    if _has_local_residue(local_ocr_text, item):
+                    if all(
+                        _has_local_residue(
+                            _ocr_text_in_pdf_rect(
+                                words,
+                                page=page,
+                                pixmap_width=pixmap_width,
+                                pixmap_height=pixmap_height,
+                                rect=fitz.Rect(rect),
+                            ),
+                            item,
+                        )
+                        for rect in (item.rect, item.removed_rect or item.rect)
+                    ):
                         raise PdfVerificationError(
                             "Entfernter OCR-Text ist in seiner Redaktionsbox weiterhin sichtbar."
                         )
@@ -1162,13 +1213,7 @@ def verify_redacted_pdf(
                             [crop], backend=ocr_backend, languages=ocr_languages
                         )
                         variants = (local_ocr_text, retry)
-                    _validate_retained_pdf_region(
-                        item,
-                        variants,
-                        fragments_by_key.values(),
-                        whole_digits=whole_digits,
-                        ocr=True,
-                    )
+                    _validate_retained_pdf_region(item, variants, values, ocr=True)
 
             # For the global check, only the explicitly detected and intentionally
             # retained boxes in this private in-memory view are blacked out. After that,
@@ -1198,17 +1243,15 @@ def verify_redacted_pdf(
             affected_pages: set[int] = set()
             affected_keys: set[str] = set()
             for page in document:
-                variants = _pdf_text_variants(page)
-                for key, fragment in fragments_by_key.items():
-                    if any(contains_value(text, fragment) for text in variants):
-                        affected_keys.add(key)
-                        affected_pages.add(page.number + 1)
+                if found := values.remaining(_pdf_text_variants(page)):
+                    affected_keys |= found
+                    affected_pages.add(page.number + 1)
 
             if affected_keys:
                 rendered_pages_list = ", ".join(str(number) for number in sorted(affected_pages))
                 raise PdfVerificationError(
                     "Entfernter Text ist in der exportierten PDF weiterhin extrahierbar: "
-                    f"{len(affected_keys)} von {len(fragments_by_key)} geprueften Stellen, "
+                    f"{len(affected_keys)} von {len(values.fragments)} geprueften Stellen, "
                     f"auf Seite {rendered_pages_list}. Meist steht derselbe Wert noch an "
                     "einer weiteren Stelle, die im Review nicht bestaetigt wurde."
                 )
@@ -1229,9 +1272,7 @@ def verify_redacted_pdf(
                             dpi=ocr_dpi,
                         )
                     ocr_text = " ".join(word.text for word in words)
-                    if any(
-                        contains_value(ocr_text, fragment) for fragment in fragments_by_key.values()
-                    ):
+                    if values.remaining((ocr_text,)):
                         raise PdfVerificationError(
                             "Entfernter OCR-Text ist im gerenderten PDF weiterhin sichtbar."
                         )
@@ -1245,7 +1286,7 @@ def verify_redacted_pdf(
     return ExportVerification(
         rendered_pages=rendered_pages,
         text_extraction_checked=True,
-        verified_targets=len(fragments) + len(areas),
+        verified_targets=max(len(fragments), len(positioned)) + len(areas),
         readback_checked=len(readback),
     )
 
@@ -1845,15 +1886,11 @@ def _contains_sensitive_fragment(extracted: str, fragment: str) -> bool:
     return _count_sensitive_fragments(extracted, fragment) > 0
 
 
-def _count_sensitive_fragments(
-    extracted: str, fragment: str, *, whole_digits: set[str] | None = None
-) -> int:
+def _count_sensitive_fragments(extracted: str, fragment: str) -> int:
     haystack = _normalized_text(extracted)
     needle = _normalized_text(fragment)
     if not needle:
         return 0
-    if whole_digits and needle in whole_digits:
-        return count_standalone_digit(haystack, needle)
     direct_count = haystack.count(needle)
     # PDF text layers separate words differently depending on font/line breaks. A
     # second, whitespace-tolerant check prevents exactly this bypass.
@@ -1871,9 +1908,8 @@ def _normalized_fragment_counts(fragments: Iterable[str]) -> Counter[str]:
 def _validate_retained_pdf_region(
     item: PdfRetainedText,
     local_variants: Sequence[str],
-    removed_fragments: Iterable[str],
+    values: _ResidualValues,
     *,
-    whole_digits: set[str],
     ocr: bool = False,
 ) -> None:
     label = "OCR-Text" if ocr else "PDF-Text"
@@ -1883,15 +1919,9 @@ def _validate_retained_pdf_region(
         )
 
     finding_text = item.finding_text or item.text
-    checked = {_normalized_text(item.text): item.text}
-    checked.update({_normalized_text(fragment): fragment for fragment in removed_fragments})
+    checked = {_normalized_text(item.text): item.text, **values.fragments}
     for fragment in checked.values():
-        declared = _count_sensitive_fragments(finding_text, fragment, whole_digits=whole_digits)
-        actual = max(
-            _count_sensitive_fragments(text, fragment, whole_digits=whole_digits)
-            for text in local_variants
-        )
-        if actual > declared:
+        if values.count(local_variants, fragment) > values.count((finding_text,), fragment):
             raise PdfVerificationError(
                 "Eine beibehaltene PDF-Region umfasst mehr sensiblen Text als das Review-Finding."
             )

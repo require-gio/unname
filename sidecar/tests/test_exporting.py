@@ -44,6 +44,7 @@ from presidio_sidecar.exporting import (
     verify_redacted_pdf,
 )
 from presidio_sidecar.extraction import OcrWord
+from presidio_sidecar.value_matching import Repetition
 
 
 def _create_pdf(path: Path, lines: tuple[str, ...]) -> None:
@@ -652,7 +653,7 @@ def test_single_digit_in_generated_code_does_not_hide_unmasked_duplicate(
     _create_pdf(source, ("7", other))
     with fitz.open(source) as document:
         box = tuple(document[0].search_for("7")[0])
-    item = PdfRedaction(0, box, "7", replacement="<<OTHER_7a777777>>", standalone_digit=True)
+    item = PdfRedaction(0, box, "7", replacement="<<OTHER_7a777777>>", repetition=Repetition.WORD)
     if other == "7":
         with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
             export_redacted_pdf(source, destination, [item])
@@ -670,9 +671,86 @@ def test_whole_number_search_does_not_relax_the_local_redaction_check(tmp_path: 
     _create_pdf(source, (f"{code} 17",))
     with fitz.open(source) as document:
         box = tuple(document[0].rect)
-    item = PdfRedaction(0, box, "7", replacement=code, standalone_digit=True)
+    item = PdfRedaction(0, box, "7", replacement=code, repetition=Repetition.WORD)
     with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
         verify_redacted_pdf(source, ("7",), positioned_redactions=(item,))
+
+
+@pytest.mark.parametrize(
+    ("value", "rule", "allowed", "forbidden"),
+    [
+        ("Ben", Repetition.WORD, "Wir haben Benutzer", "Hallo Ben"),
+        ("Ines", Repetition.WORD_START, "Preis eines Tickets", "am Inesweg"),
+        # "Per" also stands in the code itself.
+        ("Per", Repetition.WORD, "Personal", "Per kam"),
+    ],
+)
+def test_pdf_check_looks_for_values_like_the_repetition_search(
+    tmp_path: Path, value: str, rule: Repetition, allowed: str, forbidden: str
+) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+
+    def export(other: str) -> None:
+        _create_pdf(source, (f"Kunde: {value}", other))
+        with fitz.open(source) as document:
+            line = document[0].search_for("Kunde: ")[0]
+            box = next(box for box in document[0].search_for(value) if box.y0 < line.y1)
+        code = PdfRedaction(
+            0, tuple(box), value, replacement="<<PERSON_0123abcd>>", repetition=rule
+        )
+        export_redacted_pdf(source, destination, [code])
+
+    export(allowed)
+    with fitz.open(destination) as exported:
+        assert allowed in exported[0].get_text()
+        assert value not in exported[0].get_text().split()
+    destination.unlink()
+
+    with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
+        export(forbidden)
+    assert not destination.exists()
+
+
+def test_rest_of_a_repetition_is_checked_only_at_its_own_place(tmp_path: Path) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Kronkraft S", "Sehr geehrte Frau S"))
+    with fitz.open(source) as document:
+        name = document[0].search_for("Kronkraft")[0]
+        box = (name.x1 + 1, name.y0, name.x1 + 20, name.y1)
+    code = "<<PERSON_0123abcd>>"
+    rest = PdfRedaction(0, box, "S", replacement=code, repetition=Repetition.NOWHERE)
+
+    result = export_redacted_pdf(source, destination, [rest])
+
+    assert result.verification.verified_targets == 1
+    with fitz.open(destination) as exported:
+        text = exported[0].get_text()
+    assert code in text and "Kronkraft S" not in text
+    assert "Sehr geehrte Frau S" in text
+    # Its own place is still checked.
+    with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
+        verify_redacted_pdf(source, (), positioned_redactions=(rest,))
+
+
+@pytest.mark.parametrize("line", ["<<PERSON_0123abcd>>", "<<PERSON_0123abcd>> S"])
+def test_letters_of_the_inserted_code_are_not_taken_for_the_removed_value(
+    tmp_path: Path, line: str
+) -> None:
+    source = tmp_path / "export.pdf"
+    _create_pdf(source, (line,))
+    with fitz.open(source) as document:
+        box = tuple(document[0].rect)
+    rest = PdfRedaction(
+        0, box, "S", replacement="<<PERSON_0123abcd>>", repetition=Repetition.NOWHERE
+    )
+
+    if line == rest.replacement:
+        verify_redacted_pdf(source, (), positioned_redactions=(rest,))
+    else:
+        with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
+            verify_redacted_pdf(source, (), positioned_redactions=(rest,))
 
 
 def test_pdf_export_keeps_words_across_a_rounding_boundary(tmp_path: Path) -> None:

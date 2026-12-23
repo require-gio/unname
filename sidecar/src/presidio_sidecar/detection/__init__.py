@@ -20,6 +20,8 @@ from .ner import (
     select_ner_hardware,
 )
 from .pipeline import (
+    DUPLICATE_DETECTORS,
+    DUPLICATE_REST_DETECTOR,
     EXACT_DUPLICATE_DETECTOR,
     DetectionPipeline,
     DuplicateReviewCapacityError,
@@ -49,6 +51,8 @@ __all__ = [
     "DEFAULT_ENTITY_THRESHOLDS",
     "DEFAULT_GLINER_MODEL",
     "DEFAULT_SPACY_MODEL",
+    "DUPLICATE_DETECTORS",
+    "DUPLICATE_REST_DETECTOR",
     "DetectionPipeline",
     "DetectionResult",
     "DuplicateReviewCapacityError",

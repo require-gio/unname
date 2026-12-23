@@ -11,6 +11,7 @@ from time import monotonic
 import regex
 
 from ..languages import DEFAULT_DOCUMENT_LANGUAGE
+from ..value_matching import Repetition, is_repetition, repetition_rule
 from .models import DetectionResult, Finding, FindingSource, LanguageSegment
 from .ner import (
     EntityThresholds,
@@ -31,7 +32,12 @@ from .wordlists import (
     normalize_terms,
 )
 
+#: A value that was recognized elsewhere in the document.
 EXACT_DUPLICATE_DETECTOR = "exact_duplicate"
+#: What another finding leaves uncovered of such a value: "S" where only
+#: "Kronkraft" of "Kronkraft S" was recognized.
+DUPLICATE_REST_DETECTOR = "duplicate_rest"
+DUPLICATE_DETECTORS = frozenset({EXACT_DUPLICATE_DETECTOR, DUPLICATE_REST_DETECTOR})
 _MAX_DUPLICATE_PATTERNS = 10_000
 _MAX_DUPLICATE_PATTERN_CHARACTERS = 2_000_000
 _MAX_DUPLICATE_PREFIX_DEPTH = 32
@@ -340,8 +346,8 @@ def _with_exact_duplicate_suspicions(
     suspicious: tuple[Finding, ...],
     field_labels: tuple[Finding, ...] = (),
 ) -> tuple[Finding, ...]:
-    # Partially covered repetitions can generate new partial values.
-    # Their occurrences also need a review decision before export.
+    # Partially covered repetitions can generate new partial values, such as a
+    # surname. Their occurrences also need a review decision before export.
     for _ in range(_MAX_DUPLICATE_PASSES):
         expanded = _expand_duplicate_suspicions(
             text, confirmed=confirmed, suspicious=suspicious, field_labels=field_labels
@@ -372,19 +378,30 @@ def _expand_duplicate_suspicions(
     even with identical values and prevents the PDF rest-text check
     from discovering the gap only after the review is completed.
 
-    ``field_labels`` are suspicions withdrawn before, in text order. A repetition
-    may be a mere fragment, such as the "S" of "Kronkraft S". Instead of tearing
-    it out of "WITNESS REPORT", the whole label returns to review.
+    Which places count as the same value is up to ``value_matching``: "Ben" is
+    not repeated in "haben", and the "S" left over from "Kronkraft S" is masked
+    there, but not looked for anywhere else.
+
+    ``field_labels`` are suspicions withdrawn before, in text order. If one
+    contains a repetition, the whole label returns to review instead of being
+    torn apart.
     """
 
     occupied = (*confirmed, *suspicious)
     if not occupied:
         return suspicious
     seeds_by_value: dict[str, list[Finding]] = {}
+    rules: dict[str, Repetition] = {}
     for seed in occupied:
         value = text[seed.start : seed.end]
-        if value.strip():
+        rule = repetition_rule(
+            value, seed.entity_type, rest=seed.detector == DUPLICATE_REST_DETECTOR
+        )
+        if value.strip() and rule is not Repetition.NOWHERE:
             seeds_by_value.setdefault(normalize_term(value), []).append(seed)
+            # "Heß" and "HESS" are the same value but differ in length.
+            key = compact_value(value)
+            rules[key] = max(rule, rules.get(key, rule))
 
     unambiguous_seeds: dict[str, str] = {}
     ordered_seeds = sorted(
@@ -404,11 +421,16 @@ def _expand_duplicate_suspicions(
 
     occupied_intervals = _merged_intervals(occupied)
     occupied_starts = tuple(start for start, _end in occupied_intervals)
+    # Masking "Huber" in "Huberhof" leaves "hof" as a word of its own.
+    free_text = without_findings(text, occupied)
     label_starts = tuple(label.start for label in field_labels)
     returning: dict[int, Finding] = {}
     candidates: dict[tuple[int, int, str], Finding] = {}
-    existing_duplicates = sum(item.detector == EXACT_DUPLICATE_DETECTOR for item in suspicious)
-    for start, end, _value, entity_type in _iter_duplicate_matches(text, unambiguous_seeds):
+    existing_duplicates = sum(item.detector in DUPLICATE_DETECTORS for item in suspicious)
+    for start, end, value, entity_type in _iter_duplicate_matches(text, unambiguous_seeds):
+        rule = rules.get(compact_value(value), Repetition.ANYWHERE)
+        if not is_repetition(free_text, start, end, rule):
+            continue
         # A shorter finding can only cover part of the repetition
         # (e.g. „Wien“ in „Firmensitz Wien“). The remaining free space also needs
         # a decision, otherwise the global PDF review fails on it.
@@ -425,18 +447,19 @@ def _expand_duplicate_suspicions(
             if nearest >= 0 and field_labels[nearest].end > left:
                 returning[nearest] = field_labels[nearest]
                 continue
-            candidates.setdefault(
-                (left, right, entity_type),
-                Finding(
+            whole = (left, right) == (start, end)
+            place = (left, right, entity_type)
+            # The rest of one value can be the whole of another.
+            if whole or place not in candidates:
+                candidates[place] = Finding(
                     entity_type=entity_type,
                     start=left,
                     end=right,
                     score=0.25,
                     source=FindingSource.SUSPICION,
                     text=text[left:right],
-                    detector=EXACT_DUPLICATE_DETECTOR,
-                ),
-            )
+                    detector=EXACT_DUPLICATE_DETECTOR if whole else DUPLICATE_REST_DETECTOR,
+                )
             if len(candidates) + existing_duplicates > _MAX_DUPLICATE_CANDIDATES:
                 # Never truncate: all locations must go to review.
                 raise DuplicateReviewCapacityError(
@@ -457,11 +480,12 @@ def _expand_duplicate_suspicions(
 
 
 def iter_value_occurrences(text: str, values: Iterable[str]) -> Iterator[tuple[int, int, str]]:
-    """Every occurrence of the values in the text, searched like the PDF residual-text check.
+    """Every literal occurrence of the values in the text, also inside other words.
 
     Returns ``(start, end, key)``; values that differ only in whitespace share a key
-    (``compact_value``). Anyone who masks a value must mask it everywhere the search
-    finds it – otherwise export fails the residual-text check.
+    (``compact_value``). ``is_repetition`` tells which of them mean the value. Anyone
+    who masks a value must mask all of those – otherwise export fails the
+    residual-text check.
     """
 
     keys = {
@@ -528,6 +552,17 @@ def _iter_duplicate_matches(
         ):
             continue
         yield left, right, original, entity_type
+
+
+def without_findings(text: str, findings: Iterable[Finding]) -> str:
+    """The text with NUL characters instead of the findings, so that offsets stay valid."""
+
+    pieces: list[str] = []
+    cursor = 0
+    for start, end in _merged_intervals(findings):
+        pieces.extend((text[cursor:start], "\0" * (end - start)))
+        cursor = end
+    return "".join((*pieces, text[cursor:]))
 
 
 def _uncovered_intervals(

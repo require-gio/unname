@@ -475,6 +475,26 @@ def test_pdf_manual_house_number_masks_only_whole_number_repetitions(api: Harnes
             assert other_numbers in page.get_text()
 
 
+def test_pdf_saves_with_ordinary_words_that_contain_a_short_name(api: Harness) -> None:
+    ordinary = "Wir haben Ihr Schreiben an alle Benutzer weitergegeben."
+    source = _pdf(api.tmp_path / "kurz.pdf", [(90, "Hallo Ben"), (120, ordinary)], pages=2)
+    entry_id, file_id = _submit(api, source)
+    text = api.client.get(f"/jobs/{file_id}/findings", headers=AUTH).json()["text"]
+    start = text.index("Ben")
+    review = {"manual": [{"entity_type": "PERSON", "start": start, "end": start + 3}]}
+
+    response = api.client.post(
+        f"/entries/{entry_id}/save",
+        headers=AUTH,
+        json={"masking": CODES, "files": [{"file_id": file_id, "review": review}]},
+    )
+    assert response.status_code == 200, response.text
+    with fitz.open(_staged(api, response.json(), source)) as exported:
+        for page in exported:
+            assert "Hallo Ben" not in page.get_text()
+            assert ordinary in page.get_text()
+
+
 def test_pdf_repetition_is_a_question_and_is_masked_in_doubt(
     duplicate_api: Harness,
 ) -> None:

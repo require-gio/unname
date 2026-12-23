@@ -18,7 +18,7 @@ recomputes without detecting again.
 | 0 | **Master data match.** Exact match against the customer, client and supplier lists of the user, as a `PatternRecognizer` with a deny list and score 1.0. Persons and organizations are separate lists. | `registry.py`, `vocabulary.py`, [master-data/README.md](../master-data/README.md) |
 | 1 | **Deterministic recognizers.** Regex, context and checksums: IBAN, email, phone (national formats for DE, AT and US; any country with a country code), tax and ID numbers, `DE_PLZ`, and so on. Customer numbers, case numbers and BIC codes need their field label; in forms and tables the value may also stand below the label, which word positions (PDF, OCR) and table cells (Word, Excel, CSV) show. | `deterministic_recognizers.py`, `detection/columns.py`, `detection/pipeline.py` |
 | 2 | **Semantic detection.** NER with GLiNER (ONNX, CPU) or spaCy as a fallback, recall-oriented, followed by a stopword filter for business terms that are misclassified as names. | `detection/ner.py`, `detection/gliner_onnx.py`, `detection/word_classes.py`, [stopwords/README.md](../stopwords/README.md) |
-| 3 | **Suspicion check.** Two consecutive capitalized words that no entity covers become a question, minus sentence-initial words and [field labels](#field-labels). | `detection/suspicion.py`, `detection/pipeline.py`, [stopwords/README.md](../stopwords/README.md) |
+| 3 | **Suspicion check.** Two consecutive capitalized words that no entity covers become a question, minus sentence-initial words and [field labels](#field-labels). Further places of a recognized value become questions as well ([repetitions](#repetitions)). | `detection/suspicion.py`, `detection/pipeline.py`, `value_matching.py`, [stopwords/README.md](../stopwords/README.md) |
 | 4 | **Human review.** Questions are numbered; the user masks or keeps. Open questions are masked on save. | UI: `app/src/lib/features/review` |
 
 Between stages 3 and 4 the **second opinion** (below) can settle some questions.
@@ -49,13 +49,36 @@ and the **last** one can end a label:
 
 - The lists of all languages apply together, since forms are often bilingual.
 - Hits of the model, the rules and the name lists are never withdrawn.
-- If a repetition of a recognized value reaches into a withdrawn label, the whole
-  label becomes a question again. Otherwise the "S" of "Kronkraft S" would be
-  masked inside "WITNESS REPORT".
+- If a recognized value is repeated in a withdrawn label, the whole label becomes
+  a question again, such as "Verfügbarer Saldo" next to a company called "Saldo".
 
 A listed word stays readable if the model misses it as well. `test_label_words.py`
 therefore checks the lists against about 45,000 names, the places behind all area
 codes, and every name marked in the test data.
+
+## Repetitions
+
+NER judges every place on its own, so it can recognize a name on page one and miss
+it on page two. Every further place of a recognized value therefore becomes a
+question. How far the search goes depends on the value:
+
+| Value | Found | Not found |
+|---|---|---|
+| Up to three letters or digits: "Ben", "17" | "Ben", "Bens", "17" | "haben", "Benutzer", "2017" |
+| Longer name: "Ines", "Huber" | "Ines", "Inesweg", "HerrHuber" | "eines", "Elektrohuber" |
+| Longer number or code: an IBAN | everywhere, even glued to its label | |
+| [Rest of a repetition](glossary.md#terms), up to three letters: the "S" if only "Kronkraft" was recognized in "Kronkraft S" | only this place | every other "S" |
+
+- Web addresses, file names and user names run words together. There, names are
+  also found inside a word: "www.tischlereihuber.at", "maxhuber84".
+- Marks set by the user follow the same rules. Only a mark on part of a word or
+  number looks for exactly this part, everywhere.
+- The PDF residual-text check uses these rules too (`value_matching.py`). What the
+  search leaves readable on purpose, the check has to accept. Otherwise the
+  document could not be saved.
+- If a repetition is only part of a word, the second opinion judges the whole
+  word: "Klausel" rather than "Klaus". With the default policy, its "keep" stays
+  a suggestion, as for every repetition of a recognized value.
 
 ## Languages and countries
 

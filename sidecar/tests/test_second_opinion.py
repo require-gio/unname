@@ -524,6 +524,55 @@ def test_suspicion_becomes_company_location_or_term_after_confident_verdict() ->
     assert not assessment["Musterbau Nord"].decided
 
 
+def test_repetition_inside_a_word_is_judged_by_the_whole_word() -> None:
+    from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
+    from presidio_sidecar.base_profile import base_profile
+    from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
+    from presidio_sidecar.detection.pipeline import _with_exact_duplicate_suspicions
+    from presidio_sidecar.processing import FindingKind, finding_id
+
+    text = "Klaus und Huber. Laut Klausel 5 wohnt Hubers Sohn am Huberhof."
+    confirmed = tuple(
+        Finding("PERSON", start, start + len(value), 0.99, FindingSource.RULE, text=value)
+        for value in ("Klaus", "Huber")
+        for start in [text.index(value)]
+    )
+    detection = DetectionResult(
+        confirmed=confirmed,
+        suspicious=_with_exact_duplicate_suspicions(text, confirmed=confirmed, suspicious=()),
+    )
+    model = LabelModel(
+        {
+            "Klausel": _distribution(term=0.95, person=0.05),
+            "Huber": _distribution(person=0.95, term=0.05),
+            "Huberhof": _distribution(location=0.95, term=0.05),
+        }
+    )
+
+    result = with_assessments(
+        text,
+        detection,
+        base_profile(),
+        model,  # type: ignore[arg-type]
+        SecondOpinionOptions(policy="protect", keep_threshold=0.95),
+    )
+
+    klausel, hubers, huberhof = result.suspicious
+    assessments = [
+        result.assessments[finding_id(finding, kind=FindingKind.SUSPICIOUS)]
+        for finding in (klausel, hubers, huberhof)
+    ]
+    # The finding covers only the name, and the AI alone does not keep it.
+    assert [finding.text for finding in result.suspicious] == ["Klaus", "Huber", "Huber"]
+    assert [(item.suggestion, item.decided) for item in assessments] == [
+        ("reject", False),
+        ("accept", True),
+        ("accept", True),
+    ]
+    # A place named after a person still contains the person's name.
+    assert huberhof.entity_type == "PERSON"
+
+
 def test_reclassified_partial_value_reinherits_category_of_its_source() -> None:
     from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
     from presidio_sidecar.base_profile import base_profile

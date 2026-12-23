@@ -328,6 +328,13 @@ Field labels are the exception. In "Verfügbarer Betrag" or "Card Product" every
 word belongs to a fixed list of **label words**, so there is no question. A
 single unknown word keeps it: "Karteninhaber Maier" is still asked.
 
+Repetitions of a recognized value become questions as well, because the model
+judges every place on its own and may miss the next one. Names are looked for
+from the start of a word, so "Reich" is not found in "Bereich". Values of up to
+three letters or digits must stand alone: "Ben" is not found in "haben". If only
+"Kronkraft" of a repeated "Kronkraft S" was recognized, the "S" is asked about
+there, but not looked for anywhere else.
+
 **Stage 4 – human review.** Uncertain spots become numbered **questions**:
 "Looks like a name – but was not recognized" (suspicion) and "Recognized as a
 name – but uncertain". The user masks or keeps, keeps single occurrences
@@ -788,10 +795,10 @@ Cancellation and "Back to overview" keep the overview open.
   wins.
 - **Adding:** select text → kind (name, place, company, number, other) → Mask,
   on request "All n occurrences in m files". Selecting across a code offers
-  "Extend spot". Within a file, manually masking a standalone digit also
-  masks its standalone repetitions. For example, marking house number 7
-  leaves 17, A7 and 7,50 intact. Explicitly marking a digit inside a longer
-  value keeps the substring search.
+  "Extend spot". Within a file, a mark also masks the repetitions of its
+  value, by the rules of 6.2 (stage 3). For example, marking house number 7
+  leaves 17, A7 and 7,50 intact, and marking "Ben" leaves "haben" intact.
+  Marking part of a word or number masks this part everywhere.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
   Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel

@@ -223,7 +223,7 @@ def test_pipeline_does_not_duplicate_already_detected_occurrences() -> None:
     assert result.suspicious == ()
 
 
-def test_pipeline_adds_literal_substring_to_review_like_residual_text_check() -> None:
+def test_pipeline_adds_beginning_of_a_longer_word_to_review() -> None:
     text = "Ort: LG-Wels; Produkt: LG-Welsberg"
 
     result = DetectionPipeline(FirstLocationOnlyNer()).analyze(text)
@@ -285,6 +285,83 @@ def test_partially_detected_repetition_sends_free_rest_to_review() -> None:
         ("Firmensitz", 0, 10)
     ]
     assert result.confirmed == confirmed
+
+
+def _found(text: str, *values: tuple[str, str]) -> tuple[Finding, ...]:
+    """The first place of each value, as if only that one had been recognized."""
+
+    return tuple(
+        Finding(entity_type, start, start + len(value), 0.9, FindingSource.NER, text=value)
+        for value, entity_type in values
+        for start in [text.index(value)]
+    )
+
+
+def _repeated(text: str, confirmed: tuple[Finding, ...]) -> list[tuple[str, str | None]]:
+    result = DetectionPipeline(EmptyNer()).analyze(
+        text, confirmed=confirmed, suspicion_enabled=False
+    )
+    return [
+        (text[: finding.start].split("\n")[-1] + f"[{finding.text}]", finding.detector)
+        for finding in result.suspicious
+    ]
+
+
+def test_rest_of_a_repetition_is_masked_but_not_looked_for_elsewhere() -> None:
+    # The second time, only "Kronkraft" was recognized.
+    text = "Kronkraft S\nKunde der Kronkraft S\nSaldo und Zinsen\nS"
+    second = text.rindex("Kronkraft")
+    confirmed = (
+        *_found(text, ("Kronkraft S", "ORGANIZATION")),
+        Finding("ORGANIZATION", second, second + 9, 0.9, FindingSource.NER, text="Kronkraft"),
+    )
+
+    assert _repeated(text, confirmed) == [("Kunde der Kronkraft [S]", "duplicate_rest")]
+
+
+def test_longer_rest_of_a_repetition_is_looked_for_elsewhere() -> None:
+    text = "Erika Hofer\nFrau Erika Hofer\nFamilie Hofer"
+    second = text.rindex("Erika")
+    confirmed = (
+        *_found(text, ("Erika Hofer", "PERSON")),
+        Finding("PERSON", second, second + 5, 0.9, FindingSource.NER, text="Erika"),
+    )
+
+    assert _repeated(text, confirmed) == [
+        ("Frau Erika [Hofer]", "duplicate_rest"),
+        ("Familie [Hofer]", "exact_duplicate"),
+    ]
+
+
+def test_names_are_not_repeated_inside_ordinary_words() -> None:
+    text = "Ben Reich und Ines\nWir haben eines der Schreiben\nim Bereich Österreich\nan Ben"
+
+    assert _repeated(
+        text, _found(text, ("Ben", "PERSON"), ("Reich", "PERSON"), ("Ines", "PERSON"))
+    ) == [("an [Ben]", "exact_duplicate")]
+
+
+def test_word_left_over_by_a_masked_name_is_checked_as_well() -> None:
+    # Once "Huber" is masked, "hof" stands alone and the PDF check would find it.
+    text = "Huber\nHof\nam Huberhof"
+
+    assert _repeated(text, _found(text, ("Huber", "PERSON"), ("Hof", "LOCATION"))) == [
+        ("am [Huber]", "exact_duplicate"),
+        ("am Huber[hof]", "exact_duplicate"),
+    ]
+
+
+def test_whole_value_wins_over_the_rest_of_another() -> None:
+    # "Eva" is what "Café" leaves of the café, and a person of her own.
+    text = "Café Eva\nCafé Eva\nEva"
+    second = text.rindex("Café")
+    confirmed = (
+        Finding("PERSON", 0, 8, 0.9, FindingSource.NER, text="Café Eva"),
+        Finding("PERSON", second, second + 4, 0.9, FindingSource.NER, text="Café"),
+        Finding("PERSON", len(text) - 3, len(text), 0.9, FindingSource.NER, text="Eva"),
+    )
+
+    assert _repeated(text, confirmed) == [("Café [Eva]", "exact_duplicate")]
 
 
 def test_duplicate_matcher_keeps_free_shorter_prefix_candidate() -> None:
