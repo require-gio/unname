@@ -50,6 +50,47 @@ def assessable(place: dict) -> bool:
     return bool(place["frage"]) and place["typ"] in ASSESSED_TYPES
 
 
+def _unique_pairs(pairs: list[tuple]) -> dict:
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Duplicate JSON key in teacher data")
+    return dict(pairs)
+
+
+def joined_labels(documents: list[dict], teacher_path: Path) -> dict[tuple[str, str], str]:
+    """Finding IDs encode offsets and can coincide across documents."""
+    expected: set[tuple[str, str]] = set()
+    document_ids: set[str] = set()
+    for document in documents:
+        doc_id = document["id"]
+        if doc_id in document_ids:
+            raise ValueError("Duplicate question document")
+        document_ids.add(doc_id)
+        for place in document["stellen"]:
+            if assessable(place):
+                key = (doc_id, place["id"])
+                if key in expected:
+                    raise ValueError("Duplicate assessable question")
+                expected.add(key)
+
+    labels = {}
+    seen = set()
+    for line in teacher_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line, object_pairs_hook=_unique_pairs)
+        doc_id = item["id"]
+        if doc_id in seen or doc_id not in document_ids:
+            raise ValueError("Duplicate or unknown teacher document")
+        seen.add(doc_id)
+        for identifier, label in item["labels"].items():
+            if label not in LABELS:
+                raise ValueError("Unknown teacher label")
+            labels[doc_id, identifier] = label
+    if expected != labels.keys():
+        raise ValueError("Missing or unexpected teacher annotations")
+    return labels
+
+
 def _line(text: str, start: int, end: int) -> str:
     segment_start_teacher = text.rfind("\n", 0, start) + 1
     segment_end_teacher = text.find("\n", end)

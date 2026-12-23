@@ -65,7 +65,10 @@ def main(argv: list[str] | None = None) -> int:
         services = PhaseOneServices(
             Settings(state_directory=Path(state_dir)), DiagnosticsRecorder()
         )
+        services.settings_store().update({"second_opinion": {"enabled": False}})
         runner = services.analyzer_for_profile(profile)
+        if runner.term_check is not None or runner.second_opinion is not None:
+            raise RuntimeError("The classifier must be disabled during collection")
         print("Erkennung:", services.nlp_status(), flush=True)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("w", encoding="utf-8") as file:

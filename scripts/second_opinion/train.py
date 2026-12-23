@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import LABELS
+from .teacher import joined_labels
 
 ENCODER = "intfloat/multilingual-e5-small"
 #: Fixed revision so a new training starts from the same baseline.
@@ -60,25 +61,25 @@ def examples(question_defs: Path, teacher_path: Path) -> dict[str, list[tuple[st
 
     from presidio_sidecar.detection.second_opinion import ASSESSED_TYPES
 
-    teacher_labels: dict[str, str] = {}
-    for line in teacher_path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            teacher_labels.update(json.loads(line)["labels"])
+    documents = [
+        json.loads(line)
+        for line in question_defs.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    teacher_labels = joined_labels(documents, teacher_path)
     result: dict[str, list[tuple[str, int, float]]] = {
         "train": [],
         "kalibrierung": [],
         "test": [],
     }
-    for line in question_defs.read_text(encoding="utf-8").splitlines():
-        document = json.loads(line)
+    for document in documents:
         target = result[part(document["id"])]
         for place in document["stellen"]:
             if place["typ"] not in ASSESSED_TYPES:
                 continue
             if place["frage"]:
-                label = teacher_labels.get(place["id"])
-                if label is not None:
-                    target.append((place["eingabe"], LABELS.index(label), 1.0))
+                label = teacher_labels[document["id"], place["id"]]
+                target.append((place["eingabe"], LABELS.index(label), 1.0))
             elif part(document["id"]) == "train":
                 target.append((place["eingabe"], LABELS.index(place["gold"]), 0.5))
     return result

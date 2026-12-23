@@ -31,7 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import LABELS
-from .teacher import assessable
+from .teacher import assessable, joined_labels
 from .train import part
 
 
@@ -87,17 +87,13 @@ def main(argv: list[str] | None = None) -> int:
 
     from presidio_sidecar.detection.second_opinion import SecondOpinionModel, assess
 
-    teacher_by_id: dict[str, str] = {}
-    if args.teacher.exists():
-        for line in args.teacher.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                teacher_by_id.update(json.loads(line)["labels"])
     documents = [
         json.loads(line) for line in args.questions.read_text(encoding="utf-8").splitlines()
     ]
+    teacher_by_id = joined_labels(documents, args.teacher) if args.teacher.exists() else {}
     test = [document for document in documents if part(document["id"]) == "test"]
     question_list = [
-        {**place, "sprache": document["sprache"]}
+        {**place, "sprache": document["sprache"], "document_id": document["id"]}
         for document in test
         for place in document["stellen"]
         if assessable(place)
@@ -152,9 +148,9 @@ def main(argv: list[str] | None = None) -> int:
     vorhersage = [LABELS[max(range(4), key=values.__getitem__)] for values in wahrscheinlichkeiten]
     gold = [question["gold"] for question in question_list]
     with_teacher = [
-        (index, teacher_by_id[question["id"]])
+        (index, teacher_by_id[question["document_id"], question["id"]])
         for index, question in enumerate(question_list)
-        if question["id"] in teacher_by_id
+        if (question["document_id"], question["id"]) in teacher_by_id
     ]
     confusion = Counter(f"{g}→{v}" for g, v in zip(gold, vorhersage, strict=True) if g != v)
     ai_error_examples = [
