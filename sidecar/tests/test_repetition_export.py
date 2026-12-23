@@ -7,7 +7,7 @@ repetitions, the review and the residual-text check.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import fitz
@@ -26,6 +26,7 @@ from presidio_sidecar.processing import (
     TextProcessor,
     finding_id,
 )
+from presidio_sidecar.redactions import RedactionArea, plan_redactions
 from presidio_sidecar.vault import TokenVault
 
 
@@ -38,6 +39,8 @@ class Case:
     #: Beginnings of the lines in which the user keeps every finding.
     kept: tuple[str, ...] = ()
     marked: str | None = None
+    #: Word under a drawn black area.
+    blacked: str | None = None
     categories: tuple[str, ...] = CATEGORY_IDS
 
 
@@ -63,6 +66,56 @@ CASES = {
         kept=("Kunde",),
         readable=("Kunde Kronkraft S",),
         masked=("Kronkraft S liefert",),
+    ),
+    "two kept names in one word": Case(
+        ("Frau [Huber|PERSON]", "Herr [Maier|PERSON]", "Team [Huber|PERSON]/[Maier|PERSON]"),
+        kept=("Team",),
+        readable=("Team Huber/Maier",),
+        masked=("Frau Huber", "Herr Maier"),
+    ),
+    "one of two names in a word kept": Case(
+        ("Frau [Huber|PERSON]", "Herr [Maier|PERSON]", "Team [Huber|PERSON]/[Maier|ORGANIZATION]"),
+        categories=default_category_ids(),
+        readable=("Team", "/Maier"),
+        masked=("Frau Huber", "Herr Maier", "Team Huber"),
+    ),
+    "kept name twice in one word": Case(
+        ("Frau [Ben|PERSON]", "Team [Ben|PERSON]-[Ben|PERSON]"),
+        kept=("Team",),
+        readable=("Team Ben-Ben",),
+        masked=("Frau Ben",),
+    ),
+    # Without "maier", "ben" stands there twice as a word of its own.
+    "kept name beside a masked one": Case(
+        (
+            "Frau [Ben|PERSON]",
+            "Herr [maier|PERSON]",
+            "Team [ben|ORGANIZATION]/[ben|ORGANIZATION][maier|PERSON]",
+        ),
+        categories=default_category_ids(),
+        readable=("Team ben/ben",),
+        masked=("Frau Ben", "maier"),
+    ),
+    # Beside the kept name, "annahuber" looks like part of a web address. Nobody asked about it.
+    "kept name before a dot": Case(
+        ("Frau [Huber|PERSON]", "Herr [Maier|PERSON]", "Team [Maier|PERSON].annahuber"),
+        kept=("Team",),
+        readable=("Team Maier.annahuber",),
+        masked=("Frau Huber", "Herr Maier"),
+    ),
+    "rest of a kept name beside a mark": Case(
+        ("Ort Linz", "Firma [Huber|ORGANIZATION]", "Kunde [Linz Huber|PERSON]"),
+        marked="Linz",
+        categories=("organizations",),
+        readable=("Kunde", "Huber"),
+        masked=("Linz", "Firma Huber"),
+    ),
+    "rest of a kept name beside a drawn area": Case(
+        ("Frau [Huber|PERSON]", "Kunde [Anna Huber|PERSON]"),
+        kept=("Kunde",),
+        blacked="Anna",
+        readable=("Kunde", "Huber"),
+        masked=("Frau Huber", "Anna"),
     ),
     "neighbours after removal": Case(
         ("[Café Eva|ORGANIZATION]", "Café [Maier|PERSON] evahof"),
@@ -121,11 +174,17 @@ def processor(tmp_path: Path) -> Iterator[TextProcessor]:
         vault.close()
 
 
-@pytest.mark.parametrize("style", ["codes", "surrogates", "placeholder", "mask", "remove"])
-@pytest.mark.parametrize("case", CASES.values(), ids=CASES)
-def test_pdf_saves_what_the_review_shows(
-    tmp_path: Path, processor: TextProcessor, case: Case, style: str
-) -> None:
+def _spec(case: Case, style: str) -> MaskingSpec:
+    reversible = style in {"codes", "surrogates"}
+    return MaskingSpec(
+        method="reversible" if reversible else "irreversible",
+        style=style,  # type: ignore[arg-type]
+        categories=case.categories,
+        anonymize=not reversible and case.categories == CATEGORY_IDS,
+    )
+
+
+def _saved_text(tmp_path: Path, processor: TextProcessor, case: Case, style: str) -> str:
     source, destination = tmp_path / "original.pdf", tmp_path / "export.pdf"
     seeds: list[tuple[int, int, str]] = []
     with fitz.open() as pdf:
@@ -152,13 +211,6 @@ def test_pdf_saves_what_the_review_shows(
         )
     ).analyze(text, suspicion_enabled=False)
 
-    reversible = style in {"codes", "surrogates"}
-    spec = MaskingSpec(
-        method="reversible" if reversible else "irreversible",
-        style=style,  # type: ignore[arg-type]
-        categories=case.categories,
-        anonymize=not reversible and case.categories == CATEGORY_IDS,
-    )
     decisions = tuple(
         ReviewDecision(finding_id(finding, kind=kind), ReviewAction.REJECT)
         for kind, findings in (
@@ -172,11 +224,18 @@ def test_pdf_saves_what_the_review_shows(
     if case.marked:
         start = text.index(case.marked)
         marks = (ManualFinding("PERSON", start, start + len(case.marked)),)
+    areas: list[RedactionArea] = []
+    if case.blacked:
+        with fitz.open(source) as pdf:
+            box, (width, height) = pdf[0].search_for(case.blacked)[0], pdf[0].rect.br
+        x0, x1 = box.x0 / width, box.x1 / width
+        areas.append(RedactionArea(page=0, x0=x0, y0=box.y0 / height, x1=x1, y1=box.y1 / height))
     processing = processor.apply(
         text,
         detection,
-        processing_request(spec, decisions=decisions, manual_findings=marks),
+        processing_request(_spec(case, style), decisions=decisions, manual_findings=marks),
         commit=False,
+        redactions=plan_redactions(areas, document, source),
     )
     export_processed_document(
         source,
@@ -188,6 +247,34 @@ def test_pdf_saves_what_the_review_shows(
     )
 
     with fitz.open(destination) as exported:
-        result = " ".join(exported[0].get_text().split())
+        return " ".join(exported[0].get_text().split())
+
+
+@pytest.mark.parametrize("style", ["codes", "surrogates", "placeholder", "mask", "remove"])
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES)
+def test_pdf_saves_what_the_review_shows(
+    tmp_path: Path, processor: TextProcessor, case: Case, style: str
+) -> None:
+    result = _saved_text(tmp_path, processor, case, style)
     assert all(value in result for value in case.readable), result
     assert not any(value in result for value in case.masked), result
+
+
+def test_pdf_saves_an_invented_name_that_contains_a_masked_one(
+    tmp_path: Path, processor: TextProcessor
+) -> None:
+    # "Anna Weber" has the same invented name in every document, even in one that is about
+    # a person of that name.
+    name = "Anna Weber"
+    person = Finding("PERSON", 0, len(name), 0.95, FindingSource.NER, text=name)
+    earlier = DetectionPipeline(BracketNer((person,))).analyze(name, suspicion_enabled=False)
+    case = Case(("Frau [Anna Weber|PERSON]",), readable=(), masked=())
+    invented = processor.apply(name, earlier, processing_request(_spec(case, "surrogates"))).text
+    surname = invented.split()[-1]
+    assert surname not in name
+
+    case = replace(case, lines=(*case.lines, f"Herr [{surname}|PERSON]", "Ende"))
+    result = _saved_text(tmp_path, processor, case, "surrogates")
+
+    # What is left of the surname is part of the invented name.
+    assert invented in result and result.count(surname) == 1, result

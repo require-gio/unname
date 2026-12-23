@@ -10,6 +10,7 @@ from pathlib import Path
 from random import Random
 
 import pytest
+from faker.providers.person.de_DE import Provider as GermanNames
 from presidio_analyzer.predefined_recognizers import CreditCardRecognizer, IbanRecognizer
 
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
@@ -184,6 +185,63 @@ def test_one_value_gets_one_surrogate_per_run(tmp_path: Path) -> None:
         assert restored.text.casefold() == text.casefold()
     finally:
         vault.close()
+
+
+@pytest.mark.parametrize("secret", [1, 2, 3])
+def test_invented_name_shows_no_name_of_the_document(tmp_path: Path, secret: int) -> None:
+    # Real surnames are also among the invented ones: "Peter Schneider" for "Eva Schneider".
+    surnames = sorted({name for name in GermanNames.last_names if len(name) >= 7})[::5]
+    names = [name if index % 2 else f"Eva {name}" for index, name in enumerate(surnames)]
+    text = "\n".join(names)
+    detection = DetectionResult(confirmed=tuple(_finding(text, name, "PERSON") for name in names))
+    vault = _vault(tmp_path / "state", secret)
+    try:
+        request = ProcessingRequest(mode=ProcessingMode.SURROGATE)
+        result = TextProcessor(vault).apply(text, detection, request, commit=False)
+    finally:
+        vault.close()
+    invented = {word for item in result.pending_mappings for word in str(item.surrogate).split()}
+    assert len(result.pending_mappings) == len(names)
+    assert not invented & {"Eva", *surnames}
+
+
+def test_invented_name_never_repeats_the_name_it_stands_for(tmp_path: Path) -> None:
+    vault = _vault(tmp_path / "state", 1)
+    try:
+        for surname in sorted(set(GermanNames.last_names)):
+            # In a long table, almost every candidate shows some name of the document.
+            pending = vault.prepare_surrogate("PERSON", f"Eva {surname}", clashes=lambda _: True)
+            assert not {"Eva", surname} & set(str(pending.surrogate).split())
+            _, surrogate = vault.surrogate_for("PERSON", f"{surname}-Nordlicht")
+            assert surname not in surrogate.split()
+    finally:
+        vault.close()
+
+
+def test_stored_name_that_contains_the_original_becomes_a_code(tmp_path: Path) -> None:
+    vault = _vault(tmp_path / "state", 1)
+    try:
+        pending = vault.prepare_token("PERSON", "Schneider")
+        vault.commit([replace(pending, surrogate="Erika Schneider")])
+        text = "Herr Schneider zahlt."
+        detection = DetectionResult(confirmed=(_finding(text, "Schneider", "PERSON"),))
+        request = ProcessingRequest(mode=ProcessingMode.SURROGATE)
+        result = TextProcessor(vault).apply(text, detection, request, commit=False)
+        assert result.text == f"Herr {pending.token} zahlt."
+    finally:
+        vault.close()
+
+
+def test_invented_names_do_not_depend_on_the_order(tmp_path: Path) -> None:
+    names = ["Eva Huber", "Max Reich", "Ines Maier"]
+    invented = []
+    for index, order in enumerate((names, names[::-1])):
+        vault = _vault(tmp_path / str(index), 1)
+        try:
+            invented.append({n: vault.prepare_surrogate("PERSON", n).surrogate for n in order})
+        finally:
+            vault.close()
+    assert invented[0] == invented[1]
 
 
 def test_invented_number_does_not_contain_a_short_original(tmp_path: Path) -> None:

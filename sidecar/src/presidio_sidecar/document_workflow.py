@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import math
+import re
 from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -90,15 +91,14 @@ def export_processed_document(
         )
     if document.format is DocumentFormat.PDF:
         redactions = _pdf_redactions(document, source_text, changes, source) if changes else ()
-        kept = tuple(span for span in pdf_retained_spans if not processing.redactions.covers(*span))
+        kept = (*pdf_retained_spans, *_kept_in_parts(source_text, pdf_retained_spans, changes))
+        masked = ((change.start, change.end) for change in changes)
         return export_redacted_pdf(
             source,
             destination,
             redactions,
             areas=processing.redactions.areas,
-            retained_text=_pdf_retained_text(
-                document, source_text, (*kept, *_kept_in_parts(source_text, kept, changes))
-            ),
+            retained_text=_pdf_retained_text(document, _without_spans(source_text, masked), kept),
             text_layer=_pdf_text_layer(document, source_text, changes, processing.redactions.spans),
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
@@ -158,43 +158,49 @@ def replacement_spans(
     )
 
 
+#: What is left of a finding between masked places, without spaces around it.
+_KEPT_PART: Final = re.compile(r"[^\0\s](?:[^\0]*[^\0\s])?")
+
+
 def pdf_retained_spans(
     source_text: str,
     detection: DetectionResult,
     processing: DocumentEdits,
 ) -> tuple[tuple[int, int], ...]:
-    """Detected spans intentionally kept in the current review state.
+    """Detected text intentionally kept in the current review state.
 
-    The document level binds these spans to concrete PDF boxes later. An
-    automated finding that has been rejected, which overlaps an applied
-    manual correction, is not kept and must not raise an exception.
+    The document level binds these spans to concrete PDF boxes later. A mark or a
+    drawn area can cover part of a kept finding. The rest of it is still kept.
     """
 
     offsets = Utf16Offsets(source_text)
-    applied_spans = sorted(
+    applied_spans = (
         (
             _python_offset(offsets, item.original_start),
             _python_offset(offsets, item.original_end),
         )
         for item in processing.applied_findings
     )
-    # Longest end up to each start: A binary search answers whether
-    # a finding overlaps an applied location – instead of checking each against each.
-    starts = [start for start, _ in applied_spans]
-    reach: list[int] = []
-    for _, end in applied_spans:
-        reach.append(max(end, reach[-1]) if reach else end)
+    readable = _without_spans(source_text, (*applied_spans, *processing.redactions.spans))
     retained: set[tuple[int, int]] = set()
     for finding in (*detection.confirmed, *detection.suspicious):
         if finding.end > len(source_text):
             raise DocumentWorkflowError(
                 "Beibehaltenes Review-Finding liegt ausserhalb des Quelltexts."
             )
-        before = bisect_left(starts, finding.end)
-        if before and reach[before - 1] > finding.start:
-            continue
-        retained.add((finding.start, finding.end))
+        retained.update(
+            part.span() for part in _KEPT_PART.finditer(readable, finding.start, finding.end)
+        )
     return tuple(sorted(retained))
+
+
+def _without_spans(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    """The text with NUL characters instead of the spans, so that offsets stay valid."""
+
+    characters = list(text)
+    for start, end in spans:
+        characters[start:end] = "\0" * (end - start)
+    return "".join(characters)
 
 
 def _kept_in_parts(
@@ -212,10 +218,7 @@ def _kept_in_parts(
     for change in changes:
         key = compact_value(source_text[change.start : change.end])
         rules[key] = max(change.finding.repetition, rules.get(key, Repetition.NOWHERE))
-    characters = list(source_text)
-    for start, end in kept:
-        characters[start:end] = " " * (end - start)
-    others = "".join(characters)
+    not_kept = _without_spans(source_text, kept)
     try:
         occurrences = tuple(
             iter_value_occurrences(
@@ -227,7 +230,7 @@ def _kept_in_parts(
     return tuple(
         (start, end)
         for start, end, key in occurrences
-        if others[start:end].isspace()
+        if not_kept[start:end].replace("\0", " ").isspace()
         and is_repetition(source_text, start, end, rules[key])
         and not any(left <= start and end <= right for left, right in kept)
     )
@@ -767,7 +770,10 @@ def _pdf_retained_text(
     source_text: str,
     spans: tuple[tuple[int, int], ...],
 ) -> tuple[PdfRetainedText, ...]:
+    """The PDF regions of kept text; ``source_text`` has NUL characters for masked text."""
+
     retained: list[PdfRetainedText] = []
+    not_kept = _without_spans(source_text, spans)
     for start, end in spans:
         if start < 0 or end <= start or end > len(source_text):
             raise DocumentWorkflowError("Beibehaltener PDF-Span ist ungueltig.")
@@ -796,6 +802,8 @@ def _pdf_retained_text(
                         verify_source_text=all(
                             segment.kind is SegmentKind.PDF_WORD for segment in line_segments
                         ),
+                        words=_covered_text(source_text, 0, len(source_text), line_segments),
+                        not_kept=_covered_text(not_kept, 0, len(source_text), line_segments),
                     )
                 )
     return tuple(dict.fromkeys(retained))

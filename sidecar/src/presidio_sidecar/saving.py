@@ -65,6 +65,7 @@ from .workflow import (
     WorkflowError,
     audit_decisions,
     dry_run,
+    review_for_detection,
     review_redactions,
     review_state,
     sync_entry,
@@ -212,7 +213,7 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
                         "Die Daten einer Datei sind abgelaufen.",
                         file_id=item.id,
                     ) from error
-                review = submitted.get(item.id) or _stored_review(entry, item.id)
+                review = submitted.get(item.id) or _stored_review(entry, item.id, text, detection)
                 review = review.model_copy(update={"unresolved": "mask"})
                 result, _ = dry_run(
                     services, text, detection, spec, review, review_redactions(record, review)
@@ -301,8 +302,8 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
     }
 
 
-def _stored_review(entry: Entry, file_id: str) -> ReviewIn:
-    stored = entry.review.get(file_id, FileReview())
+def _stored_review(entry: Entry, file_id: str, text: str, detection: DetectionResult) -> ReviewIn:
+    stored = review_for_detection(entry.review.get(file_id, FileReview()), text, detection)
     return ReviewIn(
         redactions=list(stored.redactions),
         decisions=[

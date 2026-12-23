@@ -199,6 +199,10 @@ class PdfRetainedText:
     text: str = field(repr=False)
     finding_text: str | None = field(default=None, repr=False)
     verify_source_text: bool = True
+    #: The words in the region with NUL characters instead of what is masked there, and the
+    #: same without what is kept on purpose. "Huber/Maier" is one word, but two findings.
+    words: str = field(default="", repr=False)
+    not_kept: str = field(default="", repr=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.page_index, bool) or self.page_index < 0:
@@ -217,6 +221,8 @@ class PdfRetainedText:
             raise ExportValidationError("Beibehaltener PDF-Findingtext darf nicht leer sein.")
         if not isinstance(self.verify_source_text, bool):
             raise ExportValidationError("verify_source_text muss boolesch sein.")
+        if len(self.words) != len(self.not_kept):
+            raise ExportValidationError("Beibehaltener PDF-Text passt nicht zu seinen Woertern.")
         object.__setattr__(self, "rect", (x0, y0, x1, y1))
         object.__setattr__(self, "finding_text", finding_text)
 
@@ -910,15 +916,63 @@ class _ResidualValues:
         self._codes = {
             item.replacement for item in positioned if _READBACK_CODE.fullmatch(item.replacement)
         }
+        self._by_page: defaultdict[int, list[PdfRedaction]] = defaultdict(list)
+        for item in positioned:
+            self._by_page[item.page_index].append(item)
 
-    def remaining(self, variants: Sequence[str]) -> set[str]:
-        """Keys of ``fragments`` that are still there and should have been masked."""
+    def remaining(
+        self,
+        variants: Sequence[str],
+        page_index: int | None = None,
+        *,
+        hidden: Sequence[PdfRetainedText] = (),
+    ) -> set[str]:
+        """Keys of ``fragments`` that are still there and should have been masked.
+
+        ``page_index``: the variants are the text of this page, in which the ``hidden``
+        regions can no longer be read.
+        """
 
         variants = self._without_codes(variants)
-        return {key for key in self.fragments if self._count(variants, key)}
+        found = {key for key in self.fragments if self._count(variants, key)}
+        if found and page_index is not None:
+            # An invented name from an earlier document can contain a value of this one, such
+            # as "Klaus" in "Klaus-Jürgen Lindner". So can a placeholder, such as "[Firma]".
+            regions = [fitz.Rect(item.rect) for item in hidden]
+            inserted = Counter(
+                item.replacement
+                for item in self._by_page[page_index]
+                if not any(region.intersects(item.rect) for region in regions)
+            )
+            for replacement in sorted(inserted, key=len, reverse=True):
+                if any(self._count((replacement,), key) for key in found):
+                    letters = r"\s*".join(map(re.escape, "".join(replacement.split())))
+                    count = inserted[replacement]
+                    variants = [_blank(text, letters, count) for text in variants]
+            found = {key for key in found if self._count(variants, key)}
+        return found
 
     def count(self, variants: Sequence[str], fragment: str) -> int:
         return self._count(self._without_codes(variants), fragment)
+
+    def exceeds(self, item: PdfRetainedText, variants: Sequence[str], fragment: str) -> bool:
+        """Whether the region shows the value more often than the review keeps it there."""
+
+        found = self.count(variants, fragment)
+        if found <= self.count((item.finding_text or item.text,), fragment):
+            return False
+        rule = self._rules.get(compact_value(fragment), Repetition.ANYWHERE)
+        kept = sum(
+            is_repetition(item.words, start, end, rule)
+            and (
+                item.not_kept[start:end].replace("\0", " ").isspace()
+                # The repetition search sees the text without findings. It did not ask about
+                # this place, which only looks like part of an address next to a kept one.
+                or not is_repetition(item.not_kept, start, end, rule)
+            )
+            for start, end, _key in iter_value_occurrences(item.words, (fragment,))
+        )
+        return found > kept
 
     def _count(self, variants: Sequence[str], fragment: str) -> int:
         found = max(_count_sensitive_fragments(text, fragment) for text in variants)
@@ -940,6 +994,17 @@ class _ResidualValues:
             return "\0" if match.group() in self._codes else match.group()
 
         return [_READBACK_CODE.sub(replaced, text) for text in variants]
+
+
+def _blank(text: str, pattern: str, count: int) -> str:
+    """Blanks the pattern ``count`` times: one more is left over from the source."""
+
+    # "Jan" was inserted, not "Januar". Two texts next to each other can still be joined.
+    for whole in (rf"(?<!\w){pattern}(?!\w)", pattern):
+        if count:
+            text, blanked = re.subn(whole, "\0", text, count=count)
+            count -= blanked
+    return text
 
 
 def verify_redacted_pdf(
@@ -1243,7 +1308,8 @@ def verify_redacted_pdf(
             affected_pages: set[int] = set()
             affected_keys: set[str] = set()
             for page in document:
-                if found := values.remaining(_pdf_text_variants(page)):
+                hidden = retained_by_page.get(page.number, ())
+                if found := values.remaining(_pdf_text_variants(page), page.number, hidden=hidden):
                     affected_keys |= found
                     affected_pages.add(page.number + 1)
 
@@ -1272,7 +1338,8 @@ def verify_redacted_pdf(
                             dpi=ocr_dpi,
                         )
                     ocr_text = " ".join(word.text for word in words)
-                    if values.remaining((ocr_text,)):
+                    hidden = retained_by_page.get(page.number, ())
+                    if values.remaining((ocr_text,), page.number, hidden=hidden):
                         raise PdfVerificationError(
                             "Entfernter OCR-Text ist im gerenderten PDF weiterhin sichtbar."
                         )
@@ -1918,10 +1985,9 @@ def _validate_retained_pdf_region(
             f"Bewusst beibehaltener {label} fehlt in seiner erkannten Region."
         )
 
-    finding_text = item.finding_text or item.text
     checked = {_normalized_text(item.text): item.text, **values.fragments}
     for fragment in checked.values():
-        if values.count(local_variants, fragment) > values.count((finding_text,), fragment):
+        if values.exceeds(item, local_variants, fragment):
             raise PdfVerificationError(
                 "Eine beibehaltene PDF-Region umfasst mehr sensiblen Text als das Review-Finding."
             )

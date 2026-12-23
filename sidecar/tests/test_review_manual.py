@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,7 @@ from presidio_sidecar.processing import (
     ReviewAction,
     ReviewDecision,
     TextProcessor,
+    UnresolvedPolicy,
     finding_id,
 )
 from presidio_sidecar.profiles import Profile, load_profiles
@@ -267,19 +268,103 @@ def test_manual_entry_uses_own_mode(processor: TextProcessor) -> None:
     assert result.facts.effective_modes == (ProcessingMode.PLACEHOLDER,)
 
 
-def test_manual_entry_on_accepted_hit_is_rejected(
+@pytest.mark.parametrize(
+    ("marked", "found", "expected"),
+    [
+        # The mark already decides about everything inside it.
+        ("Hans Meier", ("Hans Meier",), "Rechnung von [Firma] an die Tischlerei"),
+        ("von Hans Meier an", ("Hans", "Meier"), "Rechnung [Firma] die Tischlerei"),
+        # A finding that reaches beyond the mark keeps its place or grows.
+        ("Meier", ("Hans Meier",), "Rechnung von [Name] an die Tischlerei"),
+        ("Meier an die", ("Hans Meier",), "Rechnung von [Name] Tischlerei"),
+        ("Rechnung von Hans", ("Hans Meier",), "[Name] an die Tischlerei"),
+        ("Meier an die Tisch", ("Hans Meier", "Tischlerei"), "Rechnung von [Name]"),
+    ],
+)
+def test_mark_and_findings_at_one_place_are_masked_together(
+    processor: TextProcessor, marked: str, found: tuple[str, ...], expected: str
+) -> None:
+    """Regression "Detect again": it finds a place that was marked before."""
+
+    start, end = _span(marked)
+    result = processor.apply(
+        TEXT,
+        DetectionResult(confirmed=tuple(_finding(value, "PERSON") for value in found)),
+        ProcessingRequest(
+            mode=ProcessingMode.PLACEHOLDER,
+            manual_findings=(ManualFinding("ORGANIZATION", start, end),),
+        ),
+    )
+
+    assert result.text == f"{expected} Brandstetter in Wien."
+    (applied,) = result.applied_findings
+    # The report counts the place once, and the mark as an addition of the user.
+    assert sum(result.report.applied_counts_by_entity.values()) == 1
+    assert result.report.manual_added_counts_by_entity == {"ORGANIZATION": 1}
+    assert result.text[applied.output_start : applied.output_end] in ("[Name]", "[Firma]")
+
+
+def test_mark_stays_when_the_finding_around_it_is_not_masked(
     processor: TextProcessor,
 ) -> None:
-    """Boundary correction means: discard the existing hit, then add a new one."""
-
     person = _finding("Hans Meier", "PERSON")
-    start, _ = _span("Hans Meier")
-    with pytest.raises(ProcessingValidationError):
-        processor.apply(
-            TEXT,
-            DetectionResult(confirmed=(person,)),
-            _manual_request(ManualFinding("PERSON", start, start + 4)),
+    kept = ReviewDecision(finding_id(person, kind=FindingKind.CONFIRMED), ReviewAction.REJECT)
+    place = _finding("Hans Meier", "LOCATION")
+    request = _manual_request(ManualFinding("PERSON", *_span("Meier")))
+
+    for detection, decisions in (((person,), (kept,)), ((place,), ())):
+        result = processor.apply(
+            TEXT, DetectionResult(confirmed=detection), replace(request, decisions=decisions)
         )
+        assert result.text == TEXT.replace("Meier", "")
+
+
+def test_mark_decides_about_a_kept_category_and_an_open_question_inside_it(
+    processor: TextProcessor,
+) -> None:
+    city = _finding("Wien", "LOCATION")
+    question = _finding("Hans Meier", "PERSON")
+    result = processor.apply(
+        TEXT,
+        DetectionResult(confirmed=(city,), suspicious=(question,)),
+        _manual_request(
+            ManualFinding("LOCATION", *_span("Wien")),
+            ManualFinding("PERSON", *_span("Hans Meier")),
+            unresolved=UnresolvedPolicy.MASK,
+        ),
+    )
+
+    assert result.text == TEXT.replace("Wien", "").replace("Hans Meier", "")
+    # Neither stays readable, and nobody has to decide about them any more.
+    assert result.report.kept_plain_counts_by_entity == {}
+    assert result.report.unresolved_masked_counts_by_entity == {}
+
+
+def test_report_counts_a_kept_finding_inside_a_mark(processor: TextProcessor) -> None:
+    person = _finding("Meier", "PERSON")
+    kept = ReviewDecision(finding_id(person, kind=FindingKind.CONFIRMED), ReviewAction.REJECT)
+    request = _manual_request(ManualFinding("ORGANIZATION", *_span("Hans Meier")))
+    result = processor.apply(
+        TEXT, DetectionResult(confirmed=(person,)), replace(request, decisions=(kept,))
+    )
+    assert result.text == TEXT.replace("Hans Meier", "")
+    assert result.report.rejected_counts_by_entity == {"PERSON": 1}
+
+
+@pytest.mark.parametrize("found", ["Hans Meier", "von Hans"])
+def test_marked_value_stays_masked_elsewhere_when_a_finding_includes_it(
+    processor: TextProcessor, found: str
+) -> None:
+    text = "Rechnung von Hans Meier. Zahlung an Meier, Telefon von Hans."
+    finding = _finding(found, "PERSON", text=text)
+    start, end = _span("Hans Meier" if found == "von Hans" else "Meier", text=text)
+    result = processor.apply(
+        f"{text} Gruß, Hans Meier und Frau Meier",
+        DetectionResult(confirmed=(finding,)),
+        _manual_request(ManualFinding("PERSON", start, end)),
+    )
+
+    assert text[start:end] not in result.text
 
 
 def test_boundary_correction_uses_explicit_target_id_instead_of_overlap(

@@ -590,6 +590,39 @@ def migrate_review(
     return FileReview(decisions=decisions, manual=manual, redactions=review.redactions), True
 
 
+def review_for_detection(review: FileReview, text: str, detection: DetectionResult) -> FileReview:
+    """The stored review without the places that the current detection no longer has.
+
+    After "Detect again", the stored state names findings of the previous detection until
+    the app applies its state again. A corrected boundary whose finding is gone stays as a
+    mark of its own, because its place would become readable otherwise. Marks behind the
+    end of the text belong to an original that was replaced by a shorter one. The app does
+    the same (``fromSaved``).
+    """
+
+    length = utf16_offset(text, len(text))
+    known = {
+        finding_id(finding, kind=kind)
+        for kind, findings in (
+            (FindingKind.CONFIRMED, detection.confirmed),
+            (FindingKind.SUSPICIOUS, detection.suspicious),
+        )
+        for finding in findings
+    }
+    return review.model_copy(
+        update={
+            "decisions": tuple(item for item in review.decisions if item.finding_id in known),
+            "manual": tuple(
+                item
+                if item.corrects_finding_id is None or item.corrects_finding_id in known
+                else item.model_copy(update={"corrects_finding_id": None})
+                for item in review.manual
+                if item.end <= length
+            ),
+        }
+    )
+
+
 # -- Storage ---------------------------------------------------------------
 
 #: The UI warns before loading when space is low (display instead of quote).
