@@ -7,7 +7,6 @@ import {
 	needingOriginal,
 	outputNotices,
 	reportFileName,
-	confirmationKey,
 	labelFrom,
 	savedNum,
 	savedLines,
@@ -267,11 +266,7 @@ describe('Export history (draft AS3)', () => {
 		expect(sinceTheSaveChanged({ draft_revision: 4, saved_revision: null })).toBe(false);
 	});
 
-	it('ties confirmation to method and style like the sidecar', () => {
-		expect(confirmationKey(anonymous)).toBe('irreversible:placeholder:anonymous');
-		expect(confirmationKey({ ...anonymous, style: 'mask', anonymize: false })).toBe(
-			'irreversible:mask:-'
-		);
+	it('describes the masking method and style of each export', () => {
 		expect(methodText(anonymous, t)).toBe('Absolute Anonymisierung');
 		expect(methodText(pseudonym, t)).toBe('Pseudonymisierung (Erfundene Namen)');
 	});

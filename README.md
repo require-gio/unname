@@ -6,7 +6,7 @@
 
 For example, you can turn `Please send the invoice to Alex Morgan.` into `Please send the invoice to [Name].` If you want the name back in a reply, choose a reversible code instead.
 
-<!-- ![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif) -->
+![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif)
 
 ## Install unname
 

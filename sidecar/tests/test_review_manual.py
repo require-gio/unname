@@ -9,7 +9,7 @@ that the sidecar accepts then discards would be the most dangerous case.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from presidio_sidecar.audit import AuditAction
 from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
+from presidio_sidecar.extraction import TextSegment
 from presidio_sidecar.jobs import JobManager
 from presidio_sidecar.processing import (
     FindingKind,
@@ -348,7 +349,13 @@ def test_manual_entry_outside_text_is_rejected(
 class ReviewAnalyzer:
     """Only finds "Hans Meier" – everything else must be supplied manually."""
 
-    def analyze(self, text: str, *, progress: Callable[[str], None]) -> DetectionResult:
+    def analyze(
+        self,
+        text: str,
+        *,
+        progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
+    ) -> DetectionResult:
         return self._analyze(text, progress=progress)
 
     def analyze_for_profile(
@@ -357,6 +364,7 @@ class ReviewAnalyzer:
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         return self._analyze(text, progress=progress)
 

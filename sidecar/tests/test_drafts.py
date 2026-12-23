@@ -19,7 +19,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -54,6 +54,7 @@ from presidio_sidecar.extraction import (
     DocumentFormat,
     OcrUnavailableError,
     OcrWord,
+    TextSegment,
     structured_payload,
 )
 from presidio_sidecar.jobs import JobManager, JobStatus, RestoredJob
@@ -149,6 +150,7 @@ class CorpusAnalyzer(FakeAnalyzer):
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         self.calls += 1
         for phase in ("master_data", "rules", "ner", "suspicion"):

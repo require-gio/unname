@@ -26,7 +26,7 @@ from __future__ import annotations
 import io
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -56,7 +56,7 @@ from presidio_sidecar.exporting import (
     export_redacted_pdf,
     readback_matches,
 )
-from presidio_sidecar.extraction import DocumentExtractor, OcrWord
+from presidio_sidecar.extraction import DocumentExtractor, OcrWord, TextSegment
 from presidio_sidecar.jobs import JobManager
 from presidio_sidecar.profiles import Profile, load_profiles
 from presidio_sidecar.rendering import render_result_image_png
@@ -491,7 +491,12 @@ class ValuesAnalyzer:
         return {"active": "layout-offline", "loaded": True, "device": "cpu"}
 
     def analyze_for_profile(
-        self, text: str, profile: Profile, *, progress: Callable[[str], None]
+        self,
+        text: str,
+        profile: Profile,
+        *,
+        progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         for phase in ("master_data", "rules", "ner", "suspicion"):
             progress(phase)

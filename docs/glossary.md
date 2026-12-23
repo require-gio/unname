@@ -79,6 +79,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Exportordner | export folder | The daily folder for saved copies. |
 | Ersatz | replacement | What appears in place of a masked value. |
 | Textmodus | text mode | |
+| Feldbezeichnung | field label | The name of a form field or table column ("Kundennummer"); its value stands after or below it. |
 | `pruefen.mjs` (run all checks) | `check.mjs` | *checking the repo*, not the review step |
 
 ## Terms added while renaming the frontend

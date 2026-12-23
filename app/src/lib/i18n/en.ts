@@ -583,12 +583,9 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
-	'review.redaction.added': 'Redaction added.',
 	'review.redaction.remove': 'Remove redaction',
 	'review.redaction.remove.title': 'Remove redaction?',
 	'review.redaction.remove.text': 'The area will be visible again. Other masks will stay in place.',
-	'save.confirm.redactions': 'The selected areas will be permanently blacked out in the copy.',
-	'save.confirm.mixed': 'Only the remaining pseudonyms can be restored.',
 	'saved.redactions': {
 		one: 'one area permanently redacted',
 		other: '{n} areas permanently redacted'
@@ -741,9 +738,6 @@ export const en: Record<MessageKey, Message> = {
 	'save.locked.nothing': 'There is no file to save yet.',
 	'save.locked.expired': 'Reload the expired originals first.',
 	'save.locked.unavailable': 'Choose the originals of the unreadable files first.',
-	'save.confirm.title': 'Save with redactions?',
-	'save.confirm.sequence.original': 'The originals stay unchanged.',
-	'save.confirm.go': 'Save with redactions',
 	'save.error': 'Saving did not work. Nothing was saved.',
 	'save.error.pdf':
 		'The protected copy of »{name}« didn’t pass the PDF check. No files were exported. Your edits are still available.',

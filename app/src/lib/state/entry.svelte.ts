@@ -68,13 +68,7 @@ import {
 	type StorageResult,
 	type StorageError
 } from '#lib/sidecar/save.js';
-import {
-	expired,
-	confirmationKey,
-	lastFolder,
-	needingOriginal,
-	sinceTheSaveChanged
-} from '#lib/saved/saved.js';
+import { expired, lastFolder, needingOriginal, sinceTheSaveChanged } from '#lib/saved/saved.js';
 import { spaceReview } from '#lib/history/disk-space.js';
 import { dockShare, dockProgress, reportDone } from '#lib/sidecar/system.js';
 import type { SidecarConnection } from '#lib/sidecar/types.js';
@@ -825,19 +819,6 @@ class EntryViewModel {
 		return null;
 	}
 
-	/** Only hand-drawn redactions can be permanent in a pseudonymised copy. */
-	get needsRedactionConfirmation(): boolean {
-		if (this.masking.method !== 'reversible') return false;
-		if (this.entry?.irreversible_confirmed_for === confirmationKey(this.masking.asRequest())) {
-			return false;
-		}
-		return this.prepareFiles.some((file) =>
-			file.findings
-				? file.status.redactions.length > 0
-				: !!this.entry?.review?.[file.id]?.redactions?.length
-		);
-	}
-
 	/** A saved entry is being saved again: "Save again". */
 	get saveAgain(): boolean {
 		return this.entry?.status === 'saved';
@@ -854,7 +835,6 @@ class EntryViewModel {
 	 * "mask if in doubt", and the shell publishes the result.
 	 */
 	async save(options: {
-		redactionsConfirmed: boolean;
 		select: boolean;
 		dialogTitle: string;
 		/** Finder tag for each copy. */
@@ -865,15 +845,22 @@ class EntryViewModel {
 		this.saves = true;
 		try {
 			const masking = this.masking.asRequest();
+			const files = this.prepareFiles;
+			// The sidecar uses the stored review for files whose findings are still loading.
+			const hasRedactions = files.some((file) =>
+				file.findings
+					? file.status.redactions.length > 0
+					: !!this.entry?.review?.[file.id]?.redactions?.length
+			);
 			const result = await saveEntry(
 				id,
 				{
 					masking,
-					files: this.prepareFiles
+					files: files
 						.filter((file) => file.findings !== null)
 						.map((file) => ({ file_id: file.id, review: asReview(file.status) })),
-					// Saving with anonymisation selected already authorises a permanently masked copy.
-					confirm_irreversible: masking.method === 'irreversible' || options.redactionsConfirmed
+					// Save authorises permanent changes in the new copy. The original stays intact.
+					confirm_irreversible: masking.method === 'irreversible' || hasRedactions
 				},
 				{
 					select: options.select,

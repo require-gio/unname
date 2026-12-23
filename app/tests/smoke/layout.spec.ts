@@ -766,7 +766,7 @@ test('Sidebar clicks reveal the matching question and decided row without changi
 	expect(await text.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(stroke);
 });
 
-test('Freehand redaction on a later page at zoom requires confirmation and can be removed', async ({
+test('Freehand redaction at zoom draws silently, saves directly and can be removed', async ({
 	context,
 	page
 }) => {
@@ -786,6 +786,7 @@ test('Freehand redaction on a later page at zoom requires confirmation and can b
 	await page.mouse.up();
 	const box = page.locator('[data-page="1"] [data-redaction]');
 	await expect(box).toBeVisible();
+	await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
 	const lastAreas = () => {
 		const last = capture.requests.filter((r) => r.path === '/jobs/j-1/apply').at(-1);
 		return (last?.body as { review: { redactions: unknown[] } })?.review.redactions;
@@ -802,9 +803,23 @@ test('Freehand redaction on a later page at zoom requires confirmation and can b
 	await page.keyboard.press('Escape');
 	await expect(tool).not.toBeChecked();
 	await page.getByRole('button', { name: 'Alle 3 Dateien speichern' }).click();
+	await expect
+		.poll(() => capture.commands.find((call) => call.command === 'save_entry')?.args)
+		.toMatchObject({
+			choose: false,
+			request: {
+				masking: { method: 'reversible' },
+				confirm_irreversible: true,
+				files: expect.arrayContaining([
+					expect.objectContaining({
+						file_id: 'j-1',
+						review: expect.objectContaining({ redactions: lastAreas() })
+					})
+				])
+			}
+		});
 	const dialog = page.getByRole('alertdialog');
-	await expect(dialog).toContainText('dauerhaft geschwärzt');
-	await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+	await expect(dialog).toHaveCount(0);
 	await box.click();
 	await dialog.getByRole('button', { name: 'Schwärzung entfernen' }).click();
 	await expect(box).toHaveCount(0);

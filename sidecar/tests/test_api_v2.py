@@ -8,7 +8,7 @@ import re
 import stat
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,7 +31,7 @@ from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
 from presidio_sidecar.entries import EntryError, EntryStore
-from presidio_sidecar.extraction import DocumentExtractor
+from presidio_sidecar.extraction import DocumentExtractor, TextSegment
 from presidio_sidecar.jobs import JobHooks, JobManager, JobNotFoundError, JobStatus, RestoredJob
 from presidio_sidecar.masking import MaskingSpec
 from presidio_sidecar.processing import ENTITY_MINIMUM_LEVEL, ProtectionLevel
@@ -321,6 +321,7 @@ class FakeAnalyzer:
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         self.calls += 1
         for phase in ("master_data", "rules"):
@@ -833,7 +834,13 @@ def test_ttl_extension_and_intermediate_counting(tmp_path: Path) -> None:
     analyzer = FakeAnalyzer()
 
     class Runner:
-        def analyze(self, text: str, *, progress: Callable[[str], None]) -> DetectionResult:
+        def analyze(
+            self,
+            text: str,
+            *,
+            progress: Callable[[str], None],
+            layout: Sequence[TextSegment] = (),
+        ) -> DetectionResult:
             return analyzer.analyze_for_profile(text, None, progress=progress)  # type: ignore[arg-type]
 
     manager = JobManager(
@@ -887,7 +894,13 @@ def test_idle_time_evicts_jobs_only_from_memory(tmp_path: Path) -> None:
     analyzer = FakeAnalyzer()
 
     class Runner:
-        def analyze(self, text: str, *, progress: Callable[[str], None]) -> DetectionResult:
+        def analyze(
+            self,
+            text: str,
+            *,
+            progress: Callable[[str], None],
+            layout: Sequence[TextSegment] = (),
+        ) -> DetectionResult:
             return analyzer.analyze_for_profile(text, None, progress=progress)  # type: ignore[arg-type]
 
     manager = JobManager(

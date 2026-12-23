@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +44,7 @@ from presidio_sidecar.detection import (
 )
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
 from presidio_sidecar.exporting import sha256_file
-from presidio_sidecar.extraction import DocumentExtractor, OcrWord
+from presidio_sidecar.extraction import DocumentExtractor, OcrWord, TextSegment
 from presidio_sidecar.jobs import JobManager
 from presidio_sidecar.profiles import Profile, load_profiles
 from presidio_sidecar.services import PhaseOneServices
@@ -90,6 +90,7 @@ class DeterministicAnalyzer:
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         for phase in ("master_data", "rules", "ner", "suspicion"):
             progress(phase)
@@ -151,6 +152,7 @@ class DuplicateAwareAnalyzer:
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         progress("master_data")
         progress("rules")

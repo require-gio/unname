@@ -277,7 +277,14 @@ structured data, always active:
 - Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum),
   `DE_TAX_NUMBER`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_SOCIAL_SECURITY`,
   `DE_HEALTH_INSURANCE`, `DE_KFZ`, `DE_HANDELSREGISTER`, `DE_PLZ`
-- `PhoneRecognizer` uses the selected regions, initially DE, AT and US.
+- `PhoneRecognizer` uses the selected regions, initially DE, AT and US, for
+  numbers without a country code. A valid number with a country code counts from
+  any country. Written as digits only (`0041446681800`) it could be an article
+  number, so for other countries it becomes a question.
+- Customer numbers, case numbers and BIC codes count only with their field
+  label. In forms and tables the value may stand below the label instead of
+  after it; word positions and table cells link the two, so a neighbouring
+  field's value is not taken for it.
 - US invoice rules recognize street addresses, PO boxes, ZIP codes with a
   state or field label, and labelled tax, identity and bank numbers. The
   recognizer validates ABA checksums. Only the distinctive hyphenated SSN
@@ -441,12 +448,11 @@ another date of the same document, and gives way to a code if a stored one would
 painted rectangle can be selected and copied in any viewer. The render and text
 extraction check after the export is **mandatory** in this mode.
 
-**Saving copies.** Saving with anonymisation selected needs no extra
-confirmation. The original stays unchanged and the app writes a new file
+**Saving copies.** Saving needs no extra confirmation, including for hand-drawn
+redactions. The original stays unchanged and the app writes a new file
 `<name>_protected.<ext>` (`_geschützt` in the German UI, `… (2)` on conflict).
-The draft can be edited and saved again with a different method. When a
-pseudonymised copy includes hand-drawn redactions, the app asks for confirmation
-because those areas cannot be restored from the copy.
+Redacted areas are permanent in the copy. Users can edit the draft and save
+another version with different redactions or a different masking method.
 
 **Scans and images stay what they are.** A scanned PDF is saved as a PDF – the
 pixels under every spot removed, the code as visible text on top, plus an

@@ -80,15 +80,6 @@ function asSaving(source: Source): Saving {
 }
 
 /**
- * Match `confirmation_key` in the sidecar to recognise previously confirmed redactions.
- */
-export function confirmationKey(
-	masking: Pick<MaskingSpec, 'method' | 'style' | 'anonymize'>
-): string {
-	return `${masking.method}:${masking.style}:${masking.anonymize ? 'anonymous' : '-'}`;
-}
-
-/**
  * “Since the save changed”: the sidecar counts any change to
  * masking, decisions, files, or detection; viewing only does not.
  */

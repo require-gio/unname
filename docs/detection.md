@@ -16,7 +16,7 @@ recomputes without detecting again.
 | Stage | What | Code |
 |---|---|---|
 | 0 | **Master data match.** Exact match against the customer, client and supplier lists of the user, as a `PatternRecognizer` with a deny list and score 1.0. Persons and organizations are separate lists. | `registry.py`, `vocabulary.py`, [master-data/README.md](../master-data/README.md) |
-| 1 | **Deterministic recognizers.** Regex, context and checksums: IBAN, email, phone (DE/AT), tax and ID numbers, `DE_PLZ`, and so on. | `deterministic_recognizers.py`, `detection/pipeline.py` |
+| 1 | **Deterministic recognizers.** Regex, context and checksums: IBAN, email, phone (national formats for DE, AT and US; any country with a country code), tax and ID numbers, `DE_PLZ`, and so on. Customer numbers, case numbers and BIC codes need their field label; in forms and tables the value may also stand below the label, which word positions (PDF, OCR) and table cells (Word, Excel, CSV) show. | `deterministic_recognizers.py`, `detection/columns.py`, `detection/pipeline.py` |
 | 2 | **Semantic detection.** NER with GLiNER (ONNX, CPU) or spaCy as a fallback, recall-oriented, followed by a stopword filter for business terms that are misclassified as names. | `detection/ner.py`, `detection/gliner_onnx.py`, `detection/word_classes.py`, [stopwords/README.md](../stopwords/README.md) |
 | 3 | **Suspicion check.** Two consecutive capitalized words that no entity covers become a question, minus sentence-initial words. | `detection/suspicion.py` |
 | 4 | **Human review.** Questions are numbered; the user masks or keeps. Open questions are masked on save. | UI: `app/src/lib/features/review` |

@@ -612,13 +612,10 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
-	'review.redaction.added': 'Schwärzung hinzugefügt.',
 	'review.redaction.remove': 'Schwärzung entfernen',
 	'review.redaction.remove.title': 'Schwärzung entfernen?',
 	'review.redaction.remove.text':
 		'Der Bereich wird wieder sichtbar. Andere Maskierungen bleiben bestehen.',
-	'save.confirm.redactions': 'Die markierten Bereiche werden in der Kopie dauerhaft geschwärzt.',
-	'save.confirm.mixed': 'Nur die übrigen Pseudonyme lassen sich zurückübersetzen.',
 	'saved.redactions': {
 		one: 'ein Bereich dauerhaft geschwärzt',
 		other: '{n} Bereiche dauerhaft geschwärzt'
@@ -778,9 +775,6 @@ export const de = {
 	'save.locked.nothing': 'Es gibt noch keine Datei zum Speichern.',
 	'save.locked.expired': 'Erst die abgelaufenen Originale neu einlesen.',
 	'save.locked.unavailable': 'Erst für die nicht mehr lesbaren Dateien das Original auswählen.',
-	'save.confirm.title': 'Mit Schwärzungen speichern?',
-	'save.confirm.sequence.original': 'Die Originale bleiben unverändert.',
-	'save.confirm.go': 'Mit Schwärzungen speichern',
 	'save.error': 'Speichern hat nicht geklappt. Es wurde nichts gespeichert.',
 	'save.error.pdf':
 		'Die geschützte Kopie von »{name}« hat die PDF-Prüfung nicht bestanden. Es wurde nichts exportiert. Ihre Änderungen bleiben erhalten.',
