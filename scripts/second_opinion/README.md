@@ -5,6 +5,8 @@ This page describes the current local pipeline. The
 uses Claude Haiku 5.5 through Databricks Unity Gateway for synthetic training
 data only. See the [pilot results and experiment commands](experiment.md).
 It has a separate training workflow and leaves app inference offline.
+The [GLiNER2 and Decima follow-up](gliner2-trial.md) compares both initial
+detectors, adds public synthetic annotations and measures final masking.
 
 The second opinion is a small classifier that reads every open question of
 detection (a suspicion or an uncertainly recognized name, company, place) with

@@ -183,14 +183,14 @@ def evaluate(model, rows, device):
     return metrics(labels(rows), scores), scores
 
 
-def train(args, arm, train_rows, dev_rows):
+def train(args, arm, train_rows, dev_rows, *, sampler=sample, model_dir=None):
     folder = args.run / args.trial / f"{arm}-{args.seed}-{args.rate:g}"
     folder.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
     rng = random.Random(args.seed)
     torch.manual_seed(args.seed)
     device = torch.device(args.device)
-    model = Student(args.run / "models", arm).to(device)
+    model = Student(model_dir or args.run / "models", arm).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.rate, weight_decay=0.01)
     steps = args.epochs * math.ceil(len(train_rows) / BATCH)
     schedule = get_linear_schedule_with_warmup(optimizer, math.ceil(steps * 0.1), steps)
@@ -201,6 +201,7 @@ def train(args, arm, train_rows, dev_rows):
         epochs=args.epochs,
         device=args.device,
         batch=BATCH,
+        sampler=sampler.__name__,
         torch=torch.__version__,
         steps=steps,
         counts=[len(train_rows), len(dev_rows)],
@@ -213,7 +214,7 @@ def train(args, arm, train_rows, dev_rows):
     best = (math.inf, 0)
     tokens = step = 0
     for epoch in range(1, args.epochs + 1):
-        order = sample(train_rows, rng)
+        order = sampler(train_rows, rng)
         model.train()
         for i in range(0, len(order), BATCH):
             rows = [train_rows[j] for j in order[i : i + BATCH]]
