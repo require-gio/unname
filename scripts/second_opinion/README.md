@@ -1,9 +1,10 @@
 # Second opinion: corpus, distillation, measurement
 
-This page describes the current local pipeline. The proposed
+This page describes the current local pipeline. The
 [mmBERT-small and Decima-small training experiment](training-plan.md)
 uses Claude Haiku 5.5 through Databricks Unity Gateway for synthetic training
-data only. It has a separate training workflow and leaves app inference offline.
+data only. See the [pilot results and experiment commands](experiment.md).
+It has a separate training workflow and leaves app inference offline.
 
 The second opinion is a small classifier that reads every open question of
 detection (a suspicion or an uncertainly recognized name, company, place) with
