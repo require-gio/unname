@@ -24,19 +24,18 @@ import tempfile
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
-from functools import lru_cache
+from functools import lru_cache, partial
 from itertools import groupby
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, BinaryIO, Final
 
 import fitz
 from docx import Document
 from docx.document import Document as DocxDocument
-from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.text.paragraph import Paragraph
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
@@ -46,26 +45,44 @@ from openpyxl.worksheet.formula import ArrayFormula
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 from .detection.pipeline import compact_value, iter_value_occurrences
+from .docx_hidden import hidden_docx_texts, keep_only_paragraphs
 from .extraction.docx_units import (
     docx_has_notes,
     docx_paragraph_runs,
     docx_paragraph_text,
+    docx_units,
     iter_docx_paragraphs,
+    open_docx,
 )
 from .extraction.ocr import readback_layout_of
 from .extraction.reading_order import ocr_turn
 from .extraction.xlsx_cells import xlsx_cell_text
+from .hidden_text import ReviewedText
 from .pdf_content import in_points, place_lines
+from .pdf_hidden import (
+    has_layers,
+    hidden_texts,
+    keep_only_pages,
+    remove_marks,
+    shown_bookmarks,
+    write_bookmarks,
+)
 from .pdf_picture import (
     delete_annotations,
     emptied,
-    forget_old_content,
     glyphs_in,
     new_page_like,
     painted_picture,
     shows_only_paint,
 )
 from .pdf_text import Character, PdfWord, characters_in, page_characters, page_words
+from .pdf_unseen import (
+    blank_cut_pictures,
+    has_unseen_text,
+    invisible_characters,
+    remove_old_text_layer,
+    remove_unseen_content,
+)
 from .placement import (
     BASE14_FONTS,
     PDF_REPLACEMENT_FONT,
@@ -81,6 +98,7 @@ from .redactions import PageArea
 from .text_direction import SLANTED, Box, slant, turned, turned_back
 from .text_gaps import ocr_text_with_gaps, pdf_text_with_gaps, words_with_gaps
 from .value_matching import Repetition, enclosing_word, is_repetition
+from .xlsx_hidden import hidden_workbook_texts, keep_only_cells, open_workbook
 
 if TYPE_CHECKING:
     from .extraction.ocr import OcrBackend, OcrWord
@@ -561,12 +579,7 @@ def read_docx_text_units(source: Path | str) -> tuple[DocxTextUnit, ...]:
     source_path = Path(source)
     if not source_path.is_file():
         raise ExportValidationError("DOCX-Quelldatei wurde nicht gefunden.")
-    document = Document(source_path)
-    _validate_supported_docx_content(document)
-    if _docx_has_revision_markup(document):
-        raise ExportValidationError(
-            "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
-        )
+    document = _open_supported_docx(source_path)
     return tuple(
         DocxTextUnit(target_id, _paragraph_text(paragraph))
         for target_id, paragraph in _iter_docx_paragraphs(document)
@@ -583,6 +596,8 @@ def export_redacted_pdf(
     text_layer: Iterable[PdfTextLayerWord] = (),
     ways: Mapping[int, PageWay] | None = None,
     page_words_of: Callable[[int], Sequence[PdfTextLayerWord]] = lambda _page_index: (),
+    scans: Collection[int] = (),
+    shown: Callable[[str], str | None] = lambda _text: None,
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
     ocr_dpi: int = 300,
@@ -598,6 +613,10 @@ def export_redacted_pdf(
     :func:`~presidio_sidecar.protected_pdf.export_protected_pdf` tries again with
     another of the ``ways`` for them. ``page_words_of`` returns the words that remain
     on a page, for the text layer of a page that becomes a picture.
+
+    The review does not show everything in a file (:mod:`~presidio_sidecar.pdf_hidden`).
+    ``scans`` are the pages that it read with OCR, although they can have a text layer.
+    ``shown`` returns how the document shows the title of a bookmark after masking.
     """
 
     source_path, destination_path, source_hash = _prepare_export(
@@ -653,7 +672,19 @@ def export_redacted_pdf(
                 for page_index in range(document.page_count)
             )
             target = fitz.open() if only_pictures else document
+            edited = [
+                page_index
+                for page_index in range(document.page_count)
+                if ways.get(page_index, PageWay.EDITED) < PageWay.PICTURE
+            ]
+            bookmarks = shown_bookmarks(document, shown)
             failed = _FailedPages()
+            if has_layers(document):
+                remove_marks(document, edited, failed.on_page)
+            for page_index in set(edited).intersection(scans):
+                with failed.on_page(page_index):
+                    remove_old_text_layer(document.load_page(page_index))
+            failed.raise_first()
             for page_index in sorted(grouped.keys() | boxes.keys() | ways.keys()):
                 with failed.on_page(page_index):
                     page = in_points(document.load_page(page_index))
@@ -689,11 +720,14 @@ def export_redacted_pdf(
             requested = tuple(placed.get(item, item) for item in requested)
 
             _sanitize_pdf_document(target)
-            if pictures and not only_pictures:
-                forget_old_content(target)
-            # Only after cleaning: ``scrub(hidden_text=True)`` removes
-            # invisible text – the old text from the original, but also the
-            # new one.
+            for page_index in edited:
+                with failed.on_page(page_index):
+                    remove_unseen_content(target.load_page(page_index))
+            blank_cut_pictures(target, edited, failed.on_page)
+            keep_only_pages(target, failed.on_page)
+            failed.raise_first()
+            write_bookmarks(target, bookmarks)
+            # Only after cleaning, because this text is invisible as well.
             _insert_text_layer(target, layer, codes)
             target.save(
                 temporary,
@@ -712,6 +746,9 @@ def export_redacted_pdf(
             retained_text=retained,
             ways=ways,
             pictures=pictures,
+            scans=scans,
+            text_layer=layer,
+            bookmarks=[bookmark.title for bookmark in bookmarks],
             ocr_redactions=ocr_redactions,
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
@@ -1522,6 +1559,9 @@ def verify_redacted_pdf(
     retained_text: Iterable[PdfRetainedText] = (),
     ways: Mapping[int, PageWay] | None = None,
     pictures: Mapping[int, PagePicture] | None = None,
+    scans: Collection[int] = (),
+    text_layer: Iterable[PdfTextLayerWord] = (),
+    bookmarks: Collection[str] = (),
     ocr_redactions: Iterable[PdfRedaction] = (),
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
@@ -1537,6 +1577,10 @@ def verify_redacted_pdf(
     the text between them was masked. All other words have to be where they were, on every
     page: the clean-up alone can already move them. ``ways`` tells how the pages were
     written, and ``pictures`` what those show that became one.
+
+    Nothing may be left that only a program can read: ``scans`` have no other invisible text
+    than the ``text_layer``, and apart from the ``bookmarks`` that were written on purpose,
+    no string of the file has a masked value.
     """
 
     pictures = pictures or {}
@@ -1605,6 +1649,10 @@ def verify_redacted_pdf(
             ocr_dpi=ocr_dpi,
         )
 
+    layer_characters: Counter[int] = Counter()
+    for word in text_layer:
+        layer_characters[word.page_index] += len("".join(word.text.split()))
+
     rendered_pages = 0
     failed = _FailedPages()
     try:
@@ -1632,15 +1680,29 @@ def verify_redacted_pdf(
                 )
             ):
                 raise PdfVerificationError("Exportierte PDF enthaelt weiterhin Dokumentmetadaten.")
+            hidden = "\n".join(text for text in hidden_texts(document) if text not in bookmarks)
+            if document.get_ocgs() or values.remaining((hidden,)):
+                raise PdfVerificationError("Exportierte PDF enthaelt weiterhin versteckten Text.")
             for page in document:
                 with failed.on_page(page.number):
                     _verify_saved_pdf_page(page, areas)
                     rendered_pages += 1
                     if picture := pictures.get(page.number):
                         _verify_pdf_picture(page, picture)
-                    elif original is not None:
+                        continue
+                    if has_unseen_text(page) or (
+                        page.number in scans
+                        and invisible_characters(page) > layer_characters[page.number]
+                    ):
+                        raise PdfVerificationError(
+                            "Exportierte PDF enthaelt Text, der auf der Seite nicht zu sehen ist."
+                        )
+                    if original is not None:
+                        before = original[page.number]
+                        if page.number in scans:
+                            remove_old_text_layer(before)
                         protected, letters = _protected_pdf_text(
-                            original[page.number],
+                            before,
                             [item for item in positioned if item.page_index == page.number],
                             [fitz.Rect(area.rect) for area in areas if area.page == page.number],
                         )
@@ -2136,13 +2198,14 @@ def _sanitize_pdf_document(document: fitz.Document) -> None:
     for page_index in range(document.page_count):
         delete_annotations(document.load_page(page_index))
 
-    # MuPDF entfernt hier unter anderem JavaScript, Attachments, eingebettete
-    # Files, hidden text, preview images and both metadata layers.
+    # Among other things, this removes JavaScript, attachments, preview images and both kinds
+    # of metadata. Invisible text stays, because the review shows it. Only a scan can have an
+    # old text layer that it does not show.
     document.scrub(
         attached_files=True,
         clean_pages=True,
         embedded_files=True,
-        hidden_text=True,
+        hidden_text=False,
         javascript=True,
         metadata=True,
         redactions=True,
@@ -2162,8 +2225,16 @@ def export_docx(
     source: Path | str,
     destination: Path | str,
     replacements: Iterable[DocxReplacement],
+    *,
+    reviewed: ReviewedText | None = None,
+    units: Sequence[str] | None = None,
 ) -> ExportResult:
-    """Replaces text in DOCX runs while preserving paragraph/table structure."""
+    """Replaces text in DOCX runs while preserving paragraph/table structure.
+
+    ``reviewed`` tells which texts outside of the paragraphs can stay, such as the label of a
+    list. Without it, only the usual words of a document do. ``units`` are the texts of the
+    paragraphs in the review.
+    """
 
     source_path, destination_path, source_hash = _prepare_export(
         source,
@@ -2171,21 +2242,17 @@ def export_docx(
         suffixes={".docx"},
     )
     requested = tuple(replacements)
-    if not requested or not all(isinstance(item, DocxReplacement) for item in requested):
+    if not requested:
         raise ExportValidationError("DOCX-Export braucht mindestens ein gueltiges Replacement.")
     temporary = _new_temporary_path(destination_path)
     try:
-        document = _open_supported_docx(source_path)
-        expected_outputs = _apply_docx_replacements(document, requested)
-        _sanitize_docx_document(document)
-        document.save(temporary)
-        _verify_docx_targets(temporary, expected_outputs)
+        temporary.write_bytes(docx_preview_bytes(source_path, requested, reviewed, units))
         return _publish_export(
             source_path,
             destination_path,
             temporary,
             source_hash,
-            ExportVerification(verified_targets=len(expected_outputs)),
+            ExportVerification(verified_targets=len({item.target_id for item in requested})),
         )
     except Exception:
         temporary.unlink(missing_ok=True)
@@ -2195,33 +2262,65 @@ def export_docx(
 def docx_preview_bytes(
     source: Path | str,
     replacements: Iterable[DocxReplacement] = (),
+    reviewed: ReviewedText | None = None,
+    units: Sequence[str] | None = None,
 ) -> bytes:
-    """The DOCX that saving would write – only in memory.
+    """The DOCX that saving writes – only in memory.
 
-    For the page-faithful view: the same replacements and cleaning as ``export_docx``,
-    but without a file. Without replacements, it is the cleaned copy of the original.
+    The page-faithful view shows it as well. Without replacements, it is the cleaned copy of
+    the original.
     """
 
     requested = tuple(replacements)
     if not all(isinstance(item, DocxReplacement) for item in requested):
         raise ExportValidationError("Ungueltiges DOCX-Replacement.")
-    document = _open_supported_docx(Path(source))
-    if requested:
-        _apply_docx_replacements(document, requested)
-    _sanitize_docx_document(document)
+    reviewed = reviewed or ReviewedText()
+    try:
+        return _docx_copy(source, requested, reviewed, units)
+    except ExportValidationError:
+        raise
+    except Exception:
+        # Styles, lists or shapes are damaged. The text and its format do not depend on them.
+        return _docx_copy(source, requested, reviewed, units, with_look=False)
+
+
+def _docx_copy(
+    source: Path | str,
+    requested: tuple[DocxReplacement, ...],
+    reviewed: ReviewedText,
+    units: Sequence[str] | None,
+    *,
+    with_look: bool = True,
+) -> bytes:
+    document = _open_supported_docx(Path(source), units)
+    _apply_docx_replacements(document, requested)
+    expected = [unit.text for unit in docx_units(document)]
+    keep_only_paragraphs(document, reviewed, with_look=with_look)
     buffer = io.BytesIO()
     document.save(buffer)
+    _verify_docx_copy(buffer, expected, reviewed)
     return buffer.getvalue()
 
 
-def _open_supported_docx(source: Path) -> DocxDocument:
-    document = Document(source)
+def _open_supported_docx(source: Path, units: Sequence[str] | None = None) -> DocxDocument:
+    """Opens the file with the text of the review, whose paragraphs are ``units``."""
+
+    document = open_docx(source)
+    if units is not None and not _has_docx_units(document, units):
+        # The review may come from an earlier version of the app.
+        document = open_docx(source, as_before=True)
+        if not _has_docx_units(document, units):
+            raise ExportValidationError("Die DOCX-Datei passt nicht zur Pruefung.")
     _validate_supported_docx_content(document)
     if _docx_has_revision_markup(document):
         raise ExportValidationError(
             "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
         )
     return document
+
+
+def _has_docx_units(document: DocxDocument, units: Sequence[str]) -> bool:
+    return [unit.text for unit in docx_units(document)] == list(units)
 
 
 def _apply_docx_replacements(
@@ -2251,8 +2350,14 @@ def export_xlsx(
     source: Path | str,
     destination: Path | str,
     replacements: Iterable[XlsxReplacement | XlsxSheetReplacement],
+    *,
+    reviewed: ReviewedText | None = None,
 ) -> ExportResult:
-    """Replaces string spans in XLSX cells without rebuilding tables/styles."""
+    """Replaces string spans in XLSX cells without rebuilding tables/styles.
+
+    ``reviewed`` tells which texts outside of the cells can stay, such as in a filter. Without
+    it, none of them does.
+    """
 
     source_path, destination_path, source_hash = _prepare_export(
         source,
@@ -2271,59 +2376,87 @@ def export_xlsx(
     temporary = _new_temporary_path(destination_path)
     try:
         _validate_supported_xlsx_archive(source_path)
-        workbook = load_workbook(source_path, data_only=False, keep_links=False)
-        expected_outputs: dict[tuple[int, str], str] = {}
-        for (sheet_name, coordinate), target_replacements in grouped.items():
-            if sheet_name not in workbook.sheetnames:
-                raise ExportValidationError(f"XLSX-Blatt {sheet_name!r} wurde nicht gefunden.")
-            worksheet = workbook[sheet_name]
-            sheet_index = workbook.worksheets.index(worksheet)
-            cell = worksheet[coordinate]
-            if isinstance(cell, MergedCell):
-                # A merged cell covers this one. openpyxl does not keep what is below it.
-                expected_outputs[(sheet_index, coordinate)] = ""
-                continue
-            original_text = xlsx_cell_text(cell.value)
-            if not original_text:
-                raise ExportValidationError(
-                    "XLSX-Replacement ist nur fuer nicht-leere Zellen erlaubt."
-                )
-            _validate_replacement_spans(original_text, target_replacements)
-            result_text = _replace_text(original_text, target_replacements)
-            cell.value = _xlsx_value(cell.value, result_text)
-            cell.hyperlink = None
-            cell.comment = None
-            expected_outputs[(sheet_index, coordinate)] = result_text
-
-        expected_sheet_titles: dict[int, str] = {}
-        for sheet_index, target_replacements in grouped_sheets.items():
-            if sheet_index >= len(workbook.worksheets):
-                raise ExportValidationError("XLSX-Blattreplacement verweist auf kein Blatt.")
-            worksheet = workbook.worksheets[sheet_index]
-            original_title = worksheet.title
-            _validate_replacement_spans(original_title, target_replacements)
-            result_title = _replace_text(original_title, target_replacements)
-            worksheet.title = _safe_xlsx_sheet_title(result_title, sheet_index)
-            expected_sheet_titles[sheet_index] = worksheet.title
-
-        _sanitize_xlsx_workbook(workbook)
-        workbook.save(temporary)
-        workbook.close()
-        _verify_xlsx_targets(
-            temporary,
-            expected_outputs,
-            expected_sheet_titles,
+        write = partial(
+            _write_xlsx, source_path, temporary, grouped, grouped_sheets, reviewed or ReviewedText()
         )
+        try:
+            verified_targets = write()
+        except ExportValidationError:
+            raise
+        except Exception:
+            # Something around the cells cannot be saved, such as a filter or a table.
+            verified_targets = write(only_cells=True)
         return _publish_export(
             source_path,
             destination_path,
             temporary,
             source_hash,
-            ExportVerification(verified_targets=len(expected_outputs) + len(expected_sheet_titles)),
+            ExportVerification(verified_targets=verified_targets),
         )
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def _write_xlsx(
+    source: Path,
+    target: Path,
+    replacements: Mapping[tuple[str, str], Sequence[XlsxReplacement]],
+    sheet_replacements: Mapping[int, Sequence[XlsxSheetReplacement]],
+    reviewed: ReviewedText,
+    *,
+    only_cells: bool = False,
+) -> int:
+    """Writes and checks a copy. Returns how many cells and sheet names it replaced."""
+
+    workbook = open_workbook(source, only_cells=only_cells)
+    expected_outputs: dict[tuple[int, str], str] = {}
+    for (sheet_name, coordinate), target_replacements in replacements.items():
+        if sheet_name not in workbook.sheetnames:
+            raise ExportValidationError(f"XLSX-Blatt {sheet_name!r} wurde nicht gefunden.")
+        worksheet = workbook[sheet_name]
+        sheet_index = workbook.worksheets.index(worksheet)
+        cell = worksheet[coordinate]
+        if isinstance(cell, MergedCell):
+            # A merged cell covers this one. openpyxl does not keep what is below it.
+            expected_outputs[(sheet_index, coordinate)] = ""
+            continue
+        original_text = xlsx_cell_text(cell.value)
+        if not original_text:
+            raise ExportValidationError("XLSX-Replacement ist nur fuer nicht-leere Zellen erlaubt.")
+        _validate_replacement_spans(original_text, target_replacements)
+        result_text = _replace_text(original_text, target_replacements)
+        cell.value = _xlsx_value(cell.value, result_text)
+        cell.hyperlink = None
+        cell.comment = None
+        expected_outputs[(sheet_index, coordinate)] = result_text
+
+    expected_sheet_titles: dict[int, str] = {}
+    for sheet_index, target_replacements in sheet_replacements.items():
+        if sheet_index >= len(workbook.worksheets):
+            raise ExportValidationError("XLSX-Blattreplacement verweist auf kein Blatt.")
+        worksheet = workbook.worksheets[sheet_index]
+        original_title = worksheet.title
+        _validate_replacement_spans(original_title, target_replacements)
+        result_title = _replace_text(original_title, target_replacements)
+        worksheet.title = _safe_xlsx_sheet_title(result_title, sheet_index)
+        expected_sheet_titles[sheet_index] = worksheet.title
+
+    _sanitize_xlsx_workbook(workbook)
+    keep_only_cells(workbook, reviewed)
+    # If openpyxl fails, it leaves its file open and still writes to it when Python closes it.
+    # That must not end up in the file of the next attempt.
+    content = io.BytesIO()
+    workbook.save(content)
+    workbook.close()
+    target.write_bytes(content.getvalue())
+    _verify_xlsx_targets(
+        target,
+        expected_outputs,
+        expected_sheet_titles,
+        reviewed,
+    )
+    return len(expected_outputs) + len(expected_sheet_titles)
 
 
 def export_redacted_image(
@@ -2366,6 +2499,8 @@ def export_redacted_image(
     try:
         with Image.open(source_path) as source_image:
             image = ImageOps.exif_transpose(source_image).convert("RGB")
+        # Pillow would copy this note of a JPEG by itself.
+        image.info.pop("comment", None)
         draw_image_redactions(image, requested)
 
         if _normalized_image_suffix(destination_path) == ".png":
@@ -3033,84 +3168,6 @@ def _validate_supported_docx_content(document: DocxDocument) -> None:
             )
 
 
-def _sanitize_docx_document(document: DocxDocument) -> None:
-    """Remove hidden link targets and personal core attributes."""
-
-    for _, paragraph in _iter_docx_paragraphs(document):
-        for hyperlink in tuple(paragraph._p.xpath(".//w:hyperlink")):  # noqa: SLF001
-            parent = hyperlink.getparent()
-            if parent is None:
-                continue
-            insertion_index = parent.index(hyperlink)
-            for child in tuple(hyperlink):
-                parent.insert(insertion_index, child)
-                insertion_index += 1
-            parent.remove(hyperlink)
-
-    for part in document.part.package.parts:
-        for relationship_id, relationship in tuple(part.rels.items()):
-            if relationship.is_external:
-                part.drop_rel(relationship_id)
-                continue
-            target_part = getattr(relationship, "target_part", None)
-            part_name = str(getattr(target_part, "partname", "")).casefold().lstrip("/")
-            if relationship.reltype == RELATIONSHIP_TYPE.HYPERLINK or part_name.startswith(
-                "customxml/"
-            ):
-                part.drop_rel(relationship_id)
-
-    removable_package_parts = {
-        "docprops/app.xml",
-        "docprops/custom.xml",
-        "docprops/thumbnail.jpeg",
-        "docprops/thumbnail.jpg",
-        "docprops/thumbnail.png",
-    }
-    for relationship_id, relationship in tuple(document.part.package.rels.items()):
-        target_part = getattr(relationship, "target_part", None)
-        part_name = str(getattr(target_part, "partname", "")).casefold().lstrip("/")
-        if part_name in removable_package_parts:
-            del document.part.package.rels[relationship_id]
-
-    settings_element = document.settings.element
-    for local_name in ("docVars", "mailMerge"):
-        for element in tuple(settings_element.xpath(f".//*[local-name()='{local_name}']")):
-            parent = element.getparent()
-            if parent is not None:
-                parent.remove(element)
-
-    for part in document.part.package.parts:
-        root = getattr(part, "element", None)
-        if root is None:
-            continue
-        for element in tuple(root.iter()):
-            tag = getattr(element, "tag", "")
-            local_name = tag.rpartition("}")[2] if isinstance(tag, str) else ""
-            if local_name in {"instrText", "delInstrText", "fldChar"}:
-                parent = element.getparent()
-                if parent is not None:
-                    parent.remove(element)
-            elif local_name == "fldSimple":
-                for attribute in tuple(element.attrib):
-                    if attribute.rpartition("}")[2] == "instr":
-                        del element.attrib[attribute]
-
-    properties = document.core_properties
-    for field_name in (
-        "title",
-        "subject",
-        "author",
-        "keywords",
-        "comments",
-        "category",
-        "last_modified_by",
-        "identifier",
-        "language",
-        "version",
-    ):
-        setattr(properties, field_name, "")
-
-
 def _group_docx_replacements(
     replacements: Sequence[DocxReplacement],
 ) -> dict[str, tuple[DocxReplacement, ...]]:
@@ -3201,60 +3258,24 @@ def _replace_docx_runs(paragraph: Paragraph, start: int, end: int, value: str) -
     last_run.text = last_run.text[last_offset:]
 
 
-def _verify_docx_targets(path: Path, expected_outputs: dict[str, str]) -> None:
+def _verify_docx_copy(copy: BinaryIO, expected: Sequence[str], reviewed: ReviewedText) -> None:
     try:
-        document = Document(path)
-        actual = {
-            target: _paragraph_text(paragraph)
-            for target, paragraph in _iter_docx_paragraphs(document)
-        }
-        forbidden_parts = {
-            "docprops/app.xml",
-            "docprops/custom.xml",
-            "docprops/thumbnail.jpeg",
-            "docprops/thumbnail.jpg",
-            "docprops/thumbnail.png",
-        }
-        remaining_parts = {
-            str(part.partname).casefold().lstrip("/") for part in document.part.package.parts
-        }
-        if forbidden_parts & remaining_parts or any(
-            name.startswith("customxml/") for name in remaining_parts
-        ):
-            raise ExportError("DOCX-Export enthaelt weiterhin nicht analysierte Paketdaten.")
-        for part in document.part.package.parts:
-            root = getattr(part, "element", None)
-            if root is None:
-                continue
-            for element in root.iter():
-                tag = getattr(element, "tag", "")
-                local_name = tag.rpartition("}")[2] if isinstance(tag, str) else ""
-                if local_name in {
-                    "instrText",
-                    "delInstrText",
-                    "fldChar",
-                    "docVars",
-                    "mailMerge",
-                }:
-                    raise ExportError(
-                        "DOCX-Export enthaelt weiterhin nicht analysierte "
-                        "Feld- oder Seriendruckdaten."
-                    )
-                if local_name == "fldSimple" and any(
-                    attribute.rpartition("}")[2] == "instr" for attribute in element.attrib
-                ):
-                    raise ExportError("DOCX-Export enthaelt weiterhin eine Feldanweisung.")
+        document = Document(copy)
+        has_text = _has_docx_units(document, expected)
+        hidden = "\0".join(hidden_docx_texts(document))
     except Exception as error:
         raise ExportError("DOCX-Export konnte nicht wieder geoeffnet werden.") from error
-    for target, expected in expected_outputs.items():
-        if actual.get(target) != expected:
-            raise ExportError("DOCX-Export enthaelt nicht den geprueften Zieltext.")
+    if not has_text:
+        raise ExportError("DOCX-Export enthaelt nicht den geprueften Zieltext.")
+    if reviewed.has_masked_value(hidden):
+        raise ExportError("DOCX-Export enthaelt weiterhin versteckten Text.")
 
 
 def _verify_xlsx_targets(
     path: Path,
     expected_outputs: dict[tuple[int, str], str],
     expected_sheet_titles: dict[int, str],
+    reviewed: ReviewedText,
 ) -> None:
     try:
         workbook = load_workbook(path, data_only=False, keep_links=False)
@@ -3278,6 +3299,8 @@ def _verify_xlsx_targets(
             raise ExportError(
                 "XLSX-Export enthaelt weiterhin nicht analysierte Datenvalidierungen."
             )
+        if reviewed.has_masked_value("\0".join(hidden_workbook_texts(workbook))):
+            raise ExportError("XLSX-Export enthaelt weiterhin versteckten Text.")
         workbook.close()
     except ExportError:
         raise
@@ -3291,9 +3314,6 @@ def _sanitize_xlsx_workbook(workbook: object) -> None:
     workbook.properties = DocumentProperties()
     workbook.custom_doc_props.props.clear()
     workbook._external_links = []  # noqa: SLF001 – openpyxl has no public setter.
-    for name in tuple(workbook.defined_names):
-        if not name.startswith("_xlnm."):
-            del workbook.defined_names[name]
     for worksheet in workbook.worksheets:
         worksheet.data_validations.dataValidation.clear()
         for row in worksheet.iter_rows():

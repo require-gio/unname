@@ -48,6 +48,11 @@ class LabelWords:
         roles = [self._can_end_label(word) for word in words]
         return bool(roles) and None not in roles and roles[-1] is True
 
+    def knows(self, word: str) -> bool:
+        """The word is in the vocabulary, no matter where in a label."""
+
+        return self._can_end_label(word) is not None
+
     def _can_end_label(self, word: str) -> bool | None:
         """``None`` means that the word is unknown."""
 

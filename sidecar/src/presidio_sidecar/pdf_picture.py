@@ -169,31 +169,9 @@ def delete_annotations(page: fitz.Page) -> None:
         page.delete_widget(page.first_widget)
 
 
-def forget_old_content(document: fitz.Document) -> None:
-    """Removes what still leads to the old content of pages that are now pictures.
-
-    Tags for screen readers repeat the text of a page. Fonts and forms can be shared by all
-    pages through the page tree, but after the clean-up, every page has its own list of them.
-    """
-
-    catalog = document.pdf_catalog()
-    for key in ("StructTreeRoot", "MarkInfo"):
-        document.xref_set_key(catalog, key, "null")
-    pages = [document.page_xref(number) for number in range(document.page_count)]
-    if any(document.xref_get_key(xref, "Resources")[0] == "null" for xref in pages):
-        return
-    nodes = set(pages)
-    while nodes:
-        parents = {document.xref_get_key(xref, "Parent") for xref in nodes}
-        nodes = {int(value.split()[0]) for kind, value in parents if kind == "xref"}
-        for xref in nodes:
-            document.xref_set_key(xref, "Resources", "null")
-
-
 __all__ = [
     "delete_annotations",
     "emptied",
-    "forget_old_content",
     "glyphs_in",
     "new_page_like",
     "painted_picture",

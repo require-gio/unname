@@ -46,7 +46,7 @@ from ..grid_model import (
     is_grid_document,
 )
 from ..jobs import JobNotFoundError, JobNotReadyError
-from ..layout import LayoutError, build_layout, docx_unit_segments
+from ..layout import LayoutError, build_layout, docx_unit_texts
 from ..office_engine import OfficeEngineError, docx_to_pdf, office_engine
 from ..paged_docx import Side, paged_layout, side_units
 from ..rendering import (
@@ -239,10 +239,7 @@ def build_router(services: PhaseOneServices) -> APIRouter:
             document = record.extracted_document
             if document is None:
                 raise RenderError("Die Extraktion fehlt.")
-            preview = build_docx_preview(
-                record.source_path,
-                [document.text[s.start : s.end] for s in docx_unit_segments(document)],
-            )
+            preview = build_docx_preview(record.source_path, docx_unit_texts(document))
         cache.put(job_id, _DOCX_PREVIEW_KEY, preview)
         return preview
 

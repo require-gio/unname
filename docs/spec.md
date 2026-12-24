@@ -511,6 +511,39 @@ a decision". On a scan or image with hand-drawn redactions, a code that OCR cann
 read becomes a black area, because a text file could not show what was drawn.
 "Saved" and the review report name every page, code and file that was changed this way.
 
+**Hidden text does not come along.** A file holds more text than its pages or cells,
+and nobody can check that text in the review. So a copy keeps a hidden text only if the
+document itself contains it, and masks it like the document. Everything else is removed or
+gets a neutral name such as "Table1" or "Style1". The copy of a photo or scan has none of
+its notes, such as place, camera and author.
+
+| Format | Not in the copy | In the copy, if the document contains the text |
+|---|---|---|
+| PDF | text outside of the page, cut off, in a hidden layer, or on a scan where nobody can see it; cut-off parts of pictures; notes in pictures (place, camera, author); tags and descriptions for screen readers; layers, metadata, prefixes of page numbers | bookmarks |
+| Word | links, codes of fields, bookmarks, reading aids above a word, names of lists and of own styles, descriptions of tables and shapes, the list of people who worked on the file, building blocks, data of other programs, metadata | watermarks, words in the labels of lists; both also stay if they only have usual words, such as "ENTWURF" or "Artikel 1" |
+| Excel | defined names, scenarios, pivot tables with their copy of the data, conditions and sort orders of filters | values of filters, texts in rules for the look of cells, names of tables |
+
+Pages and cells look the same afterwards. A PDF page that would not becomes a picture.
+Excel tables, styles, rules, colors and hidden rows stay, and the cells of a pivot table
+keep its last result. The check of the saved file searches the hidden texts for masked
+values as well. A damaged part outside of the cells, such as a missing comment, does not
+prevent an Excel copy either: the app opens the workbook without it. If the styles or shapes
+of a Word file are damaged, the copy has its paragraphs and tables without them.
+
+These parts stay as they are. In a PDF: up to 3 mm of a picture beyond the visible part,
+parts of a picture below something else, drawings that are cut off within the page, the
+letters of embedded fonts, and color profiles. In Word: the names of the fonts that the text
+uses, unless they contain a masked value. In Excel: units in number formats such as "kg",
+unless they contain a masked value.
+
+Two things work differently in a copy. An Excel formula that uses a defined name or a pivot
+table shows an error. In Word, page numbers and other fields are fixed texts, and a write
+protection is gone.
+
+The review of a Word file shows the whole text of its paragraphs, also in fields and
+formulas. The import refuses a file with content that the review cannot show, such as
+pictures, text boxes or comments.
+
 A value can go over several paragraphs of a letter or cells of a table, such as an
 address with a line for each part. The replacement then stands in the first of them,
 and the others lose their part of the value – in the review as in the file.

@@ -87,6 +87,12 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | geschwärzter Code | blackened code | A code in a scan or image that OCR could not read back. It becomes a black area if the user drew redactions there. |
 | weitere Stelle | further place | A place where only the check of the saved file finds a masked value. It is masked as well. |
 | Ersatz | replacement | What appears in place of a masked value. |
+| versteckter Text | hidden text | Text of a file that the review does not show, such as a bookmark, the values of a filter or text beyond the edge of a page. |
+| Lesezeichen | bookmark | In a PDF an entry in the outline, in a Word file a named place in the text. |
+| Wasserzeichen | watermark | A text in large letters behind the text of a Word page, such as "ENTWURF". |
+| Formatvorlage | style | A named look for paragraphs, tables or cells, such as "Heading 1". |
+| Ebene (PDF) | layer | A part of a page that a viewer can switch on and off. The text layer of a scan is something else. |
+| alte Textebene | old text layer | The invisible text that a scan already had before unname read it. |
 | Textmodus | text mode | |
 | Feldbezeichnung | field label | The name of a form field or table column ("Kundennummer"); its value stands after or below it. |
 | Wiederholung | repetition | A further place of a value that was recognized or marked elsewhere in the document. |

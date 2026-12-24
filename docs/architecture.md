@@ -64,6 +64,7 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 | Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py` |
 | Layout | `layout.py`, `rendering.py`, `placement.py`, `paged_docx.py`, `office_engine.py` |
 | Saving | `saving.py`, `exporting.py`, `protected_pdf.py`, `pdf_content.py`, `pdf_picture.py`, `audit.py` |
+| Hidden text in saved copies | `hidden_text.py` (comparison with the review), `pdf_hidden.py` (around the pages), `pdf_unseen.py` (on the pages), `pdf_jpeg.py` (notes in pictures), `docx_hidden.py`, `xlsx_hidden.py` |
 | Runtime | `config.py`, `runtime.py`, `workers.py`, `hardware.py`, `qos.py`, `security.py`, `handshake.py`, `diagnostics.py`, `resources.py` |
 
 ## Data at rest
@@ -207,6 +208,24 @@ Rules that keep the view honest:
   pages only: fixed line positions (`pdf_content.py`), then a picture with a text layer
   (`pdf_picture.py`), then only the picture. If a file cannot be edited at all,
   `saving.py` saves the masked text. The check is the same for every way.
+- A copy has no hidden text of its own. Searching it for masked values would not be
+  enough: a name that only stands in a bookmark or a pivot table was never found, because
+  detection and review do not see it. So the copy keeps what is needed to show the pages
+  and cells, and `hidden_text.py` decides about the rest: it returns how the review shows a
+  text, or nothing. Whoever removes text or parts of a picture compares the look of
+  the page before and after. If it differs, or if cleaning fails, the page takes the next
+  way above, so cleaning cannot prevent saving.
+  The import of a workbook only reads its cells, and saving reads everything. So
+  `open_workbook` leaves out what openpyxl cannot read next to the cells. If saving fails
+  anyway, `export_xlsx` tries once more with nothing but the cells and their look.
+- python-docx skips text in tags, fields and formulas. `open_docx` puts it where python-docx
+  finds it, and import, export and preview all open a file this way. A draft from an earlier
+  version does not have this text. Nobody has checked it, so the export leaves it out as well.
+  `docx_hidden.py` lists which parts, settings and XML schemas may stay in a Word file, so
+  unknown ones do not come along either. Within the XML of Word, it lists the fields that
+  have to go: those that the schemas define as free text. If Word gets a new one, it belongs
+  there as well. If cleaning the styles, lists or shapes fails, the export tries once more
+  without them.
 
 ## Native pieces on macOS
 

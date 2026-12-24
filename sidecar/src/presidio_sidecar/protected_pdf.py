@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -56,6 +56,8 @@ def export_protected_pdf(
     retained_text: Iterable[PdfRetainedText] = (),
     text_layer: Iterable[PdfTextLayerWord] = (),
     page_words_of: Callable[[int], Sequence[PdfTextLayerWord]] = lambda _page_index: (),
+    scans: Collection[int] = (),
+    shown: Callable[[str], str | None] = lambda _text: None,
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
     ocr_dpi: int = 300,
@@ -76,8 +78,10 @@ def export_protected_pdf(
         pages = range(document.page_count)
     ways = dict.fromkeys(pages, PageWay.EDITED)
     # The places of a scan are pixels. There are no lines that could get a position.
-    scans = {word.page_index for word in layer} | {
-        item.page_index for item in requested if not item.verify_source_text
+    scans = {
+        *scans,
+        *(word.page_index for word in layer),
+        *(item.page_index for item in requested if not item.verify_source_text),
     }
     for attempt in range(_MAX_ATTEMPTS):
         try:
@@ -90,6 +94,8 @@ def export_protected_pdf(
                 text_layer=_without(layer, further),
                 ways={page: way for page, way in ways.items() if way is not PageWay.EDITED},
                 page_words_of=page_words_of,
+                scans=scans,
+                shown=shown,
                 ocr_backend=ocr,
                 ocr_languages=ocr_languages,
                 ocr_dpi=ocr_dpi,

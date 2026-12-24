@@ -6,11 +6,13 @@ lose such a step, and all following lines move. With an absolute position (``Tm`
 line, there is nothing to lose.
 
 :func:`in_points` is for the few pages that have a unit of their own, such as large plans.
+
+:func:`without_marks` leaves out what hidden layers paint, and the notes about the content.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from typing import Final
 
 import fitz
@@ -30,6 +32,12 @@ _OPERATOR: Final = regex.compile(rb"[A-Za-z'\"][A-Za-z0-9*'\"]*")
 _CONSTANTS: Final = frozenset({b"true", b"false", b"null"})
 #: The data of an inline image ends here.
 _IMAGE_END: Final = regex.compile(rb"\sEI(?=[\s\0]|$)")
+#: Without a mark, the content does not have to be taken apart.
+_MARK: Final = regex.compile(rb"\b(?:B[DM]C|[DM]P)\b")
+#: What a hidden layer must not do. A path can still limit what is painted after it.
+_PAINT_PATH: Final = frozenset({b"f", b"F", b"f*", b"B", b"B*", b"b", b"b*", b"S", b"s"})
+_PAINT: Final = frozenset({b"Tj", b"TJ", b"Do", b"sh", b"BI"})
+_NEXT_LINE: Final = frozenset({b"'", b'"'})
 
 _Matrix = tuple[float, float, float, float, float, float]
 _START: Final[_Matrix] = (1, 0, 0, 1, 0, 0)
@@ -115,6 +123,50 @@ def with_line_positions(content: bytes) -> bytes:
     return b"\n".join(parts)
 
 
+def without_marks(
+    content: bytes,
+    mark: Callable[[Sequence[bytes]], tuple[bool, bytes | None]],
+    is_hidden: Callable[[bytes], bool],
+) -> bytes:
+    """The same content without hidden layers and without marks.
+
+    A mark tells which layer or paragraph a part of the content belongs to, or describes it.
+    ``mark`` returns for its operands whether this is a hidden layer, and the text that the
+    mark gives to its glyphs. The review shows this text, so only marks with one are kept.
+    ``is_hidden`` tells the same for the name of a form or an image.
+    """
+
+    parts: list[bytes] = []
+    marks: list[tuple[bool, bool]] = []
+    for operands, operator in _instructions(content):
+        hidden = any(hides for hides, _kept in marks)
+        if operator == b"Do" and operands and is_hidden(operands[-1]):
+            continue
+        if operator in (b"BDC", b"BMC"):
+            hides, text = mark(operands) if operator == b"BDC" and operands else (False, None)
+            kept = text is not None and not hidden and not hides
+            if kept:
+                parts.append(b"/Span <</ActualText %b>> BDC" % text)
+            marks.append((hides, kept))
+        elif operator == b"EMC":
+            if marks and marks.pop()[1]:
+                parts.append(operator)
+        elif operator in (b"MP", b"DP"):
+            continue
+        elif hidden and operator in _PAINT_PATH:
+            parts.append(b"n")
+        elif hidden and operator in _NEXT_LINE:
+            parts.append(b"T*")
+        elif not hidden or (operator not in _PAINT and not operator.startswith(b"ID")):
+            parts.append(b" ".join((*operands, operator)))
+    parts += [b"EMC" for _hides, kept in marks if kept]
+    return b"\n".join(parts)
+
+
+def has_marks(content: bytes) -> bool:
+    return _MARK.search(content) is not None
+
+
 def _instructions(content: bytes) -> Iterator[tuple[list[bytes], bytes]]:
     operands: list[bytes] = []
     depth = position = 0
@@ -153,4 +205,4 @@ def _number(value: float) -> bytes:
     return f"{value:.6f}".rstrip("0").rstrip(".").encode()
 
 
-__all__ = ["in_points", "place_lines", "with_line_positions"]
+__all__ = ["has_marks", "in_points", "place_lines", "with_line_positions", "without_marks"]

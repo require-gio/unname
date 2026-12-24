@@ -42,6 +42,8 @@ from .extraction import (
     SegmentKind,
     TextSegment,
 )
+from .hidden_text import MaskedPlace, ReviewedText
+from .layout import docx_unit_texts
 from .pdf_content import in_points
 from .pdf_text import Character, characters_in, page_characters, page_words
 from .placement import TextStyle, plain_text
@@ -119,6 +121,8 @@ def export_processed_document(
             retained_text=_pdf_retained_text(document, _without_spans(source_text, masked), kept),
             text_layer=_pdf_text_layer(document, source_text, changes, drawn),
             page_words_of=lambda page_index: words_by_page()[page_index],
+            scans=document.ocr_pages,
+            shown=_reviewed_text(source_text, changes, drawn).shown,
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
             ocr_dpi=pdf_ocr_dpi,
@@ -128,12 +132,15 @@ def export_processed_document(
             source,
             destination,
             _docx_replacements(document, source_text, changes),
+            reviewed=_reviewed_text(source_text, changes),
+            units=docx_unit_texts(document),
         )
     if document.format is DocumentFormat.XLSX:
         return export_xlsx(
             source,
             destination,
             _xlsx_replacements(document, source_text, changes),
+            reviewed=_reviewed_text(source_text, changes),
         )
     if document.format in {DocumentFormat.PNG, DocumentFormat.JPEG}:
         return _export_image(
@@ -145,6 +152,21 @@ def export_processed_document(
             ocr_languages=ocr_languages,
         )
     raise DocumentWorkflowError("Das Dokumentformat hat keinen sicheren Exportpfad.")
+
+
+def _reviewed_text(
+    source_text: str, changes: Iterable[_Change], drawn: Iterable[tuple[int, int]] = ()
+) -> ReviewedText:
+    return ReviewedText(
+        source_text,
+        (
+            *(
+                MaskedPlace(item.start, item.end, item.replacement, item.finding.repetition)
+                for item in changes
+            ),
+            *(MaskedPlace(start, end) for start, end in drawn),
+        ),
+    )
 
 
 def _export_image(
@@ -200,7 +222,12 @@ def docx_result_bytes(
     if document.format is not DocumentFormat.DOCX:
         raise DocumentWorkflowError("Eine Ergebnis-DOCX gibt es nur fuer Word-Dateien.")
     changes = _changes(source_text, processing) if processing is not None else ()
-    return docx_preview_bytes(source, _docx_replacements(document, source_text, changes))
+    return docx_preview_bytes(
+        source,
+        _docx_replacements(document, source_text, changes),
+        _reviewed_text(source_text, changes),
+        docx_unit_texts(document),
+    )
 
 
 def replacement_spans(

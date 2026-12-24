@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import fitz
 import pytest
 
-from presidio_sidecar.pdf_content import in_points, place_lines, with_line_positions
+from presidio_sidecar.pdf_content import (
+    has_marks,
+    in_points,
+    place_lines,
+    with_line_positions,
+    without_marks,
+)
 from presidio_sidecar.pdf_text import page_words
 
 
@@ -165,3 +172,52 @@ def test_page_without_a_unit_of_its_own_is_left_alone() -> None:
     content = page.read_contents()
     assert in_points(page) is page
     assert page.read_contents() == content
+
+
+def _unmarked(content: str) -> str:
+    """The content without marks. The layer ``/Off`` and the form ``/Fx9`` are hidden."""
+
+    def mark(operands: Sequence[bytes]) -> tuple[bool, bytes | None]:
+        text = operands[1] if operands[0] == b"/Span" else None
+        return operands[0] == b"/OC" and operands[-1] == b"/Off", text
+
+    result = without_marks(content.encode("latin-1"), mark, lambda name: name == b"/Fx9")
+    return result.decode("latin-1").replace("\n", " ")
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("/P <</MCID 0>> BDC BT (a) Tj ET EMC", "BT (a) Tj ET"),
+        ("/P BMC 0 0 9 9 re f EMC /P MP /P <</T(x)>> DP n", "0 0 9 9 re f n"),
+        # The text of a mark replaces the letters of its glyphs, so the review shows it.
+        ("/Span (Linz) BDC (Lnz) Tj EMC", "/Span <</ActualText (Linz)>> BDC (Lnz) Tj EMC"),
+        ("/OC /On BDC (a) Tj EMC /OC /Off BDC (b) Tj EMC (c) Tj", "(a) Tj (c) Tj"),
+        ("/OC /Off BDC /Span (b) BDC (b) Tj EMC (b) Tj EMC (c) Tj", "(c) Tj"),
+        # Settings and positions of a hidden layer still count for what follows.
+        (
+            "/OC /Off BDC q 1 0 0 rg BT 1 0 0 1 5 5 Tm (b) Tj T* (b) ' ET Q EMC (c) Tj",
+            "q 1 0 0 rg BT 1 0 0 1 5 5 Tm T* T* ET Q (c) Tj",
+        ),
+        # A hidden path must end, and it can cut off what follows.
+        ("/OC /Off BDC 0 0 9 9 re W f 1 1 m S EMC 2 2 re f", "0 0 9 9 re W n 1 1 m n 2 2 re f"),
+        ("/OC /Off BDC /Im1 Do /S1 sh BI /W 1 ID EMC EI EMC /Im1 Do", "/Im1 Do"),
+        ("/Fx9 Do /Im1 Do", "/Im1 Do"),
+        # Layers and marks that are not closed, or closed too often.
+        ("EMC (a) Tj EMC /OC /Off BDC (b) Tj", "(a) Tj"),
+        ("/Span (a) BDC (a) Tj", "/Span <</ActualText (a)>> BDC (a) Tj EMC"),
+        # What a text says is not an operator.
+        ("(/OC /Off BDC) Tj % BDC", "(/OC /Off BDC) Tj"),
+        # Damaged: without what they need.
+        ("BDC (a) Tj EMC Do", "(a) Tj Do"),
+    ],
+)
+def test_marks_and_hidden_layers_are_left_out(content: str, expected: str) -> None:
+    assert _unmarked(content) == expected
+
+
+def test_only_content_with_marks_has_to_be_rewritten() -> None:
+    for content in (b"/P <</MCID 0>>BDC (a)Tj EMC", b"/P BMC EMC", b"/P MP", b"/P<<>>DP"):
+        assert has_marks(content)
+    for content in (b"", b"BT (a)Tj ET", b"/EMCx 1 Tf", b"/Im1 Do"):
+        assert not has_marks(content)

@@ -10,9 +10,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from io import BytesIO, StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
-from .docx_units import docx_has_notes, docx_story_containers, docx_units
+from .docx_units import docx_has_notes, docx_story_containers, docx_units, open_docx
 from .models import (
     BoundingBox,
     CoordinateSpace,
@@ -399,10 +399,7 @@ class DocumentExtractor:
     def _extract_docx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)
         try:
-            from docx import Document
-            from docx.document import Document as DocumentObject
-
-            document: DocumentObject = Document(BytesIO(payload))
+            document = open_docx(BytesIO(payload))
             if _docx_has_unsupported_package_parts(document):
                 raise ExtractionError(
                     "DOCX-eingebettete oder benutzerdefinierte Inhalte werden "
@@ -425,13 +422,9 @@ class DocumentExtractor:
                 raise ExtractionError(
                     "DOCX-Kommentare werden aus Sicherheitsgruenden nicht unterstuetzt."
                 )
-            story_containers = docx_story_containers(document)
-            if document.element.xpath(".//*[local-name()='txbxContent']") or any(
-                container._element.xpath(  # noqa: SLF001 - OOXML-Sicherheitspruefung.
-                    ".//*[local-name()='txbxContent']"
-                )
-                for _, container in story_containers
-            ):
+            # The second one is text in a drawing that comes from another program.
+            text_in_shapes = ".//w:txbxContent | .//a:t"
+            if any(part.element.xpath(text_in_shapes) for part in _docx_stories(document)):
                 raise ExtractionError("DOCX-Textfelder werden noch nicht sicher unterstuetzt.")
             units = docx_units(document)
         except ExtractionError:
@@ -1134,7 +1127,26 @@ def _docx_has_revision_markup(document: object) -> bool:
     return False
 
 
-def _docx_has_unsupported_package_parts(document: object) -> bool:
+def _docx_stories(document: Any) -> list[Any]:
+    """The parts with paragraphs: the document itself, its headers and footers."""
+
+    return [
+        document.part,
+        *(container.part for _name, container in docx_story_containers(document)),
+    ]
+
+
+#: Pictures and content of other files, as the end of their relation type. Not all programs put
+#: them into the usual folders.
+_DOCX_EMBEDDED: Final = frozenset(
+    {
+        *("image", "chart", "chartEx", "diagramData", "oleObject", "package", "control"),
+        "aFChunk",
+    }
+)
+
+
+def _docx_has_unsupported_package_parts(document: Any) -> bool:
     unsupported_prefixes = (
         "word/media/",
         "word/embeddings/",
@@ -1145,6 +1157,10 @@ def _docx_has_unsupported_package_parts(document: object) -> bool:
     return any(
         str(part.partname).casefold().lstrip("/").startswith(unsupported_prefixes)
         for part in document.part.package.parts
+    ) or any(
+        str(relation.reltype).rpartition("/")[2] in _DOCX_EMBEDDED and not relation.is_external
+        for part in _docx_stories(document)
+        for relation in part.rels.values()
     )
 
 

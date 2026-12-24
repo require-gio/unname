@@ -19,6 +19,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from PIL import Image, ImageDraw
+from PIL.PngImagePlugin import PngInfo
 
 from presidio_sidecar.document_workflow import _pdf_font_size
 from presidio_sidecar.exporting import (
@@ -1311,8 +1312,10 @@ def test_xlsx_replaces_cell_span_and_keeps_style_formula_and_table(
     assert sheet["B2"].fill.fgColor.rgb == "004472C4"
     assert sheet.column_dimensions["B"].width == 28
     assert sheet["C2"].value == "=LEN(B2)"
-    assert "Kundentabelle" in sheet.tables
-    assert sheet.tables["Kundentabelle"].ref == "A1:C2"
+    # No cell contains the name of the table, so nobody could see it in the review.
+    (table,) = sheet.tables.values()
+    assert (table.displayName, table.ref) == ("Table1", "A1:C2")
+    assert table.tableStyleInfo.name == "TableStyleMedium2"
     exported.close()
 
 
@@ -1438,6 +1441,21 @@ def test_image_export_blacks_out_bbox_in_new_pixels(
     assert max(channel[1] for channel in extrema) <= (24 if suffix == ".jpg" else 0)
     with Image.open(source) as original:
         assert original.convert("RGB").getpixel((30, 20))[0] > 100
+
+
+@pytest.mark.parametrize("suffix", [".png", ".jpg"])
+def test_the_notes_of_an_image_are_not_copied(tmp_path: Path, suffix: str) -> None:
+    source, destination = tmp_path / f"original{suffix}", tmp_path / f"export{suffix}"
+    notes = Image.Exif()
+    notes[0x010E] = "Hans Meier"
+    texts = PngInfo()
+    texts.add_text("Author", "Hans Meier")
+    options = {"pnginfo": texts} if suffix == ".png" else {"comment": "Hans Meier"}
+    Image.new("RGB", (80, 40), "white").save(source, exif=notes, **options)
+    assert source.read_bytes().count(b"Hans Meier") == 2
+
+    export_redacted_image(source, destination, (ImageRedaction((20, 10, 60, 30)),))
+    assert b"Hans Meier" not in destination.read_bytes()
 
 
 def test_export_target_always_new_and_original_never_allowed(tmp_path: Path) -> None:
