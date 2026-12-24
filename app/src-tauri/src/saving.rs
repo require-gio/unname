@@ -51,7 +51,7 @@ const MAX_DUPLICATES: u32 = 999;
 /// Information shown to the UI when a save fails.
 ///
 /// `code` comes from the sidecar (`irreversible_confirmation_required`,
-/// `files_expired`, `pdf_check_failed` …) or from the shell (`not_ready`,
+/// `files_expired`, `export_failed` …) or from the shell (`not_ready`,
 /// `target`, `publish`). The UI translates the code; `message` is only for the
 /// diagnostic log.
 #[derive(Debug, Serialize, PartialEq)]
@@ -1235,16 +1235,16 @@ mod tests {
     fn sidecar_rejection_keeps_code_and_file() {
         let body = serde_json::to_vec(&json!({
             "detail": {
-                "code": "pdf_check_failed",
-                "message": "Entfernter Text ist weiterhin extrahierbar.",
+                "code": "export_failed",
+                "message": "Text-Export konnte nicht nachgeprueft werden.",
                 "file_id": "j1"
             }
         }))
         .expect("json");
 
-        let failure = rejection(&body, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        let failure = rejection(&body, reqwest::StatusCode::UNPROCESSABLE_ENTITY);
 
-        assert_eq!(failure.code, "pdf_check_failed");
+        assert_eq!(failure.code, "export_failed");
         assert_eq!(failure.file_id.as_deref(), Some("j1"));
         let plain = rejection(b"<html>", reqwest::StatusCode::BAD_GATEWAY);
         assert_eq!(plain.code, "save_failed");
