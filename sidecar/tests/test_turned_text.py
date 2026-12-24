@@ -620,6 +620,79 @@ def test_masked_text_of_a_searchable_scan_leaves_its_picture(
 
 
 @pytest.mark.parametrize("rotation", [0, *SIDEWAYS])
+@pytest.mark.parametrize("mode", [CODES, ProcessingMode.MASK, ProcessingMode.REMOVE])
+def test_tesseract_layer_covers_descenders_and_round_digits(
+    tmp_path: Path, rotation: int, mode: ProcessingMode
+) -> None:
+    kept = ((32, 40, "Frau"), (190, 40, "zahlt"), (32, 60, "Wert"), (90, 73.5, "Bleibt"))
+    values = ((90, 40, "Peggy Popp"), (90, 60, "0800 9980"))
+    path = tmp_path / "scan.pdf"
+    with fitz.open() as paper, fitz.open() as scan:
+        original = paper.new_page(width=280, height=120)
+        for x, y, text in kept:
+            original.insert_text((x, y), text, fontname="helv", fontsize=14)
+        expected = original.get_pixmap(dpi=288)
+        for x, y, text in values:
+            original.insert_text((x, y), text, fontname="cour", fontsize=14)
+        picture = original.get_pixmap(dpi=288)
+
+        width, height = (120, 280) if rotation % 180 else (280, 120)
+        page = scan.new_page(width=width, height=height)
+        page.insert_image(page.rect, pixmap=picture, rotate=rotation)
+        page.set_rotation(rotation)
+        for x, y, text in (*kept, *values):
+            point = fitz.Point(x, y - 0.5) * page.derotation_matrix
+            page.insert_text(
+                point, text, fontname="coit", fontsize=14, render_mode=3, rotate=rotation
+            )
+        # Tesseract's invisible font has almost no descent. Reproduce its metrics
+        # without requiring the OCR engine or language files on the test machine.
+        font = page.get_fonts()[0][0]
+        scan.xref_set_key(font, "BaseFont", "/GlyphLessFont")
+        scan.xref_set_key(
+            font,
+            "FontDescriptor",
+            "<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /Ascent 1000 "
+            "/Descent -1 /CapHeight 1000 /FontBBox [0 0 500 1000] /ItalicAngle 0 /StemV 80 >>",
+        )
+        scan.save(path)
+
+    plans, saved = _mask(path, tuple(text for _, _, text in values), mode)
+    with fitz.open(saved) as document:
+        page = document[0]
+        # Inspect the embedded image without the bars or codes drawn over it.
+        stored = fitz.Pixmap(document, page.get_images()[0][0])
+        assert stored.samples == expected.samples
+        assert len(plans) == len(values)
+        for index, plan in enumerate(plans):
+            (cover,) = plan["cover"]
+            assert cover[3] > values[index][1]
+            assert any(
+                tuple(drawing["rect"] * page.rotation_matrix) == _about(tuple(cover))
+                for drawing in page.get_drawings()
+            )
+            if mode is CODES:
+                code = REPLACEMENTS[mode].format(index)
+                assert page.get_text(clip=fitz.Rect(cover) * page.derotation_matrix).strip() == code
+                assert plan["text"]["value"] == code
+        assert all(text not in page.get_text() for _, _, text in values)
+
+
+def test_fresh_ocr_on_a_tesseract_page_uses_its_own_pixel_box() -> None:
+    bounds = fitz.Rect(0, 0, 280, 120)
+    layer = TextStyle((90, 26, 174, 40), 40, 14, (0, 0, 0), "mono", False, glyphless=True)
+    cached = TextStyle.from_tuple(layer.as_tuple())
+    item = PdfRedaction(
+        0,
+        (90, 30, 174, 43),
+        "Peggy Popp",
+        replacement="<<PERSON_12345678>>",
+        verify_source_text=False,
+    )
+    assert plan_replacements(bounds, [], [item], [cached]) == plan_replacements(bounds, [], [item])
+
+
+@pytest.mark.parametrize("rotation", [0, *SIDEWAYS])
 def test_text_and_lines_on_a_picture_stay_beside_a_masked_value(
     tmp_path: Path, rotation: int
 ) -> None:

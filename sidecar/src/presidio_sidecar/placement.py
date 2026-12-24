@@ -5,8 +5,7 @@ area and replacement text. *Where* the replacement text fits is decided by
 a placement search in the line. The same calculation is needed by the
 review view during Apply (dry-run) to overlay the result on the page image
 without changing the PDF. To keep view and file consistent there is a
-single function for this: :func:`plan_replacements`. The export calls it
-after editing, Apply calls it before; both see the same obstacles
+single function for this: :func:`plan_replacements`. Both calls see the same obstacles
 (the page words that are not edited).
 
 Typography: The replacement text is left-aligned at the
@@ -81,6 +80,7 @@ class TextStyle:
     bold: bool
     #: How far the line is turned clockwise on the unrotated page.
     turn: int = 0
+    glyphless: bool = False
 
     def as_tuple(self) -> tuple[Any, ...]:
         """Compact representation for per-job cache (JSON)."""
@@ -93,6 +93,7 @@ class TextStyle:
             self.font,
             self.bold,
             self.turn,
+            self.glyphless,
         )
 
     @classmethod
@@ -105,6 +106,7 @@ class TextStyle:
             font=str(raw[9]),
             bold=bool(raw[10]),
             turn=int(raw[11]),
+            glyphless=bool(raw[12]),
         )
 
 
@@ -116,13 +118,15 @@ def page_styles(page: fitz.Page) -> tuple[TextStyle, ...]:
     """
 
     styles: list[TextStyle] = []
-    for block in page.get_text("dict")["blocks"]:
+    flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+    for block in page.get_text("dict", flags=flags)["blocks"]:
         for line in block.get("lines", ()):
             turn, slanted = quarter_turn(line["dir"]), slant(line["dir"]) > SLANTED
             for span in line.get("spans", ()):
                 if not str(span.get("text", "")).strip():
                     continue
-                font, bold = font_class(str(span.get("font", "")), int(span.get("flags", 0)))
+                name = str(span.get("font", ""))
+                font, bold = font_class(name, int(span.get("flags", 0)))
                 box = fitting_box(span["bbox"], span["origin"], line["dir"])
                 x0, y0, x1, y1 = (float(value) for value in box)
                 _x, baseline, _x, _y = turned((*span["origin"], *span["origin"]), turn)
@@ -135,6 +139,7 @@ def page_styles(page: fitz.Page) -> tuple[TextStyle, ...]:
                         font=font,
                         bold=bold,
                         turn=turn,
+                        glyphless=name.rsplit("+", 1)[-1].casefold() == "glyphlessfont",
                     )
                 )
     return tuple(styles)
@@ -181,8 +186,8 @@ class PlannedReplacement:
 
     #: Index of the entry in the input.
     index: int
-    #: Filled area: removal box ∪ text box.
-    cover: fitz.Rect
+    #: Pixels to remove, before making room for the replacement.
+    removal: fitz.Rect
     #: Box of the replacement text; ``None`` if no text or no space.
     text_rect: fitz.Rect | None
     #: Font size of the replacement text (0 if no text).
@@ -198,6 +203,22 @@ class PlannedReplacement:
     color: tuple[float, float, float] = _BLACK
     #: How far the line is turned clockwise on the unrotated page.
     turn: int = 0
+
+    @property
+    def cover(self) -> fitz.Rect:
+        """Area to fill, including any extra space needed by the replacement."""
+
+        rect, text = self.removal, self.text_rect
+        if text is None:
+            return rect
+        # MuPDF's rectangle union rounds to float32 and can move the left
+        # edge past an OCR word's exact start, invalidating the redaction.
+        return fitz.Rect(
+            min(rect.x0, text.x0),
+            min(rect.y0, text.y0),
+            max(rect.x1, text.x1),
+            max(rect.y1, text.y1),
+        )
 
     @property
     def origin(self) -> fitz.Point | None:
@@ -230,6 +251,28 @@ def _seen(rect: fitz.Rect, turn: int) -> fitz.Rect:
     """A rectangle of the page as seen from a line with this ``turn``."""
 
     return fitz.Rect(turned(rect, turn)) if turn else rect
+
+
+def _scan_box(
+    rect: fitz.Rect, turn: int, bounds: fitz.Rect, styles: Sequence[TextStyle]
+) -> fitz.Rect:
+    """Include the ink below the baseline that Tesseract's GlyphLessFont omits."""
+
+    # Allow for descenders and the rounding of the OCR box. In tight rows,
+    # reserve the lower three quarters of the baseline gap for the next line.
+    # Its own OCR box can reach all the way up to the current baseline.
+    descent = rect.height * 0.30
+    for style in styles:
+        if not style.glyphless or style.turn != turn:
+            continue
+        x0, _, x1, baseline = turned(style.rect, turn)
+        gap = baseline - rect.y1
+        if x0 < rect.x1 and rect.x0 < x1 and gap > rect.height / 2:
+            descent = min(descent, gap / 4)
+    page = _seen(bounds, turn)
+    top = max(page.y0, rect.y0 - 0.5)
+    bottom = min(page.y1, rect.y1 + descent)
+    return fitz.Rect(rect.x0, min(rect.y0, top), rect.x1, max(rect.y1, bottom))
 
 
 def untouched_words(
@@ -290,11 +333,20 @@ def plan_replacements(
         key=lambda index: (turns[index], rects[index].y0, rects[index].x0),
     )
     plans: list[PlannedReplacement] = []
+    has_glyphless = any(style.glyphless for style in styles)
     for index in order:
         item, rect, turn = redactions[index], rects[index], turns[index]
         text_rect: fitz.Rect | None = None
         size = 0.0
-        style = _style_for(rect, turn, styles) if item.replacement else None
+        style = _style_for(rect, turn, styles) if item.replacement or has_glyphless else None
+        if style is not None and style.glyphless:
+            # Only boxes from the embedded layer end at the baseline. Fresh OCR
+            # already measures the pixels. Neither needs the dummy font's metrics
+            # for a visible code: its underscore would fall outside the box.
+            if getattr(item, "verify_source_text", True):
+                rect = _scan_box(rect, turn, bounds, styles)
+            style = None
+        removal = _seen(rect, -turn % 360)
         font, bold = (style.font, style.bold) if style is not None else ("sans", False)
         if item.replacement:
             others = [
@@ -313,20 +365,12 @@ def plan_replacements(
                 BASE14_FONTS[(font, bold)],
             )
         if text_rect is not None:
-            # MuPDF's rectangle union rounds to float32 and can move the left
-            # edge past an OCR word's exact start, invalidating the redaction.
-            cover = fitz.Rect(
-                min(rect.x0, text_rect.x0),
-                min(rect.y0, text_rect.y0),
-                max(rect.x1, text_rect.x1),
-                max(rect.y1, text_rect.y1),
-            )
             baseline = style.baseline if style is not None else None
             on_page = _seen(text_rect, -turn % 360)
             plans.append(
                 PlannedReplacement(
                     index,
-                    _seen(cover, -turn % 360),
+                    removal,
                     on_page,
                     size,
                     baseline=_baseline(text_rect, size) if baseline is None else baseline,
@@ -342,7 +386,7 @@ def plan_replacements(
             plans.append(
                 PlannedReplacement(
                     index,
-                    fitz.Rect(item.rect),
+                    removal,
                     None,
                     0.0,
                     blackened=bool(item.replacement),

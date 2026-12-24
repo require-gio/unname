@@ -55,7 +55,7 @@ from .pdf_text import Character, PdfWord, characters_in, page_characters, page_w
 from .placement import (
     BASE14_FONTS,
     PDF_REPLACEMENT_FONT,
-    TextStyle,
+    PlannedReplacement,
     page_styles,
     pdf_text_width,
     plan_replacements,
@@ -685,21 +685,30 @@ def redact_pdf_page(
         for box, word in _protected_pdf_words(words, redactions)
         if not any(box.intersects(area) for area in areas)
     )
+    crop = page.cropbox
+    plans = plan_replacements(
+        fitz.Rect(0, 0, crop.width, crop.height),
+        [box for box, _ in protected] + list(areas),
+        redactions,
+        styles,
+    )
     slanted = [fitz.Rect(word.box) for word in words if slant(word.direction) > SLANTED]
     pictures = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
     # Unlike line-based masks, remove the entire area, including vector art and pixels.
     removal = list(areas)
     crossed: list[fitz.Rect] = []
     pixels: list[fitz.Rect] = []
-    for item in redactions:
+    for plan in plans:
+        item = redactions[plan.index]
         rect = fitz.Rect(item.rect)
         if not item.verify_source_text:
             # OCR text is embedded in image pixels: the whole box must be removed.
             removal.append(rect)
             continue
-        if any(rect.intersects(picture) for picture in pictures):
-            # Many scans have a text layer of their own. Below it, the pixels show the letters.
-            pixels.append(rect)
+        if any(plan.removal.intersects(picture) for picture in pictures):
+            # Scan pixels may extend below the text layer. Only the image needs
+            # that extra space: keep text removal clear of the neighboring line.
+            pixels.append(plan.removal)
         # A slanted line, such as a watermark, crosses the middle of other lines as well.
         middle = _middle_of_line(item.rect, item.turn)
         (crossed if any(rect.intersects(box) for box in slanted) else removal).append(middle)
@@ -707,9 +716,7 @@ def redact_pdf_page(
     _remove_from_pdf_page(page, crossed, text=False)
     _remove_from_pdf_page(page, removal)
     _remove_remaining_characters(page, [item.rect for item in redactions])
-    placed = _draw_pdf_replacements(
-        page, redactions, [box for box, _ in protected] + list(areas), styles, scan_codes=scan_codes
-    )
+    placed = _draw_pdf_replacements(page, redactions, plans, scan_codes=scan_codes)
     for area in areas:
         page.draw_rect(area, color=None, fill=(0, 0, 0), width=0, overlay=True)
     _verify_protected_pdf_words(page, protected)
@@ -847,18 +854,11 @@ def _verify_protected_pdf_words(
 def _draw_pdf_replacements(
     page: fitz.Page,
     redactions: Sequence[PdfRedaction],
-    obstacles: Sequence[fitz.Rect],
-    styles: Sequence[TextStyle] = (),
+    plans: Sequence[PlannedReplacement],
     *,
     scan_codes: list[_PendingText] | None = None,
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Draws areas and replacement texts after removal.
-
-    Where and what is placed is calculated by
-    :func:`~presidio_sidecar.placement.plan_replacements` – the same function
-    that the Apply uses to plan the view. ``obstacles`` are the protected
-    words of the page: exactly the set that the Apply also takes as obstacles;
-    ``styles`` are the text spans of the page before removal.
 
     Returns for each redaction the version to be validated: with the
     actually described box, or without replacement text if it found no space.
@@ -869,16 +869,16 @@ def _draw_pdf_replacements(
         page.set_rotation(0)
     try:
         result: dict[PdfRedaction, PdfRedaction] = {}
-        for plan in plan_replacements(page.rect, obstacles, redactions, styles):
+        for plan in plans:
             item = redactions[plan.index]
+            cover = plan.cover
+            verified = item
+            if plan.text_rect is not None or tuple(cover) != item.rect:
+                verified = replace(item, rect=tuple(cover), removed_rect=item.rect)
             if plan.blackened:
-                verified = replace(item, replacement="", fill=(0.0, 0.0, 0.0))
-            elif plan.text_rect is not None:
-                verified = replace(item, rect=tuple(plan.cover), removed_rect=item.rect)
-            else:
-                verified = item
+                verified = replace(verified, replacement="", fill=(0.0, 0.0, 0.0))
             page.draw_rect(
-                fitz.Rect(verified.rect),
+                cover,
                 color=None,
                 fill=verified.fill,
                 width=0,
