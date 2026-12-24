@@ -122,6 +122,56 @@ CASES = {
         readable=("evahof",),
         masked=("Café Eva", "Maier"),
     ),
+    # What stood between "Anna" and "Huber" is masked. Now they follow each other in the text.
+    "parts of a name around a masked word": Case(
+        ("Frau [Anna Huber|PERSON]", "Zuerst rief Anna [Kronkraft|ORGANIZATION] Huber an"),
+        readable=("Zuerst rief Anna", "Huber an"),
+        masked=("Frau Anna", "Kronkraft"),
+    ),
+    "parts of a name around a masked end of a line": Case(
+        ("Frau [Anna Huber|PERSON]", "Zuerst rief Anna [Kronkraft|ORGANIZATION]", "Huber war da"),
+        readable=("Zuerst rief Anna", "Huber war da"),
+        masked=("Frau Anna", "Kronkraft"),
+    ),
+    "parts of a name around a masked start of a line": Case(
+        ("Frau [Anna Huber|PERSON]", "Zuerst rief Anna", "[Kronkraft|ORGANIZATION] Huber war da"),
+        readable=("Zuerst rief Anna", "Huber war da"),
+        masked=("Frau Anna", "Kronkraft"),
+    ),
+    "parts of a name around a masked line": Case(
+        (
+            "Frau [Anna Huber|PERSON]",
+            "Zuerst rief Anna",
+            "[Kronkraft Bau|ORGANIZATION]",
+            "Huber war da",
+        ),
+        readable=("Zuerst rief Anna", "Huber war da"),
+        masked=("Frau Anna", "Kronkraft"),
+    ),
+    "parts of a name around a kept word": Case(
+        (
+            "Frau [Anna Huber|PERSON]",
+            "Herr [Reich|PERSON]",
+            "Zuerst rief Anna [Reich|PERSON] Huber an",
+        ),
+        kept=("Zuerst",),
+        readable=("Zuerst rief Anna Reich Huber an",),
+        masked=("Frau Anna", "Herr Reich"),
+    ),
+    "parts of a name around a drawn area": Case(
+        ("Frau [Anna Huber|PERSON]", "Zuerst rief Anna Kronkraft Huber an"),
+        blacked="Kronkraft",
+        readable=("Zuerst rief Anna", "Huber an"),
+        masked=("Frau Anna", "Kronkraft"),
+    ),
+    "parts of a number around a masked word": Case(
+        (
+            "Telefon [0664 1234567|PHONE_NUMBER]",
+            "Zuerst 0664 [Kronkraft|ORGANIZATION] 1234567 Stück",
+        ),
+        readable=("Zuerst 0664", "1234567 Stück"),
+        masked=("Telefon 0664", "Kronkraft"),
+    ),
     "replacement wider than the value": Case(
         ("[LG|ORGANIZATION]-Folgeauftrag",),
         readable=("Folgeauftrag",),

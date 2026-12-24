@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from ..text_direction import Box, turned
+
 
 class DocumentFormat(StrEnum):
     TXT = "txt"
@@ -78,6 +80,8 @@ class BoundingBox:
     y1: float
     page_index: int
     coordinate_space: CoordinateSpace
+    #: How far the line of the text is turned clockwise, in steps of 90 degrees.
+    turn: int = 0
 
     def __post_init__(self) -> None:
         coordinates = (self.x0, self.y0, self.x1, self.y1)
@@ -87,6 +91,8 @@ class BoundingBox:
             raise ValueError("Bounding Box braucht eine positive Flaeche.")
         if self.page_index < 0:
             raise ValueError("page_index darf nicht negativ sein.")
+        if self.turn not in (0, 90, 180, 270):
+            raise ValueError("turn muss ein Vielfaches von 90 Grad sein.")
         object.__setattr__(self, "coordinate_space", CoordinateSpace(self.coordinate_space))
 
     @property
@@ -96,6 +102,11 @@ class BoundingBox:
     @property
     def height(self) -> float:
         return self.y1 - self.y0
+
+    def seen_from_line(self) -> Box:
+        """The edges as if the line of the text ran from left to right."""
+
+        return turned((self.x0, self.y0, self.x1, self.y1), self.turn)
 
 
 @dataclass(frozen=True, slots=True)

@@ -33,6 +33,7 @@ from .exporting import (
     export_xlsx,
 )
 from .extraction import (
+    BoundingBox,
     CoordinateSpace,
     DocumentFormat,
     ExtractedDocument,
@@ -40,9 +41,11 @@ from .extraction import (
     SegmentKind,
     TextSegment,
 )
+from .pdf_text import Character, characters_in, page_characters, page_words
 from .placement import TextStyle
 from .processing import AppliedFinding, DocumentEdits, ProcessingMode
 from .redactions import PageArea
+from .text_direction import turned, turned_back
 from .value_matching import Repetition, is_repetition
 
 
@@ -371,8 +374,8 @@ def _pdf_change_redactions(
             )
             if not removed.strip():
                 raise DocumentWorkflowError("PDF-Redaktion hat keinen pruefbaren Quelltext.")
-            # Only pad horizontally: lines often touch edge-to-edge;
-            # vertical padding would let the box spill into the next line.
+            # Only pad along the line: lines often touch edge-to-edge;
+            # padding across it would let the box spill into the next line.
             rect = _partial_word_rect(
                 _union_rect(line_segments, padding=0.75, vertical_padding=0.0),
                 line_segments,
@@ -380,6 +383,7 @@ def _pdf_change_redactions(
                 change.end,
                 lambda segment, index: chars.edges(segment, source_text, index),
             )
+            turn = _box(line_segments[0]).turn
             # The replacement text belongs in the first line of the value;
             # the export will find space for it (fallback next to the box).
             # Masking uses the "Schwaerzen" style only; otherwise a black bar
@@ -400,11 +404,12 @@ def _pdf_change_redactions(
                     ),
                     fill=((0.0, 0.0, 0.0) if masked else (1.0, 1.0, 1.0)),
                     text_color=(0.0, 0.0, 0.0),
-                    font_size=_pdf_font_size(rect, replacement),
+                    font_size=_pdf_font_size(turned(rect, turn), replacement),
                     finding_text=source_text[change.start : change.end],
                     text_x=_text_start(line_segments, rect),
                     order=change.start,
                     repetition=change.finding.repetition,
+                    turn=turn,
                 )
             )
     return redactions
@@ -417,7 +422,7 @@ def _pdf_change_redactions(
 class PageGeometry:
     """What the placement search needs from a page, unrotated.
 
-    ``words`` are all word boxes of the text layer (like ``get_text("words")``),
+    ``words`` are all word boxes of the text layer (``pdf_text.page_words``),
     ``styles`` their text spans with baseline, size, color and font
     (empty for images), ``matrix`` rotates into the display space (``None`` for
     images).
@@ -449,10 +454,7 @@ def pdf_page_geometry(source: Path, page_index: int) -> PageGeometry:
             height=float(crop.height),
             rotation=int(page.rotation),
             matrix=(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f),
-            words=tuple(
-                (float(word[0]), float(word[1]), float(word[2]), float(word[3]))
-                for word in page.get_text("words")
-            ),
+            words=tuple(word.box for word in page_words(page)),
             styles=page_styles(page),
         )
 
@@ -510,7 +512,9 @@ def plan_placements(
         geometry = page_geometry(page_index)
         redactions = [redaction for _, redaction in page_entries]
         words = [fitz.Rect(word) for word in geometry.words]
-        keep = untouched_words(words, [fitz.Rect(item.rect) for item in redactions])
+        keep = untouched_words(
+            words, [fitz.Rect(item.rect) for item in redactions], [item.turn for item in redactions]
+        )
         areas = [
             fitz.Rect(item.rect) for item in processing.redactions.areas if item.page == page_index
         ]
@@ -647,6 +651,8 @@ def _image_change_redactions(
         if not replacement_written and not masked and change.replacement.strip():
             replacement = change.replacement
         replacement_written = replacement_written or bool(replacement)
+        turn = _box(line_segments[0]).turn
+        _x0, top, _x1, bottom = turned(rect, turn)
         redactions.append(
             PdfRedaction(
                 page_index=0,
@@ -657,9 +663,10 @@ def _image_change_redactions(
                 verify_source_text=False,
                 fill=((0.0, 0.0, 0.0) if masked else (1.0, 1.0, 1.0)),
                 text_color=(0.0, 0.0, 0.0),
-                font_size=max(1.0, (rect[3] - rect[1]) * 0.75),
+                font_size=max(1.0, (bottom - top) * 0.75),
                 finding_text=source_text[change.start : change.end],
                 text_x=_text_start(line_segments, rect),
+                turn=turn,
             )
         )
     return redactions
@@ -678,27 +685,29 @@ def _partial_word_rect(
     ``MUELLER<<ANDREA<<<…``). Without trimming, every character in it would
     get the whole word box – the areas would overlap exactly, and the rest
     of the word would disappear. ``edges`` returns the left and right edge
-    of the n-th character of a word, ``None`` if the position is unreliable.
+    of the n-th character of a word as seen from its line, ``None`` if the
+    position is unreliable.
     """
 
-    ordered = sorted(segments, key=lambda segment: segment.bbox.x0 if segment.bbox else 0.0)
+    ordered = sorted(segments, key=lambda segment: _box(segment).seen_from_line()[0])
     first, last = ordered[0], ordered[-1]
-    x0, y0, x1, y1 = rect
+    turn = _box(first).turn
+    x0, y0, x1, y1 = turned(rect, turn)
     if start > first.start and (edge := edges(first, start - first.start)) is not None:
         x0 = max(x0, edge[0])
     if end < last.end and (edge := edges(last, end - 1 - last.start)) is not None:
         x1 = min(x1, edge[1])
     if x1 <= x0:
         return rect
-    return (x0, y0, x1, y1)
+    return turned_back((x0, y0, x1, y1), turn)
 
 
 def _proportional_edges(segment: TextSegment, index: int) -> tuple[float, float] | None:
     # OCR knows no character positions; the proportion of characters is the best
     # estimate.
-    assert segment.bbox is not None
-    width = segment.bbox.width / (segment.end - segment.start)
-    return (segment.bbox.x0 + width * index, segment.bbox.x0 + width * (index + 1))
+    x0, _y0, x1, _y1 = _box(segment).seen_from_line()
+    width = (x1 - x0) / (segment.end - segment.start)
+    return (x0 + width * index, x0 + width * (index + 1))
 
 
 #: This proportion (of character width) keeps the box within a character at a
@@ -716,7 +725,7 @@ class _PdfCharBoxes:
 
     def __init__(self, source: Path | None) -> None:
         self._source = source
-        self._pages: dict[int, list[tuple[float, float, float, float, str]]] = {}
+        self._pages: dict[int, list[Character]] = {}
 
     def edges(
         self, segment: TextSegment, source_text: str, index: int
@@ -736,32 +745,23 @@ class _PdfCharBoxes:
         if self._source is None or bbox is None or segment.kind is not SegmentKind.PDF_WORD:
             return None
         tolerance = 0.5
-        hits = [
-            (x0, x1, char)
-            for x0, y0, x1, y1, char in self._page(bbox.page_index)
-            if not char.isspace()
-            and bbox.x0 - tolerance <= (x0 + x1) / 2 <= bbox.x1 + tolerance
-            and bbox.y0 - tolerance <= (y0 + y1) / 2 <= bbox.y1 + tolerance
-        ]
+        place = (
+            *(bbox.x0 - tolerance, bbox.y0 - tolerance),
+            *(bbox.x1 + tolerance, bbox.y1 + tolerance),
+        )
+        (hits,) = characters_in(self._page(bbox.page_index), [place])
         # The index is correct only if the characters exactly form the word.
-        if "".join(char for _, _, char in hits) != text:
+        if "".join(char.text for char in hits) != text:
             return None
-        return [(x0, x1) for x0, x1, _ in hits]
+        return [turned(char.box, bbox.turn)[::2] for char in hits]
 
-    def _page(self, page_index: int) -> list[tuple[float, float, float, float, str]]:
+    def _page(self, page_index: int) -> list[Character]:
         if page_index not in self._pages:
             import fitz
 
             assert self._source is not None
             with fitz.open(self._source) as pdf:
-                raw = pdf.load_page(page_index).get_text("rawdict")
-            self._pages[page_index] = [
-                (*char["bbox"], char["c"])
-                for block in raw["blocks"]
-                for line in block.get("lines", ())
-                for span in line["spans"]
-                for char in span["chars"]
-            ]
+                self._pages[page_index] = page_characters(pdf.load_page(page_index))
         return self._pages[page_index]
 
 
@@ -839,7 +839,9 @@ def _image_redactions(
         raise DocumentWorkflowError("Bildexport hat keine Redaktionsboxen.")
     geometry = image_page_geometry(document)
     words = [fitz.Rect(word) for word in geometry.words]
-    keep = untouched_words(words, [fitz.Rect(item.rect) for item in redactions])
+    keep = untouched_words(
+        words, [fitz.Rect(item.rect) for item in redactions], [item.turn for item in redactions]
+    )
     boxes = [fitz.Rect(item.rect) for item in areas]
     plans = plan_replacements(
         fitz.Rect(0, 0, geometry.width, geometry.height),
@@ -865,11 +867,12 @@ def _image_redactions(
             text = ImageText(
                 value=item.replacement,
                 box=pixels(plan.text_rect),
-                x=plan.text_rect.x0,
+                x=turned(plan.text_rect, plan.turn)[0],
                 baseline=plan.baseline,
                 size=plan.size,
                 color=tuple(round(value * 255) for value in plan.color),  # type: ignore[arg-type]
                 font=plan.fontname,
+                turn=plan.turn,
             )
         result.append(
             ImageRedaction(
@@ -917,7 +920,11 @@ def _pdf_text_layer(
             continue
         words.append(
             PdfTextLayerWord(
-                box.page_index, (box.x0, box.y0, box.x1, box.y1), text, order=segment.start
+                box.page_index,
+                (box.x0, box.y0, box.x1, box.y1),
+                text,
+                order=segment.start,
+                turn=box.turn,
             )
         )
     return tuple(words)
@@ -974,43 +981,47 @@ def _union_rect(
     padding: float,
     vertical_padding: float | None = None,
 ) -> tuple[float, float, float, float]:
-    boxes = [segment.bbox for segment in segments if segment.bbox is not None]
-    if not boxes:
+    """The box around the words of one line; ``vertical_padding`` is across that line."""
+
+    if not segments:
         raise DocumentWorkflowError("Bounding-Box-Liste ist leer.")
     vertical = padding if vertical_padding is None else vertical_padding
-    return (
-        max(0.0, min(box.x0 for box in boxes) - padding),
-        max(0.0, min(box.y0 for box in boxes) - vertical),
-        max(box.x1 for box in boxes) + padding,
-        max(box.y1 for box in boxes) + vertical,
+    left, top, right, bottom = zip(
+        *(_box(segment).seen_from_line() for segment in segments), strict=True
     )
+    x0, y0, x1, y1 = turned_back(
+        (min(left) - padding, min(top) - vertical, max(right) + padding, max(bottom) + vertical),
+        _box(segments[0]).turn,
+    )
+    return (max(0.0, x0), max(0.0, y0), x1, y1)
+
+
+def _box(segment: TextSegment) -> BoundingBox:
+    assert segment.bbox is not None
+    return segment.bbox
 
 
 def _line_groups(segments: list[TextSegment]) -> tuple[list[TextSegment], ...]:
     """Groups structurally and geometrically without column gaps."""
 
     ordered = sorted(
-        segments,
-        key=lambda segment: (
-            segment.bbox.y0 if segment.bbox is not None else 0,
-            segment.bbox.x0 if segment.bbox is not None else 0,
-        ),
+        ((_box(segment).seen_from_line(), segment) for segment in segments),
+        key=lambda item: (item[0][1], item[0][0]),
     )
     groups: list[list[TextSegment]] = []
-    for segment in ordered:
-        assert segment.bbox is not None
+    for (x0, y0, _x1, y1), segment in ordered:
         if not groups:
             groups.append([segment])
             continue
-        previous_boxes = [item.bbox for item in groups[-1] if item.bbox is not None]
+        previous_boxes = [_box(item).seen_from_line() for item in groups[-1]]
         previous_line_ref = _line_ref(groups[-1][0])
         current_line_ref = _line_ref(segment)
-        top = min(box.y0 for box in previous_boxes)
-        bottom = max(box.y1 for box in previous_boxes)
-        overlap = min(bottom, segment.bbox.y1) - max(top, segment.bbox.y0)
-        minimum_height = min(bottom - top, segment.bbox.height)
-        right = max(box.x1 for box in previous_boxes)
-        horizontal_gap = max(0.0, segment.bbox.x0 - right)
+        top = min(box[1] for box in previous_boxes)
+        bottom = max(box[3] for box in previous_boxes)
+        overlap = min(bottom, y1) - max(top, y0)
+        minimum_height = min(bottom - top, y1 - y0)
+        right = max(box[2] for box in previous_boxes)
+        horizontal_gap = max(0.0, x0 - right)
         maximum_gap = max(24.0, minimum_height * 3.0)
         same_structural_line = (
             previous_line_ref == current_line_ref
@@ -1049,8 +1060,9 @@ def _pdf_font_size(
 
 def _text_start(segments: Sequence[TextSegment], rect: tuple[float, float, float, float]) -> float:
     # Left margin of the first word, excluding the box's padding.
-    start = min(segment.bbox.x0 for segment in segments if segment.bbox is not None)
-    return min(max(start, rect[0]), rect[2])
+    start = min(_box(segment).seen_from_line()[0] for segment in segments)
+    x0, _y0, x1, _y1 = turned(rect, _box(segments[0]).turn)
+    return min(max(start, x0), x1)
 
 
 def _python_offset(offsets: Utf16Offsets, offset: int) -> int:

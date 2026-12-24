@@ -19,7 +19,9 @@ Helvetica and a baseline at line middle are used.
 
 All geometry here is unrotated – the export also works with
 (``set_rotation(0)``). Only the response to the view is rotated into the
-display space (:func:`placement_out`).
+display space (:func:`placement_out`). Text that is sideways on the unrotated
+page is planned as seen from its line (:mod:`~presidio_sidecar.text_direction`),
+so that the replacement runs in the same direction.
 
 The module knows no export types; it works on any object that has
 ``rect``, ``replacement``, ``font_size``, ``fill`` and ``text_color``
@@ -33,6 +35,9 @@ from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
 import fitz
+
+from .pdf_text import fitting_box
+from .text_direction import SLANTED, quarter_turn, slant, turned, turned_back
 
 #: Font for replacement text when no reference exists on the page (Base-14 Helvetica).
 PDF_REPLACEMENT_FONT: Final = "helv"
@@ -68,26 +73,38 @@ class TextStyle:
     """A text span from the unmodified page (``get_text("dict")``), unrotated."""
 
     rect: tuple[float, float, float, float]
-    baseline: float
+    #: As seen from the line (``turn``); ``None`` if a slanted line crosses its box.
+    baseline: float | None
     size: float
     color: tuple[float, float, float]
     font: str
     bold: bool
+    #: How far the line is turned clockwise on the unrotated page.
+    turn: int = 0
 
     def as_tuple(self) -> tuple[Any, ...]:
         """Compact representation for per-job cache (JSON)."""
 
-        return (*self.rect, self.baseline, self.size, *self.color, self.font, self.bold)
+        return (
+            *self.rect,
+            self.baseline,
+            self.size,
+            *self.color,
+            self.font,
+            self.bold,
+            self.turn,
+        )
 
     @classmethod
     def from_tuple(cls, raw: Sequence[Any]) -> TextStyle:
         return cls(
             rect=(float(raw[0]), float(raw[1]), float(raw[2]), float(raw[3])),
-            baseline=float(raw[4]),
+            baseline=None if raw[4] is None else float(raw[4]),
             size=float(raw[5]),
             color=(float(raw[6]), float(raw[7]), float(raw[8])),
             font=str(raw[9]),
             bold=bool(raw[10]),
+            turn=int(raw[11]),
         )
 
 
@@ -101,19 +118,23 @@ def page_styles(page: fitz.Page) -> tuple[TextStyle, ...]:
     styles: list[TextStyle] = []
     for block in page.get_text("dict")["blocks"]:
         for line in block.get("lines", ()):
+            turn, slanted = quarter_turn(line["dir"]), slant(line["dir"]) > SLANTED
             for span in line.get("spans", ()):
                 if not str(span.get("text", "")).strip():
                     continue
                 font, bold = font_class(str(span.get("font", "")), int(span.get("flags", 0)))
-                x0, y0, x1, y1 = (float(value) for value in span["bbox"])
+                box = fitting_box(span["bbox"], span["origin"], line["dir"])
+                x0, y0, x1, y1 = (float(value) for value in box)
+                _x, baseline, _x, _y = turned((*span["origin"], *span["origin"]), turn)
                 styles.append(
                     TextStyle(
                         rect=(x0, y0, x1, y1),
-                        baseline=float(span["origin"][1]),
+                        baseline=None if slanted else baseline,
                         size=float(span["size"]),
                         color=fitz.sRGB_to_pdf(int(span.get("color", 0))),
                         font=font,
                         bold=bold,
+                        turn=turn,
                     )
                 )
     return tuple(styles)
@@ -168,13 +189,15 @@ class PlannedReplacement:
     size: float
     #: Replacement text could not be placed; the area is blackened instead.
     blackened: bool = False
-    #: Baseline of the replacement text (unrotated).
+    #: Baseline of the replacement text, as seen from the line (``turn``).
     baseline: float = 0.0
     #: Font class ``sans``/``serif``/``mono`` and weight.
     font: str = "sans"
     bold: bool = False
     #: Text color as RGB 0…1.
     color: tuple[float, float, float] = _BLACK
+    #: How far the line is turned clockwise on the unrotated page.
+    turn: int = 0
 
     @property
     def origin(self) -> fitz.Point | None:
@@ -182,7 +205,14 @@ class PlannedReplacement:
 
         if self.text_rect is None:
             return None
-        return fitz.Point(self.text_rect.x0, self.baseline)
+        start = turned(self.text_rect, self.turn)[0]
+        return fitz.Point(turned_back((start, self.baseline) * 2, self.turn)[:2])
+
+    @property
+    def width(self) -> float:
+        """Length of the replacement text along its line."""
+
+        return 0.0 if self.text_rect is None else _seen(self.text_rect, self.turn).width
 
     @property
     def fontname(self) -> str:
@@ -196,19 +226,33 @@ def same_line(word: fitz.Rect, rect: fitz.Rect, *, share: float = 0.5) -> bool:
     return overlap > 0 and overlap >= min(word.height, rect.height) * share
 
 
-def untouched_words(words: Sequence[fitz.Rect], targets: Sequence[fitz.Rect]) -> tuple[int, ...]:
+def _seen(rect: fitz.Rect, turn: int) -> fitz.Rect:
+    """A rectangle of the page as seen from a line with this ``turn``."""
+
+    return fitz.Rect(turned(rect, turn)) if turn else rect
+
+
+def untouched_words(
+    words: Sequence[fitz.Rect], targets: Sequence[fitz.Rect], turns: Sequence[int] = ()
+) -> tuple[int, ...]:
     """Indices of words that are not part of any entry.
 
     The export must see the same set of protected words after processing,
-    and these words also act as obstacles for placement.
+    and these words also act as obstacles for placement. ``turns`` tells how
+    the line of each target is turned; without it, all run from left to right.
     """
 
+    places = [
+        (turn, _seen(target, turn))
+        for target, turn in zip(targets, turns or [0] * len(targets), strict=True)
+    ]
+    seen = {turn: [_seen(word, turn) for word in words] for turn, _ in places}
     return tuple(
         index
-        for index, box in enumerate(words)
+        for index in range(len(words))
         if not any(
-            same_line(box, target) and box.x0 < target.x1 and target.x0 < box.x1
-            for target in targets
+            same_line(box := seen[turn][index], place) and box.x0 < place.x1 and place.x0 < box.x1
+            for turn, place in places
         )
     )
 
@@ -233,27 +277,40 @@ def plan_replacements(
     spans of the unchanged page (:func:`page_styles`; empty for images).
     """
 
-    placed: list[fitz.Rect] = [fitz.Rect(rect) for rect in obstacles]
+    turns = [getattr(item, "turn", 0) for item in redactions]
+    # Everything below is seen from the line of the entry.
+    placed = {
+        turn: [_seen(fitz.Rect(rect), turn) for rect in obstacles] for turn in dict.fromkeys(turns)
+    }
+    rects = [
+        _seen(fitz.Rect(item.rect), turn) for item, turn in zip(redactions, turns, strict=True)
+    ]
     order = sorted(
         range(len(redactions)),
-        key=lambda index: (redactions[index].rect[1], redactions[index].rect[0]),
+        key=lambda index: (turns[index], rects[index].y0, rects[index].x0),
     )
     plans: list[PlannedReplacement] = []
     for index in order:
-        item = redactions[index]
-        rect = fitz.Rect(item.rect)
+        item, rect, turn = redactions[index], rects[index], turns[index]
         text_rect: fitz.Rect | None = None
         size = 0.0
-        style = _style_for(rect, styles) if item.replacement else None
+        style = _style_for(rect, turn, styles) if item.replacement else None
         font, bold = (style.font, style.bold) if style is not None else ("sans", False)
         if item.replacement:
             others = [
-                fitz.Rect(other.rect)
+                _seen(fitz.Rect(other.rect), turn)
                 for position, other in enumerate(redactions)
                 if position != index
             ]
+            start = getattr(item, "text_x", None)
             text_rect, size = _slot(
-                bounds, item, [*placed, *others], style, BASE14_FONTS[(font, bold)]
+                _seen(bounds, turn),
+                rect,
+                rect.x0 if start is None else start,
+                item,
+                [*placed[turn], *others],
+                style,
+                BASE14_FONTS[(font, bold)],
             )
         if text_rect is not None:
             # MuPDF's rectangle union rounds to float32 and can move the left
@@ -264,39 +321,53 @@ def plan_replacements(
                 max(rect.x1, text_rect.x1),
                 max(rect.y1, text_rect.y1),
             )
+            baseline = style.baseline if style is not None else None
+            on_page = _seen(text_rect, -turn % 360)
             plans.append(
                 PlannedReplacement(
                     index,
-                    cover,
-                    text_rect,
+                    _seen(cover, -turn % 360),
+                    on_page,
                     size,
-                    baseline=(style.baseline if style is not None else _baseline(text_rect, size)),
+                    baseline=_baseline(text_rect, size) if baseline is None else baseline,
                     font=font,
                     bold=bold,
                     color=_text_color(item, style),
+                    turn=turn,
                 )
             )
-            placed.append(text_rect)
+            for other, rows in placed.items():
+                rows.append(_seen(on_page, other))
         else:
             plans.append(
-                PlannedReplacement(index, rect, None, 0.0, blackened=bool(item.replacement))
+                PlannedReplacement(
+                    index,
+                    fitz.Rect(item.rect),
+                    None,
+                    0.0,
+                    blackened=bool(item.replacement),
+                    turn=turn,
+                )
             )
     return tuple(plans)
 
 
-def _style_for(rect: fitz.Rect, styles: Sequence[TextStyle]) -> TextStyle | None:
-    """First (leftmost) text span on the line that intersects the position."""
+def _style_for(rect: fitz.Rect, turn: int, styles: Sequence[TextStyle]) -> TextStyle | None:
+    """First (leftmost) text span on the line that intersects the position.
+
+    The box of a slanted line, such as a watermark, covers other lines as well. It only
+    counts if there is no other.
+    """
 
     hits = [
-        style
-        for style in styles
-        if same_line(fitz.Rect(style.rect), rect)
-        and style.rect[0] < rect.x1
-        and rect.x0 < style.rect[2]
+        (style.baseline is None, max(box.x0, rect.x0), position)
+        for position, style in enumerate(styles)
+        if style.turn == turn
+        and same_line(box := _seen(fitz.Rect(style.rect), turn), rect)
+        and box.x0 < rect.x1
+        and rect.x0 < box.x1
     ]
-    if not hits:
-        return None
-    return min(hits, key=lambda style: max(style.rect[0], rect.x0))
+    return styles[min(hits)[2]] if hits else None
 
 
 def _text_color(item: Replaceable, style: TextStyle | None) -> tuple[float, float, float]:
@@ -317,12 +388,13 @@ def pdf_text_width(text: str, fontname: str, size: float) -> float:
 
 def _slot(
     bounds: fitz.Rect,
+    rect: fitz.Rect,
+    start: float,
     item: Replaceable,
     obstacles: Sequence[fitz.Rect],
     style: TextStyle | None,
     fontname: str,
 ) -> tuple[fitz.Rect | None, float]:
-    rect = fitz.Rect(item.rect)
     try:
         unit_width = pdf_text_width(item.replacement, fontname, 1.0)
     except (ValueError, RuntimeError):
@@ -349,8 +421,7 @@ def _slot(
     width = unit_width * size
     # Left-aligned at the start of the first word (ignoring the margin of the
     # exclusion box); if there isn’t enough room to the right, shift left.
-    start = getattr(item, "text_x", None)
-    x0 = min(max(rect.x0 if start is None else start, left), right - width)
+    x0 = min(max(start, left), right - width)
     return fitz.Rect(x0, rect.y0, x0 + width, rect.y1), size
 
 
@@ -400,8 +471,8 @@ def placement_out(
                 "font": plan.font,
                 "bold": plan.bold,
                 "color": _hex(plan.color),
-                "width": _round(plan.text_rect.width),
-                "rotate": rotation % 360,
+                "width": _round(plan.width),
+                "rotate": (rotation + plan.turn) % 360,
             }
     return {
         "finding_id": finding_id,

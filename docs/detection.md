@@ -86,6 +86,11 @@ question. How far the search goes depends on the value:
 - The check also accepts a value inside inserted text: an invented name from an
   earlier document can contain a name from this one, such as "Klaus" in
   "Klaus-Jürgen Lindner". One occurrence more than was inserted stops the save.
+- Masking can bring two words together: "Anna" and "Huber" on both sides of a masked
+  "Kronkraft" are not the "Anna Huber" that was masked elsewhere. The check accepts
+  them if masked text stood between them, both in the source file and on the page
+  (`text_gaps.py`). For a scan it only knows the page. A masked word at the end of a
+  line could belong to the next column there, so it still stops the save.
 - If a repetition is only part of a word, the second opinion judges the whole
   word: "Klausel" rather than "Klaus". With the default policy, its "keep" stays
   a suggestion, as for every repetition of a recognized value.
@@ -144,6 +149,15 @@ and a test pins the order (`person, organization_or_product, location, term`).
 The classifier is distilled from a large local LLM on an invented corpus; the
 gold comes from construction, not from the LLM. The steps, commands and the
 measurement are in [scripts/second_opinion/README.md](../scripts/second_opinion/README.md).
+
+## Reading order
+
+Detection reads a page as one text, so the words have to come in the right order:
+row by row, from left to right as seen from each line. The direction in which most
+of the page runs comes first. Lines in another direction, such as a note in the
+margin, follow after it instead of tearing its rows apart, and slanted lines, such
+as a watermark, come last (`extraction/reading_order.py`). A page that is stored
+sideways therefore gives the same text as an upright one.
 
 ## Text recognition
 

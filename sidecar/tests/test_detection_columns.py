@@ -28,13 +28,19 @@ FIELDS = (
 )
 
 
-def _pdf(lines: Sequence[tuple[float, float, str]]) -> ExtractedDocument:
-    """One page with each text placed at its own position (x, baseline)."""
+def _pdf(lines: Sequence[tuple[float, float, str]], rotation: int = 0) -> ExtractedDocument:
+    """One page with each text placed at its own position (x, baseline).
+
+    With a ``rotation``, the file stores the page sideways, but shows it just the same.
+    """
 
     document = fitz.open()
-    page = document.new_page(width=595, height=842)
+    size = (842, 595) if rotation in (90, 270) else (595, 842)
+    page = document.new_page(width=size[0], height=size[1])
+    page.set_rotation(rotation)
     for x, y, value in lines:
-        page.insert_text((x, y), value, fontsize=9, fontname="helv")
+        point = fitz.Point(x, y) * page.derotation_matrix
+        page.insert_text(point, value, fontsize=9, fontname="helv", rotate=rotation)
     return extract_bytes(document.tobytes(), filename="formular.pdf", ocr="never")
 
 
@@ -45,7 +51,8 @@ def _found(document: ExtractedDocument) -> list[tuple[str, str]]:
     )
 
 
-def test_values_below_side_by_side_labels() -> None:
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_values_below_side_by_side_labels(rotation: int) -> None:
     document = _pdf(
         [
             (57, 200, "Kundennummer / Customer No."),
@@ -56,12 +63,25 @@ def test_values_below_side_by_side_labels() -> None:
             (300, 240, "Rechnungsnummer"),
             (57, 253, "KAHLATWWXXX"),
             (300, 253, "2026-11"),
-        ]
+        ],
+        rotation,
     )
     # Read row by row, the next label stands between label and value.
     assert CustomerNumberRecognizer().analyze(document.text, ["CUSTOMER_NUMBER"]) == []
 
     assert _found(document) == [("BIC", "KAHLATWWXXX"), ("CUSTOMER_NUMBER", "40718265")]
+
+
+def test_a_label_in_the_margin_has_no_value_on_the_page() -> None:
+    # As seen from the label, which runs downwards, the number would stand below it.
+    with fitz.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((4, 20), "Kundennummer", fontsize=9, rotate=270)
+        page.insert_text((30, 14), "40718265", fontsize=9)
+        document = extract_bytes(pdf.tobytes(), filename="formular.pdf", ocr="never")
+
+    assert document.text.splitlines() == ["Kundennummer", "40718265"]
+    assert _found(document) == []
 
 
 def test_only_the_value_below_the_label_counts() -> None:

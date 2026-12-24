@@ -25,6 +25,7 @@ import unicodedata
 import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from functools import lru_cache
@@ -50,6 +51,7 @@ from .extraction.docx_units import (
     iter_docx_paragraphs,
 )
 from .extraction.ocr import readback_layout_of
+from .pdf_text import Character, PdfWord, characters_in, page_characters, page_words
 from .placement import (
     BASE14_FONTS,
     PDF_REPLACEMENT_FONT,
@@ -60,13 +62,9 @@ from .placement import (
     untouched_words,
 )
 from .redactions import PageArea
+from .text_direction import SLANTED, slant, turned, turned_back
+from .text_gaps import ocr_text_with_gaps, pdf_text_with_gaps
 from .value_matching import Repetition, enclosing_word, is_repetition
-
-# Redactions in PyMuPDF remove every character with a non-empty bounding-box
-# overlap. The compact glyph geometry prevents closely adjacent lines from being
-# cut off by the redaction box of the target line. This setting is process-wide;
-# setting it to ``True`` is therefore deterministic even for parallel jobs.
-fitz.TOOLS.set_small_glyph_heights(True)
 
 if TYPE_CHECKING:
     from .extraction.ocr import OcrBackend, OcrWord
@@ -120,7 +118,7 @@ class PdfRedaction:
     font_size: float = 5.0
     finding_text: str | None = field(default=None, repr=False)
     #: Start of the first word of the line: where the replacement text begins;
-    #: ``None`` means the start of the box.
+    #: ``None`` means the start of the box. As seen from the line (``turn``).
     text_x: float | None = None
     #: Position in the source text: reading order of the code in the text layer of
     #: a scan (:class:`PdfTextLayerWord`).
@@ -129,6 +127,8 @@ class PdfRedaction:
     repetition: Repetition = Repetition.ANYWHERE
     #: Where the text was, once ``rect`` has grown to the size of the replacement.
     removed_rect: tuple[float, float, float, float] | None = None
+    #: How far the line is turned clockwise on the unrotated page.
+    turn: int = 0
 
     def __post_init__(self) -> None:
         if isinstance(self.page_index, bool) or self.page_index < 0:
@@ -175,11 +175,14 @@ class PdfRedaction:
         )
         object.__setattr__(self, "font_size", float(self.font_size))
         object.__setattr__(self, "finding_text", finding_text)
+        if self.turn not in (0, 90, 180, 270):
+            raise ExportValidationError("PDF-Zeilen laufen waagrecht oder senkrecht.")
         if self.text_x is not None:
+            start, _top, end, _bottom = turned(self.rect, self.turn)
             if (
                 isinstance(self.text_x, bool)
                 or not isinstance(self.text_x, int | float)
-                or not x0 <= self.text_x <= x1
+                or not start <= self.text_x <= end
             ):
                 raise ExportValidationError("PDF-Textanfang muss in der Box liegen.")
             object.__setattr__(self, "text_x", float(self.text_x))
@@ -241,6 +244,8 @@ class PdfTextLayerWord:
     #: Position in the source: Words and codes appear in the text layer in
     #: this order – so an AI reads "Tel: <<PHONE_…>>" together.
     order: int = 0
+    #: How far the line is turned clockwise on the unrotated page.
+    turn: int = 0
 
     def __post_init__(self) -> None:
         if isinstance(self.page_index, bool) or self.page_index < 0:
@@ -336,8 +341,9 @@ class ImageText:
     """Replacement text drawn into an image export.
 
     Position and size come from the placement plan (``x``, ``baseline``,
-    ``size`` in pixels); ``box`` is the text box where the reverse-reading check
-    reads, ``font`` is the Base-14 font whose metrics the plan calculated.
+    ``size`` in pixels, as seen from the line); ``box`` is the text box where the
+    reverse-reading check reads, ``font`` is the Base-14 font whose metrics the
+    plan calculated.
     """
 
     value: str = field(repr=False)
@@ -347,10 +353,14 @@ class ImageText:
     size: float
     color: tuple[int, int, int] = (0, 0, 0)
     font: str = PDF_REPLACEMENT_FONT
+    #: How far the line is turned clockwise in the image.
+    turn: int = 0
 
     def __post_init__(self) -> None:
         if not isinstance(self.value, str) or not self.value.strip():
             raise ExportValidationError("Bild-Ersatztext darf nicht leer sein.")
+        if self.turn not in (0, 90, 180, 270):
+            raise ExportValidationError("Bild-Zeilen laufen waagrecht oder senkrecht.")
         _validate_pixel_rect(self.box, "Bild-Textbox")
         if (
             not all(
@@ -548,6 +558,7 @@ def export_redacted_pdf(
         verification = verify_redacted_pdf(
             temporary,
             (item.finding_text for item in requested if item.repetition is not Repetition.NOWHERE),
+            source=source_path,
             areas=areas,
             positioned_redactions=requested,
             required_redactions=(item for item in requested if item.replacement),
@@ -585,6 +596,7 @@ class _PendingText:
     fontname: str
     size: float
     color: tuple[float, float, float]
+    turn: int = 0
 
 
 def _insert_text_layer(
@@ -594,7 +606,7 @@ def _insert_text_layer(
 ) -> None:
     """Places the invisible text layer of a scan over the pages.
 
-    Each word is stretched horizontally to the width of its OCR box, so
+    Each word is stretched along its line to the width of its OCR box, so
     that selecting and searching in a viewer lands where the word is in the image.
     The visible codes of the page appear in their place in the source
     in between: Anyone reading the text in content order (copying, an AI)
@@ -619,21 +631,26 @@ def _insert_text_layer(
                         fontname=word.fontname,
                         fontsize=word.size,
                         color=word.color,
+                        rotate=-word.turn % 360,
                     )
                     continue
-                rect = fitz.Rect(word.rect)
+                rect = fitz.Rect(turned(word.rect, word.turn))
                 size = rect.height
                 length = pdf_text_width(word.text, PDF_REPLACEMENT_FONT, size)
                 if length <= 0:
                     continue
-                origin = fitz.Point(rect.x0, rect.y1 - size * _TEXT_LAYER_DESCENT)
+                start = (rect.x0, rect.y1 - size * _TEXT_LAYER_DESCENT)
+                origin = fitz.Point(turned_back(start * 2, word.turn)[:2])
+                stretch = (rect.width / length, 1)
                 page.insert_text(
                     origin,
                     word.text,
                     fontname=PDF_REPLACEMENT_FONT,
                     fontsize=size,
                     render_mode=3,
-                    morph=(origin, fitz.Matrix(rect.width / length, 1)),
+                    # PyMuPDF stretches the page, not the line.
+                    morph=(origin, fitz.Matrix(*stretch[:: -1 if word.turn % 180 else 1])),
+                    rotate=-word.turn % 360,
                 )
         finally:
             if rotation:
@@ -660,30 +677,36 @@ def redact_pdf_page(
     """
 
     _validate_pdf_redaction_sources(page, redactions)
-    protected = tuple(
-        (box, word)
-        for box, word in _protected_pdf_words(page, redactions)
-        if not any(box.intersects(area) for area in areas)
-    )
-    for area in areas:
-        # Unlike line-based masks, remove the entire area, including vector art and pixels.
-        page.add_redact_annot(area, fill=False, cross_out=False)
     # Typography of the places: read before removal.
     styles = page_styles(page)
-    for item in redactions:
-        # Remove only, do not draw: ``_draw_pdf_replacements`` sets the area and
-        # replacement text itself afterwards.
-        page.add_redact_annot(_pdf_removal_rect(item), fill=False, cross_out=False)
-    # Explicitly remove the content stream. A Shape/Rectangle alone would
-    # not be a redaction and is not an allowed code path here; it is drawn only after
-    # removal.
-    applied = page.apply_redactions(
-        images=fitz.PDF_REDACT_IMAGE_PIXELS,
-        graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-        text=fitz.PDF_REDACT_TEXT_REMOVE,
+    words = page_words(page)
+    protected = tuple(
+        (box, word)
+        for box, word in _protected_pdf_words(words, redactions)
+        if not any(box.intersects(area) for area in areas)
     )
-    if not applied:
-        raise ExportError("PyMuPDF hat keine PDF-Redaktion angewendet.")
+    slanted = [fitz.Rect(word.box) for word in words if slant(word.direction) > SLANTED]
+    pictures = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
+    # Unlike line-based masks, remove the entire area, including vector art and pixels.
+    removal = list(areas)
+    crossed: list[fitz.Rect] = []
+    pixels: list[fitz.Rect] = []
+    for item in redactions:
+        rect = fitz.Rect(item.rect)
+        if not item.verify_source_text:
+            # OCR text is embedded in image pixels: the whole box must be removed.
+            removal.append(rect)
+            continue
+        if any(rect.intersects(picture) for picture in pictures):
+            # Many scans have a text layer of their own. Below it, the pixels show the letters.
+            pixels.append(rect)
+        # A slanted line, such as a watermark, crosses the middle of other lines as well.
+        middle = _middle_of_line(item.rect, item.turn)
+        (crossed if any(rect.intersects(box) for box in slanted) else removal).append(middle)
+    _remove_from_pdf_page(page, pixels, text=False, line_art=False)
+    _remove_from_pdf_page(page, crossed, text=False)
+    _remove_from_pdf_page(page, removal)
+    _remove_remaining_characters(page, [item.rect for item in redactions])
     placed = _draw_pdf_replacements(
         page, redactions, [box for box, _ in protected] + list(areas), styles, scan_codes=scan_codes
     )
@@ -693,6 +716,32 @@ def redact_pdf_page(
     return placed
 
 
+def _remove_from_pdf_page(
+    page: fitz.Page, places: Sequence[fitz.Rect], *, text: bool = True, line_art: bool = True
+) -> None:
+    """Removes pixels, line art and text of these places from the page.
+
+    A Shape/Rectangle alone would not be a redaction and is not an allowed code path
+    here; :func:`_draw_pdf_replacements` draws it only after the removal.
+    """
+
+    if not places:
+        return
+    for place in places:
+        page.add_redact_annot(place, fill=False, cross_out=False)
+    applied = page.apply_redactions(
+        images=fitz.PDF_REDACT_IMAGE_PIXELS,
+        graphics=(
+            fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED
+            if line_art
+            else fitz.PDF_REDACT_LINE_ART_NONE
+        ),
+        text=fitz.PDF_REDACT_TEXT_REMOVE if text else fitz.PDF_REDACT_TEXT_NONE,
+    )
+    if not applied:
+        raise ExportError("PyMuPDF hat keine PDF-Redaktion angewendet.")
+
+
 #: Proportion of line height that the removal box leaves free above and below.
 #: MuPDF removes every character whose (full) glyph box touches the box;
 #: in tightly spaced lines, these boxes protrude into the neighboring line. The center
@@ -700,23 +749,74 @@ def redact_pdf_page(
 PDF_REMOVAL_INSET: Final = 0.3
 
 
-def _pdf_removal_rect(item: PdfRedaction) -> fitz.Rect:
-    rect = fitz.Rect(item.rect)
-    if not item.verify_source_text:
-        # OCR text is embedded in image pixels: the whole box must be removed.
-        return rect
-    inset = rect.height * PDF_REMOVAL_INSET
-    return fitz.Rect(rect.x0, rect.y0 + inset, rect.x1, rect.y1 - inset)
+def _middle_of_line(rect: Sequence[float], turn: int) -> fitz.Rect:
+    x0, y0, x1, y1 = turned(rect, turn)
+    inset = (y1 - y0) * PDF_REMOVAL_INSET
+    return fitz.Rect(turned_back((x0, y0 + inset, x1, y1 - inset), turn))
+
+
+def _remove_remaining_characters(
+    page: fitz.Page, places: Sequence[tuple[float, float, float, float]]
+) -> None:
+    """Whatever a place covers must be gone from the file, down to the last character.
+
+    The middle of a line misses small print that overlaps it, and a slanted line has no
+    such middle: it crosses its own box and those of its neighbors. In these cases, each
+    character is removed on its own. Form fields and notes do not count, because
+    :func:`_sanitize_pdf_document` deletes them as a whole.
+    """
+
+    def remaining() -> list[list[Character]]:
+        characters = page_characters(page, annotations=False)
+        return [left for left in characters_in(characters, places) if left]
+
+    spots = [spot for left in remaining() for spot in _removal_spots(left)]
+    _remove_from_pdf_page(page, spots)
+    if spots and remaining():
+        raise PdfVerificationError("Text an einer markierten Stelle ist weiterhin lesbar.")
+
+
+#: Half the size of the spot that removes a single character.
+_REMOVAL_SPOT_PT: Final = 0.05
+#: How far the spot moves from the middle of a character towards the other characters of
+#: its line, as a share of its box. The box of a slanted character is much larger than the
+#: character, so the last one of the word before can reach the middle of the first one.
+_REMOVAL_SPOT_SHIFT: Final = 0.3
+
+
+def _removal_spots(characters: Sequence[Character]) -> Iterator[fitz.Rect]:
+    lines: dict[int, list[Character]] = defaultdict(list)
+    for char in characters:
+        lines[char.line].append(char)
+    for line in lines.values():
+        boxes = [fitz.Rect(char.box) for char in line]
+        middle_x = sum(box.x0 + box.x1 for box in boxes) / 2 / len(boxes)
+        middle_y = sum(box.y0 + box.y1 for box in boxes) / 2 / len(boxes)
+        for box in boxes:
+            x, y = (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2
+            away = max(
+                abs(middle_x - x) / max(box.width, _REMOVAL_SPOT_PT),
+                abs(middle_y - y) / max(box.height, _REMOVAL_SPOT_PT),
+            )
+            share = min(1.0, _REMOVAL_SPOT_SHIFT / away) if away else 0.0
+            x, y = x + (middle_x - x) * share, y + (middle_y - y) * share
+            yield fitz.Rect(
+                x - _REMOVAL_SPOT_PT,
+                y - _REMOVAL_SPOT_PT,
+                x + _REMOVAL_SPOT_PT,
+                y + _REMOVAL_SPOT_PT,
+            )
 
 
 def _protected_pdf_words(
-    page: fitz.Page, redactions: Sequence[PdfRedaction]
+    words: Sequence[PdfWord], redactions: Sequence[PdfRedaction]
 ) -> tuple[tuple[fitz.Rect, str], ...]:
     """Words that are not meant as redactions – they must survive the export."""
 
-    words = [(fitz.Rect(word[:4]), str(word[4])) for word in page.get_text("words")]
-    keep = untouched_words([box for box, _ in words], [fitz.Rect(item.rect) for item in redactions])
-    return tuple(words[index] for index in keep)
+    boxes = [fitz.Rect(word.box) for word in words]
+    places = [fitz.Rect(item.rect) for item in redactions]
+    keep = untouched_words(boxes, places, [item.turn for item in redactions])
+    return tuple((boxes[index], words[index].text) for index in keep)
 
 
 # MuPDF can shift a word's origin by a fraction of a point when rewriting a
@@ -729,8 +829,8 @@ def _verify_protected_pdf_words(
     page: fitz.Page, protected: Sequence[tuple[fitz.Rect, str]]
 ) -> None:
     remaining: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for word in page.get_text("words"):
-        remaining[word[4]].append((word[0], word[1]))
+    for word in page_words(page):
+        remaining[word.text].append((word.x0, word.y0))
 
     for box, text in protected:
         positions = remaining[text]
@@ -795,6 +895,7 @@ def _draw_pdf_replacements(
                         fontname=plan.fontname,
                         size=plan.size,
                         color=plan.color,
+                        turn=plan.turn,
                     )
                 )
             elif origin is not None:
@@ -804,6 +905,7 @@ def _draw_pdf_replacements(
                     fontname=plan.fontname,
                     fontsize=plan.size,
                     color=plan.color,
+                    rotate=-plan.turn % 360,
                 )
             result[item] = verified
         return result
@@ -898,7 +1000,8 @@ def _joined_by_removal(text: str, start: int, end: int) -> bool:
     """Whether a value only seems to stand here because text in between was removed.
 
     PDF text continues after the gap in a new line. "Café" and "evahof" on both sides
-    of a masked name are not the "Café Eva" that was masked elsewhere.
+    of a masked name are not the "Café Eva" that was masked elsewhere. Two whole words
+    could be an overlooked name in a narrow column, so ``text_gaps`` looks at the source.
     """
 
     return "\n" in text[start:end] and enclosing_word(text, start, end) != (start, end)
@@ -920,37 +1023,40 @@ class _ResidualValues:
         for item in positioned:
             self._by_page[item.page_index].append(item)
 
-    def remaining(
-        self,
-        variants: Sequence[str],
-        page_index: int | None = None,
-        *,
-        hidden: Sequence[PdfRetainedText] = (),
-    ) -> set[str]:
-        """Keys of ``fragments`` that are still there and should have been masked.
+    def remaining(self, variants: Sequence[str]) -> set[str]:
+        """Keys of ``fragments`` that are still there and should have been masked."""
 
-        ``page_index``: the variants are the text of this page, in which the ``hidden``
-        regions can no longer be read.
+        variants = self._without_codes(variants)
+        return {key for key in self.fragments if self._count(variants, key)}
+
+    def without_inserted(
+        self,
+        found: Iterable[str],
+        variants: Sequence[str],
+        page_index: int,
+        hidden: Sequence[PdfRetainedText],
+    ) -> set[str]:
+        """Those of the ``found`` keys that this page does not owe to an inserted text.
+
+        An invented name from an earlier document can contain a value of this one, such as
+        "Klaus" in "Klaus-Jürgen Lindner". So can a placeholder, such as "[Firma]". The
+        ``hidden`` regions can no longer be read in the variants.
         """
 
         variants = self._without_codes(variants)
-        found = {key for key in self.fragments if self._count(variants, key)}
-        if found and page_index is not None:
-            # An invented name from an earlier document can contain a value of this one, such
-            # as "Klaus" in "Klaus-Jürgen Lindner". So can a placeholder, such as "[Firma]".
-            regions = [fitz.Rect(item.rect) for item in hidden]
-            inserted = Counter(
-                item.replacement
-                for item in self._by_page[page_index]
-                if not any(region.intersects(item.rect) for region in regions)
-            )
-            for replacement in sorted(inserted, key=len, reverse=True):
-                if any(self._count((replacement,), key) for key in found):
-                    letters = r"\s*".join(map(re.escape, "".join(replacement.split())))
-                    count = inserted[replacement]
-                    variants = [_blank(text, letters, count) for text in variants]
-            found = {key for key in found if self._count(variants, key)}
-        return found
+        found = {key for key in found if self._count(variants, key)}
+        regions = [fitz.Rect(item.rect) for item in hidden]
+        inserted = Counter(
+            item.replacement
+            for item in self._by_page[page_index]
+            if not any(region.intersects(item.rect) for region in regions)
+        )
+        for replacement in sorted(inserted, key=len, reverse=True):
+            if any(self._count((replacement,), key) for key in found):
+                letters = r"\s*".join(map(re.escape, "".join(replacement.split())))
+                count = inserted[replacement]
+                variants = [_blank(text, letters, count) for text in variants]
+        return {key for key in found if self._count(variants, key)}
 
     def count(self, variants: Sequence[str], fragment: str) -> int:
         return self._count(self._without_codes(variants), fragment)
@@ -1011,6 +1117,7 @@ def verify_redacted_pdf(
     pdf_path: Path | str,
     removed_fragments: Iterable[str],
     *,
+    source: Path | str | None = None,
     positioned_redactions: Iterable[PdfRedaction] = (),
     required_redactions: Iterable[PdfRedaction] = (),
     areas: Sequence[PageArea] = (),
@@ -1025,6 +1132,9 @@ def verify_redacted_pdf(
     The function is public so that integrations can use the mandatory check for
     intermediate states already generated in a private job folder.
     ``export_redacted_pdf`` calls it itself.
+
+    With the ``source`` file, words are told apart that only follow each other because
+    the text between them was masked.
     """
 
     fragments = tuple(removed_fragments)
@@ -1093,7 +1203,10 @@ def verify_redacted_pdf(
 
     rendered_pages = 0
     try:
-        with fitz.open(pdf_path) as document:
+        with (
+            fitz.open(pdf_path) as document,
+            nullcontext() if source is None else fitz.open(source) as original,
+        ):
             if document.page_count < 1:
                 raise PdfVerificationError("Exportierte PDF hat keine Seiten.")
             if document.embfile_names():
@@ -1305,11 +1418,26 @@ def verify_redacted_pdf(
                         "Beibehaltener PDF-Text konnte nicht sicher ausgeblendet werden."
                     )
 
+            removed_by_page: dict[int, list[fitz.Rect]] = defaultdict(list)
+            for item in positioned:
+                removed_by_page[item.page_index].append(fitz.Rect(item.removed_rect or item.rect))
+            for area in areas:
+                removed_by_page[area.page].append(fitz.Rect(area.rect))
+            for item in retained:
+                removed_by_page[item.page_index].append(fitz.Rect(item.rect))
+
             affected_pages: set[int] = set()
             affected_keys: set[str] = set()
             for page in document:
+                variants = _pdf_text_variants(page)
+                if not (found := values.remaining(variants)):
+                    continue
+                if original is not None:
+                    variants = pdf_text_with_gaps(
+                        variants, page, original[page.number], removed_by_page[page.number]
+                    )
                 hidden = retained_by_page.get(page.number, ())
-                if found := values.remaining(_pdf_text_variants(page), page.number, hidden=hidden):
+                if found := values.without_inserted(found, variants, page.number, hidden):
                     affected_keys |= found
                     affected_pages.add(page.number + 1)
 
@@ -1338,8 +1466,13 @@ def verify_redacted_pdf(
                             dpi=ocr_dpi,
                         )
                     ocr_text = " ".join(word.text for word in words)
+                    if not (found := values.remaining((ocr_text,))):
+                        continue
+                    pixels = page.rotation_matrix * fitz.Matrix(ocr_dpi / 72, ocr_dpi / 72)
+                    places = [place * pixels for place in removed_by_page[page.number]]
+                    ocr_text = ocr_text_with_gaps(words, places)
                     hidden = retained_by_page.get(page.number, ())
-                    if values.remaining((ocr_text,), page.number, hidden=hidden):
+                    if values.without_inserted(found, (ocr_text,), page.number, hidden):
                         raise PdfVerificationError(
                             "Entfernter OCR-Text ist im gerenderten PDF weiterhin sichtbar."
                         )
@@ -1762,12 +1895,13 @@ def draw_image_redactions(image: Image.Image, redactions: Sequence[ImageRedactio
         draw.rectangle((left, top, right - 1, bottom - 1), fill=item.fill)
     # Texts after all areas: No area may cut into a code.
     # Drawn as a mask, cropped to its own area – a protruding glyph pixel would
-    # otherwise alter the image outside the plan.
+    # otherwise alter the image outside the plan. The mask is drawn upright and
+    # then turned into the line (PIL rotates counter-clockwise).
     for item in redactions:
         text = item.text
         if text is None:
             continue
-        left, top, right, bottom = item.rect
+        left, top, right, bottom = (round(value) for value in turned(item.rect, text.turn))
         mask = Image.new("L", (right - left, bottom - top), 0)
         ImageDraw.Draw(mask).text(
             (text.x - left, text.baseline - top),
@@ -1776,7 +1910,7 @@ def draw_image_redactions(image: Image.Image, redactions: Sequence[ImageRedactio
             fill=255,
             anchor="ls",
         )
-        image.paste(text.color, (left, top, right, bottom), mask)
+        image.paste(text.color, item.rect, mask.rotate(-text.turn, expand=True))
     # A user-drawn box always takes precedence, even over a neighbouring code.
     # OCR verification will block the export if this makes a code unreadable.
     for item in redactions:
@@ -2109,13 +2243,13 @@ def _readback_pdf_codes(
         if readback_layout_of(backend) == "sheet":
             # Vision rarely reads small text on a large page (6 pt: 12 of 72; on the
             # code sheet 142 of 144, OCR gate).
-            # On a rotated page, a code in the image is horizontal; on the sheet it
-            # stands upright (PIL rotates counter-clockwise).
+            # On the sheet, every code stands upright, whatever its direction on the
+            # displayed page (PIL rotates counter-clockwise).
             crops = [
-                rendered.crop(box).rotate(page.rotation, expand=True)
+                rendered.crop(box).rotate((page.rotation + item.turn) % 360, expand=True)
                 if box[0] < box[2] and box[1] < box[3]
                 else None
-                for box in boxes
+                for item, box in zip(pending, boxes, strict=True)
             ]
             if scale != base:
                 heights = _SHEET_PASSES[1:]
@@ -2773,6 +2907,10 @@ _READBACK_MIN_SIZE: Final = 32.0
 _READBACK_BORDER: Final = 16
 
 
+def _upright_crop(image: Image.Image, text: ImageText) -> Image.Image:
+    return image.crop(text.box).rotate(text.turn, expand=True)
+
+
 def _readback_image(
     path: Path,
     texts: Sequence[ImageText],
@@ -2789,7 +2927,7 @@ def _readback_image(
             pending = list(texts)
             for line_height in _SHEET_PASSES:
                 read = _read_code_sheet(
-                    [image.crop(text.box) for text in pending],
+                    [_upright_crop(image, text) for text in pending],
                     backend=backend,
                     languages=languages,
                     line_height=line_height,
@@ -2803,7 +2941,7 @@ def _readback_image(
                     return
             raise ReadbackError("Ein Ersatztext im Bild liess sich nicht zuruecklesen.")
         for text in texts:
-            crop = image.crop(text.box)
+            crop = _upright_crop(image, text)
             factor = max(1.0, _READBACK_MIN_SIZE / text.size)
             if factor > 1.0:
                 crop = crop.resize(

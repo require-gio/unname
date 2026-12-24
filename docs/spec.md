@@ -468,7 +468,13 @@ another date of the same document, and gives way to a code if a stored one would
 **Removed in PDFs.** The spot must be removed from the content stream
 (`apply_redactions()` in PyMuPDF), not covered with a black rectangle. A
 painted rectangle can be selected and copied in any viewer. The render and text
-extraction check after the export is **mandatory** in this mode.
+extraction check after the export is **mandatory** in this mode. If a scan brings
+its own text layer, the pixels under the spot are removed as well.
+
+**Text in any direction.** Notes in the margin, vertical column headings and pages
+that are stored sideways are masked like any other text, and the replacement runs
+in the direction of its line. A slanted line, such as a watermark, is removed
+character by character. If a single character stays under a spot, nothing is saved.
 
 **Saving copies.** Saving needs no extra confirmation, including for hand-drawn
 redactions. The original stays unchanged and the app writes a new file
@@ -1094,8 +1100,8 @@ the preconditions, but the real proof is produced outside the repository. See
 | **A-22** | **Recall measurement as a release gate:** per area of use a versioned corpus of at least 200 real, previously pseudonymized documents; precision, recall, false positives and **false negatives**, separately with and without name lists, plus the second opinion on the same corpus. Without this number the protective effect cannot be shown to a supervisory authority. | external (real corpus) |
 | **A-23** | **Performance:** a 50-page PDF, an entry with 9 files and a file with 1,000 codes stay usable; measured with and without models (`acceptance/performance.json`). | automated |
 | **A-24** | **Bilingual:** English complete, the app language applies at once; coach marks appear once by themselves on first start. | automated |
-| **A-25** | **Layout fidelity for fixed pages:** PDF, scan and image appear in review as a page image; every marker sits on its word (≤ 1 px at 100 %), also on rotated pages. | automated |
-| **A-26** | **View = file:** for PDFs the result view matches the rendering of the saved file (pixel comparison of the placement areas); areas, baseline, size, font and color of the replacement text sit in the file as the apply planned them. | automated |
+| **A-25** | **Layout fidelity for fixed pages:** PDF, scan and image appear in review as a page image; every marker sits on its word (≤ 1 px at 100 %), also on rotated pages and if the text itself runs sideways. | automated |
+| **A-26** | **View = file:** for PDFs the result view matches the rendering of the saved file (pixel comparison of the placement areas); areas, baseline, direction, size, font and color of the replacement text sit in the file as the apply planned them. | automated |
 | **A-27** | **Word and Excel from the file itself:** tables, headers and footers, merged cells; every replacement sits where the export puts it; paragraphs that cannot be mapped visibly fall back to text. | automated |
 | **A-29** | **Scans stay scans:** a reversibly masked scan is saved as a PDF, OCR reads every code back, no original value in image or text layer; an image stays an image with the codes drawn in, otherwise a text file with a notice. | automated |
 

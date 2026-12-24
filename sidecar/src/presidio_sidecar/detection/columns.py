@@ -15,8 +15,9 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
-from ..extraction.models import BoundingBox, SegmentKind, TextSegment
+from ..extraction.models import SegmentKind, TextSegment
 from .context import LABEL_SCORE
 from .models import Finding, FindingSource
 
@@ -61,6 +62,27 @@ class ColumnField:
     phrase: re.Pattern[str] | None = None
 
 
+class _Word(NamedTuple):
+    """A word and its box as seen from its line, which can run in any direction."""
+
+    start: int
+    end: int
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    #: Page index and direction (``BoundingBox.turn``): only the same are comparable.
+    page: tuple[int, int]
+
+    @property
+    def height(self) -> float:
+        return self.y1 - self.y0
+
+    @property
+    def center_y(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
 def column_findings(
     text: str,
     layout: Sequence[TextSegment],
@@ -89,7 +111,9 @@ def with_column_findings(
     if not fields or not layout:
         return findings
     words = [
-        segment for segment in layout if segment.kind in _WORD_KINDS and segment.bbox is not None
+        _Word(segment.start, segment.end, *box.seen_from_line(), (box.page_index, box.turn))
+        for segment in layout
+        if segment.kind in _WORD_KINDS and (box := segment.bbox) is not None
     ]
     cells = [segment for segment in layout if segment.kind in _CELL_KINDS]
     columns = (
@@ -120,37 +144,37 @@ def _next_line_value(text: str, label_end: int) -> int:
 
 def _below_word_labels(
     text: str,
-    words: Sequence[TextSegment],
+    words: Sequence[_Word],
     fields: Sequence[ColumnField],
 ) -> Iterator[tuple[int, Finding]]:
     """The end of each label with a value from its column."""
 
     if not words:
         return
-    pages: dict[int, list[TextSegment]] = defaultdict(list)
+    pages: dict[tuple[int, int], list[_Word]] = defaultdict(list)
     for word in words:
-        pages[_box(word).page_index].append(word)
+        pages[word.page].append(word)
     starts = [word.start for word in words]
     for field in fields:
         for match in field.label.finditer(text):
             if _value_on_same_line(text, match.end(), field):
                 continue  # The inline rule already finds it.
-            label = _label_box(_words_in(words, starts, match.start(), match.end()))
+            label = _joined(_words_in(words, starts, match.start(), match.end()))
             if label is not None:
-                for finding in _column_below(text, label, pages[label.page_index], field):
+                for finding in _column_below(text, label, pages[label.page], field):
                     yield match.end(), finding
 
 
 def _words_in(
-    words: Sequence[TextSegment],
+    words: Sequence[_Word],
     starts: Sequence[int],
     start: int,
     end: int,
-) -> list[TextSegment]:
+) -> list[_Word]:
     """The words that overlap ``[start, end)``; ``starts`` lists their offsets in order."""
 
     index = max(bisect_right(starts, start) - 1, 0)
-    found: list[TextSegment] = []
+    found: list[_Word] = []
     while index < len(words) and words[index].start < end:
         if words[index].end > start:
             found.append(words[index])
@@ -169,32 +193,29 @@ def _value_on_same_line(text: str, offset: int, field: ColumnField) -> bool:
     return end > start and field.accepts(text[start:end].rstrip(_TRAILING_PUNCTUATION))
 
 
-def _label_box(words: Sequence[TextSegment]) -> BoundingBox | None:
-    """The words of one label, provided they sit side by side on one page."""
+def _joined(words: Sequence[_Word]) -> _Word | None:
+    """The words of one label as one, provided they sit side by side on one page."""
 
     if not words:
         return None
-    boxes = [_box(word) for word in words]
-    first = boxes[0]
-    if any(
-        box.page_index != first.page_index or box.y0 >= first.y1 or box.y1 <= first.y0
-        for box in boxes
-    ):
+    first = words[0]
+    if any(word.page != first.page or word.y0 >= first.y1 or word.y1 <= first.y0 for word in words):
         return None
-    return BoundingBox(
-        x0=min(box.x0 for box in boxes),
-        y0=min(box.y0 for box in boxes),
-        x1=max(box.x1 for box in boxes),
-        y1=max(box.y1 for box in boxes),
-        page_index=first.page_index,
-        coordinate_space=first.coordinate_space,
+    return _Word(
+        start=first.start,
+        end=words[-1].end,
+        x0=min(word.x0 for word in words),
+        y0=min(word.y0 for word in words),
+        x1=max(word.x1 for word in words),
+        y1=max(word.y1 for word in words),
+        page=first.page,
     )
 
 
 def _column_below(
     text: str,
-    label: BoundingBox,
-    page: Sequence[TextSegment],
+    label: _Word,
+    page: Sequence[_Word],
     field: ColumnField,
 ) -> Iterator[Finding]:
     """Follow the label's column down for as long as each row holds a value.
@@ -208,25 +229,25 @@ def _column_below(
         below = [
             word
             for word in page
-            if _center_y(_box(word)) > bottom
-            and _box(word).y0 - bottom <= reach
-            and min(label.x1, _box(word).x1) > max(label.x0, _box(word).x0)
+            if word.center_y > bottom
+            and word.y0 - bottom <= reach
+            and min(label.x1, word.x1) > max(label.x0, word.x0)
         ]
         if not below:
             return
-        top = min(below, key=lambda word: _box(word).y0)
-        row = [word for word in below if _box(top).y0 <= _center_y(_box(word)) <= _box(top).y1]
+        top = min(below, key=lambda word: word.y0)
+        row = [word for word in below if top.y0 <= word.center_y <= top.y1]
         values = _row_values(text, row, page, field)
         if not values:
             return
         yield from values
-        bottom = max(_box(word).y1 for word in row)
+        bottom = max(word.y1 for word in row)
 
 
 def _row_values(
     text: str,
-    row: Sequence[TextSegment],
-    page: Sequence[TextSegment],
+    row: Sequence[_Word],
+    page: Sequence[_Word],
     field: ColumnField,
 ) -> list[Finding]:
     values: list[Finding] = []
@@ -242,8 +263,8 @@ def _row_values(
 
 def _phrase_around(
     text: str,
-    word: TextSegment,
-    page: Sequence[TextSegment],
+    word: _Word,
+    page: Sequence[_Word],
     field: ColumnField,
 ) -> Finding | None:
     """A value with spaces that includes ``word``.
@@ -265,9 +286,9 @@ def _phrase_around(
     return None
 
 
-def _adjacent(text: str, left: TextSegment, right: TextSegment) -> bool:
-    gap = _box(right).x0 - _box(left).x1
-    return text[left.end : right.start] == " " and gap <= _WORD_GAP * _box(left).height
+def _adjacent(text: str, left: _Word, right: _Word) -> bool:
+    gap = right.x0 - left.x1
+    return text[left.end : right.start] == " " and gap <= _WORD_GAP * left.height
 
 
 def _below_cell_labels(
@@ -330,7 +351,7 @@ def _cell_value(text: str, cell: TextSegment, field: ColumnField) -> Finding | N
     return _value(text, cell, field)
 
 
-def _value(text: str, segment: TextSegment, field: ColumnField) -> Finding | None:
+def _value(text: str, segment: TextSegment | _Word, field: ColumnField) -> Finding | None:
     raw = text[segment.start : segment.end]
     value = raw.strip().rstrip(_TRAILING_PUNCTUATION)
     if not value or not field.accepts(value):
@@ -348,15 +369,6 @@ def _finding(field: ColumnField, start: int, value: str) -> Finding:
         text=value,
         detector=field.detector,
     )
-
-
-def _box(segment: TextSegment) -> BoundingBox:
-    assert segment.bbox is not None
-    return segment.bbox
-
-
-def _center_y(box: BoundingBox) -> float:
-    return (box.y0 + box.y1) / 2
 
 
 __all__ = ["ColumnField", "column_findings", "with_column_findings"]

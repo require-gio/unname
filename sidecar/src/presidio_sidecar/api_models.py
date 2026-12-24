@@ -534,7 +534,7 @@ class PlacementText(_Response):
     color: str
     #: Width to which the view draws the text (``textLength``).
     width: float
-    #: Rotation of the text in the display space (page rotation), clockwise.
+    #: Rotation of the text in the display space, clockwise.
     rotate: int
 
 

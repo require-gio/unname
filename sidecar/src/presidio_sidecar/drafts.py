@@ -683,7 +683,13 @@ def _encode_segment(segment: TextSegment) -> list[Any]:
         segment.kind.value,
         segment.source_ref,
         (
-            [box.x0, box.y0, box.x1, box.y1, box.page_index, box.coordinate_space.value]
+            [
+                *(box.x0, box.y0, box.x1, box.y1),
+                box.page_index,
+                box.coordinate_space.value,
+                # Earlier versions of the app do not know it, and ignore it.
+                *([box.turn] if box.turn else []),
+            ]
             if box is not None
             else None
         ),
@@ -706,6 +712,7 @@ def _decode_segment(item: list[Any]) -> TextSegment:
                 y1=box[3],
                 page_index=box[4],
                 coordinate_space=box[5],
+                turn=box[6] if len(box) > 6 else 0,
             )
             if box is not None
             else None

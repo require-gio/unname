@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from io import BytesIO, StringIO
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from .docx_units import docx_has_notes, docx_story_containers, docx_units
 from .models import (
@@ -33,6 +33,10 @@ from .ocr import (
     default_ocr_backend,
     ocr_engine_name,
 )
+from .reading_order import ocr_turn, words_in_reading_order
+
+if TYPE_CHECKING:
+    from ..pdf_text import PdfWord
 
 
 class ExtractionError(RuntimeError):
@@ -359,6 +363,7 @@ class DocumentExtractor:
                     x_scale=page.rect.width / width,
                     y_scale=page.rect.height / height,
                     derotation_matrix=page.derotation_matrix,
+                    rotation=page.rotation,
                 )
 
             if not assembler.has_text:
@@ -841,17 +846,14 @@ def _presidio_csv_payload(
     )
 
 
-def _pdf_words(page: object) -> tuple[tuple[object, ...], ...]:
-    words = page.get_text("words", sort=True)
-    return tuple(word for word in words if len(word) >= 8 and str(word[4]))
+def _pdf_words(page: object) -> tuple[PdfWord, ...]:
+    return tuple(word for word in words_in_reading_order(page) if word.text)
 
 
-def _pdf_text_layer_is_usable(
-    words: tuple[tuple[object, ...], ...],
-) -> bool:
+def _pdf_text_layer_is_usable(words: tuple[PdfWord, ...]) -> bool:
     """Ignore individual page numbers or useless OCR remnants in ``auto``."""
 
-    values = tuple(str(word[4]) for word in words)
+    values = tuple(word.text for word in words)
     lexical_words = sum(any(character.isalpha() for character in value) for value in values)
     letter_count = sum(character.isalpha() for value in values for character in value)
     return lexical_words >= 2 or letter_count >= 8
@@ -859,7 +861,7 @@ def _pdf_text_layer_is_usable(
 
 def _pdf_page_has_scan_raster(
     page: object,
-    words: tuple[tuple[object, ...], ...],
+    words: tuple[PdfWord, ...],
     *,
     max_image_pixels: int,
     ink_ratios: dict[int, float],
@@ -939,18 +941,13 @@ def _image_ink_ratio(document: object, xref: int, *, max_pixels: int) -> float:
 
 def _append_pdf_words(
     assembler: _TextAssembler,
-    words: tuple[tuple[object, ...], ...],
+    words: tuple[PdfWord, ...],
     page_index: int,
 ) -> None:
     previous_line: tuple[int, int] | None = None
     page_started = False
-    for raw in words:
-        x0, y0, x1, y1 = (float(raw[index]) for index in range(4))
-        value = str(raw[4])
-        block = int(raw[5])
-        line = int(raw[6])
-        word = int(raw[7])
-        line_id = (block, line)
+    for word in words:
+        line_id = (word.block, word.line)
         if not page_started:
             separator = "\f" if assembler.has_text else ""
             page_started = True
@@ -958,17 +955,17 @@ def _append_pdf_words(
             separator = " " if line_id == previous_line else "\n"
         previous_line = line_id
         assembler.segment(
-            value,
+            word.text,
             kind=SegmentKind.PDF_WORD,
-            source_ref=f"page:{page_index + 1}/block:{block}/line:{line}/word:{word}",
+            source_ref=(
+                f"page:{page_index + 1}/block:{word.block}/line:{word.line}/word:{word.number}"
+            ),
             separator=separator,
             bbox=_bounded_box(
-                x0,
-                y0,
-                x1,
-                y1,
+                *word.box,
                 page_index=page_index,
                 coordinate_space=CoordinateSpace.PDF_POINTS,
+                turn=word.turn,
             ),
         )
 
@@ -991,9 +988,11 @@ def _append_ocr_words(
     x_scale: float = 1.0,
     y_scale: float = 1.0,
     derotation_matrix: object | None = None,
+    rotation: int = 0,
 ) -> None:
     previous_line: tuple[int, int, int, int] | None = None
     page_started = False
+    turn = (ocr_turn(words, rotation) - rotation) % 360
     for word_index, word in enumerate(words, start=1):
         if not page_started:
             separator = "\f" if assembler.has_text else ""
@@ -1030,6 +1029,7 @@ def _append_ocr_words(
                 *coordinates,
                 page_index=page_index,
                 coordinate_space=coordinate_space,
+                turn=turn,
             ),
             confidence=word.confidence,
         )
@@ -1078,6 +1078,7 @@ def _bounded_box(
     *,
     page_index: int,
     coordinate_space: CoordinateSpace,
+    turn: int = 0,
 ) -> BoundingBox:
     safe_x0 = max(0.0, x0)
     safe_y0 = max(0.0, y0)
@@ -1090,6 +1091,7 @@ def _bounded_box(
         y1=safe_y1,
         page_index=page_index,
         coordinate_space=coordinate_space,
+        turn=turn,
     )
 
 

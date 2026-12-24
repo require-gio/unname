@@ -50,6 +50,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Lehrer / Schüler | teacher / student | |
 | Seitentreu | page-faithful | the API literal is `faithful` |
 | Seite / Fluss / Raster | page / flow / grid | |
+| Laufrichtung (einer Zeile) | turn | How far a line is turned clockwise on the page: 0, 90, 180 or 270 degrees |
 | Warteschlange | queue | |
 | Stand | state | |
 | Etikett / Beschriftung | label / caption | |

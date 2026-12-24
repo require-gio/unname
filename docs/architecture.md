@@ -187,6 +187,11 @@ Rules that keep the view honest:
   mapped is shown simplified and named.
 - For PDFs the result view must match the rendering of the saved file (acceptance
   criterion A-26).
+- Text can run in any direction, and a page can be stored sideways. Every word box
+  therefore carries its `turn`: how far its line is turned clockwise on the
+  unrotated page. Whatever works along a line (joining words, finding space for the
+  replacement, comparing characters) looks at the box from that line
+  (`text_direction.py`), so there is one set of rules for all directions.
 - Scans stay scans: the replacement is drawn over the pixels, an invisible OCR
   text layer is added, and OCR must read every code back before the export is
   accepted (A-29).
