@@ -19,7 +19,7 @@ data protection side.*
 
 unname processes documents entirely on the user's device. Users drop documents
 or paste text, see exactly what the result will look like beforehand, decide
-the few uncertain spots, and save a protected copy in a daily folder. For AI
+the few uncertain spots, and save a protected copy in its own folder. For AI
 workflows there is a way back: the answer of a language model is translated back
 to plain text locally, even days later and with codes from all earlier entries.
 
@@ -835,11 +835,13 @@ window shows, checks PDF exports by rendering and text extraction – scans
 additionally by OCR: no original value in image or text layer, every code
 readable and as often in the text layer as placed –, writes audit and mappings
 and provides the result. The shell checks hash and size and publishes without
-collisions. The default destination is `Exports/unname YYYY-MM-DD` under the
-app's local data directory, using the local date of the save. "Save to another
-folder …" opens a folder picker. A chosen folder takes precedence for that
-entry during the session. Help on the Saved screen explains that the originals
-stay unchanged.
+collisions. Each save with masked copies gets a fresh folder. The default is
+`Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data, using local time.
+"Save to another folder …" creates `unname YYYY-MM-DD HH-MM-SS` inside the
+chosen folder. The app remembers that parent for the entry during the session.
+If the name is taken, the app appends ` (2)`, ` (3)` and so on. The history
+records the exact folder for each save. A review without masked copies creates
+no save folder. Earlier exports remain in place.
 
 **Review complete** opens on "Reviewed files". It lists every file in the
 latest save, including files that needed no masking. Those rows have no copy
@@ -862,7 +864,7 @@ dropped.
 
 A saved entry stays a draft with exports. In review the button reads "Save
 again", the method can be switched between pseudonymisation and anonymisation, and
-each save creates a new copy. Same-named copies in a folder are numbered.
+each save creates a new folder for its copies. Same-named files within one save are numbered.
 Expand "Earlier saves" below the latest save to see the time,
 method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the

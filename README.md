@@ -28,7 +28,7 @@ Under **Settings → General → App updates**, you can also turn on **Check for
 1. **Add a document or paste text.** Drop files or a folder into unname. For a short message, switch to **Text** and paste it to see the result as you type.
 2. **Choose what to hide.** With **Pseudonymisation**, unname replaces details with codes or invented names that it can match to the originals later. With **Anonymisation**, it replaces details permanently with placeholders or dots, or removes them.
 3. **Review the result.** When processing finishes, **Review** opens automatically. Choose what to mask or keep. Select anything unname missed to mask it yourself. Unanswered questions are masked when you save.
-4. **Save a copy or copy the text.** Select **Open folder** to find your files in a folder named for the day, such as `unname 2026-03-09`. Go up one level to **Exports** to see other days. To choose a different location, select **Save to another folder …** during review.
+4. **Save a copy or copy the text.** Select **Open folder** to see just the files you saved together. Each save gets its own folder, for example `Exports/unname 2026-03-09/16-23-40`. With **Save to another folder …**, unname creates a new dated subfolder in the location you choose.
 
 If you used codes, paste the reply into unname to put the original details back. This works while the matching entries remain in the local translation table.
 

@@ -10,6 +10,7 @@ import {
 	labelFrom,
 	savedNum,
 	savedLines,
+	lastFolder,
 	lastSaving,
 	methodText,
 	folderShort,
@@ -273,6 +274,23 @@ describe('Export history (draft AS3)', () => {
 		expect(savings(alt)).toHaveLength(1);
 		expect(savings(alt)[0]).toMatchObject({ id: null, folder: alt.output_dir });
 		expect(savings(entry([file('j-1', 'a.pdf', null)]))).toEqual([]);
+	});
+
+	it('never offers an unrelated parent when no masked copies were saved', () => {
+		const unchanged = output({ status: 'unchanged', name: null, masked: 0 });
+		const legacy = entry([file('j-1', 'a.pdf', unchanged)]);
+		expect(lastFolder(legacy)).toBeNull();
+		expect(lastSaving(legacy).folder).toBeNull();
+		const last = history.exports![1];
+		const current = {
+			...history,
+			exports: [
+				history.exports![0],
+				{ ...last, files: [{ ...last.files![0], output: unchanged, path: null }] }
+			]
+		};
+		expect(lastFolder(current)).toBeNull();
+		expect(savings(current).map((save) => save.folder)).toEqual([null, '/Daten/alt']);
 	});
 
 	it('provides restore while a save was reversible', () => {

@@ -52,6 +52,7 @@
 	const row =
 		'flex min-w-0 flex-1 items-center gap-3.5 py-4.25 text-left short:py-3.25 @max-[42rem]:gap-2.5';
 	const status = $derived.by(() => {
+		if (!copies.length) return total;
 		if (!batch) return codes ? t('saved.withCodes') : methodText(saving.masking, t);
 		if (!codes || saving.files.some((file) => file.output.redacted_areas)) return total;
 		return t('saved.codes', { n: copies.reduce((sum, line) => sum + line.masked, 0) });

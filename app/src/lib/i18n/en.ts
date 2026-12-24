@@ -43,7 +43,7 @@ export const en: Record<MessageKey, Message> = {
 	'help.restore.view':
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
 	'help.saved.originals':
-		'Your originals stay unchanged. unname saves masked files as new copies. Choose “Open folder” to find them.',
+		'Your originals stay unchanged. Each save puts the masked copies in a new folder. Choose “Open folder” to go there.',
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
@@ -731,7 +731,7 @@ export const en: Record<MessageKey, Message> = {
 	},
 
 	// saved
-	'save.dialog': 'Choose a folder for the protected files',
+	'save.dialog': 'Choose where to create a new folder for the protected files',
 	'save.other': 'Save to another folder …',
 	'save.running': 'Saving …',
 	'save.locked.running': 'Saving is possible as soon as detection has finished.',
@@ -810,7 +810,7 @@ export const en: Record<MessageKey, Message> = {
 		'The original has changed since it was first loaded. Your decisions only still apply where the spots stayed the same.',
 	'saved.sinceSaving': 'Changed since saving',
 	'saved.sinceSaving.text':
-		'The files in the target folder show the saved version. “Save again” creates a new copy and keeps the earlier one.',
+		'The files in the folder show the saved version. “Save again” puts the new copies in a separate folder and keeps the earlier files.',
 	'saved.earlier': 'Earlier saves',
 	'saved.report.short': 'Review report',
 	'saved.openFolder.short': 'Open folder',

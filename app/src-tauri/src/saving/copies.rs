@@ -148,16 +148,29 @@ impl Selection {
     }
 }
 
-/// A bookmark can follow a moved folder. App-managed exports need no bookmark.
+/// A custom save uses its parent folder's grant. Legacy saves are themselves
+/// the dialog target, and app-managed exports need no bookmark.
 pub fn with_folder<T>(app: &AppHandle, folder: &Path, work: impl FnOnce(&Path) -> T) -> T {
-    let bookmarks = app.state::<SecurityScopedBookmarks>();
-    if let Ok(resolved) = bookmarks.restore(folder) {
-        let result = work(&resolved);
-        let _ = bookmarks.release(folder);
-        result
-    } else {
-        work(folder)
+    with_bookmark(&app.state::<SecurityScopedBookmarks>(), folder, work)
+}
+
+fn with_bookmark<T>(
+    bookmarks: &SecurityScopedBookmarks,
+    folder: &Path,
+    work: impl FnOnce(&Path) -> T,
+) -> T {
+    let parent = super::save_parent(folder).map(|key| (key, folder.file_name()));
+    for (key, child) in std::iter::once((folder, None)).chain(parent) {
+        if let Ok(mut resolved) = bookmarks.restore(key) {
+            if let Some(name) = child {
+                resolved.push(name);
+            }
+            let result = work(&resolved);
+            let _ = bookmarks.release(key);
+            return result;
+        }
     }
+    work(folder)
 }
 
 impl Copy {
@@ -351,6 +364,28 @@ mod tests {
         assert_eq!(single.files.len(), 1);
         assert_eq!(single.files[0].name, "Karte (2).pdf");
         assert_eq!(select(Some("latest"), None).unwrap().files.len(), 2);
+    }
+
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    #[test]
+    fn a_reopened_parent_bookmark_keeps_the_save_subfolder() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("app-data");
+        let parent = root.path().join("chosen");
+        fs::create_dir(&parent).unwrap();
+        let folder = parent.join("unname 2026-03-09 16-23-40 (2)");
+        fs::create_dir(&folder).unwrap();
+        SecurityScopedBookmarks::new(&data)
+            .unwrap()
+            .remember_dialog_target(&parent)
+            .unwrap();
+        let bookmarks = SecurityScopedBookmarks::new(&data).unwrap();
+        for path in [&parent, &folder] {
+            assert_eq!(
+                with_bookmark(&bookmarks, path, Path::to_owned),
+                fs::canonicalize(path).unwrap()
+            );
+        }
     }
 
     #[test]

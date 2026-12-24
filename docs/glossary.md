@@ -81,7 +81,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Führerscheinnummer | driver's license number | |
 | Ausgabe | output | |
 | Ordner | folder | |
-| Exportordner | export folder | The daily folder for saved copies. |
+| Exportordner | export folder | Contains the masked copies from one save. |
 | Ersatz | replacement | What appears in place of a masked value. |
 | Textmodus | text mode | |
 | Feldbezeichnung | field label | The name of a form field or table column ("Kundennummer"); its value stands after or below it. |

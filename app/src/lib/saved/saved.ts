@@ -21,6 +21,16 @@ export interface Saving {
 	files: { id: string; name: string; output: FileOutput; path: string | null }[];
 }
 
+// A review with no masked copies still records the parent in its export
+// metadata. Opening it would show the files from unrelated saves.
+function outputFolder(
+	directory: string | null | undefined,
+	files?: readonly { output?: FileOutput | null }[] | null
+): string | null {
+	if (files?.length && files.every((file) => file.output?.status === 'unchanged')) return null;
+	return directory ?? null;
+}
+
 /** All saves, newest first. Legacy entries have at most one. */
 export function savings(entry: Entry): Saving[] {
 	const history = entry.exports ?? [];
@@ -29,7 +39,7 @@ export function savings(entry: Entry): Saving[] {
 			id: saving.id,
 			time: saving.saved_at,
 			masking: saving.masking,
-			folder: saving.directory,
+			folder: outputFolder(saving.directory, saving.files),
 			files: (saving.files ?? []).map((file) => ({
 				id: file.file_id,
 				name: file.name,
@@ -49,15 +59,18 @@ export function savings(entry: Entry): Saving[] {
 			id: null,
 			time: entry.saved_at ?? null,
 			masking: entry.masking,
-			folder: entry.output_dir ?? null,
+			folder: outputFolder(entry.output_dir, files),
 			files
 		}
 	];
 }
 
 /** Read the latest folder without building every export's file list for history rows. */
-export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir'>): string | null {
-	return entry.exports?.at(-1)?.directory ?? entry.output_dir ?? null;
+export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir' | 'files'>): string | null {
+	const last = entry.exports?.at(-1);
+	return last
+		? outputFolder(last.directory, last.files)
+		: outputFolder(entry.output_dir, entry.files);
 }
 
 /** The most recent save – or an empty placeholder if nothing is saved yet. */

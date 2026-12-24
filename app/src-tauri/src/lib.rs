@@ -129,8 +129,8 @@ async fn submit_inputs(
 /// shell checks and publishes without collisions in the target folder.
 ///
 /// `request` is the body for `POST /entries/{id}/save` (masking, review state
-/// per file, confirmation). The shell uses the daily export folder or a
-/// directory chosen in the system dialog. `None` means cancelled.
+/// per file, confirmation). The shell publishes each save in a new subfolder.
+/// `None` means the folder picker was cancelled.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn save_entry(

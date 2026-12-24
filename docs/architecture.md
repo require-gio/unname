@@ -80,7 +80,7 @@ retains. Exported copies are ordinary documents that users can open and share.
 | Settings | settings store | no personal data |
 | Audit | SQLite | metadata only: no original values, no excerpts |
 | Job working folders | `job-temp.noindex` in the caches directory | cache only; may disappear at any time |
-| Exported copies | `Exports/unname YYYY-MM-DD` in local app data or a user-selected folder | ordinary files in the chosen format, independent of history retention |
+| Exported copies | `Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data or `unname YYYY-MM-DD HH-MM-SS` under a selected parent | One folder per save, independent of history retention |
 | Downloads from completed reviews | System Downloads folder | A verified masked file or a ZIP of the masked copies in one save |
 
 For file opening and downloads, the webview sends entry, export and file IDs.

@@ -1067,9 +1067,9 @@ const IRREVERSIBLE = {
 	anonymize: false
 };
 
-const DAILY_FOLDER =
-	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-03-09';
-const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt';
+const SAVE_FOLDER =
+	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-12-24/11-09-00';
+const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt/unname 2026-12-24 11-09-00';
 
 function savedFile(file: File, method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	// Scans and images keep their original format.
@@ -1138,7 +1138,7 @@ function report(method: 'reversible' | 'irreversible') {
 async function saveHarness(
 	context: Parameters<typeof harness>[0],
 	method: 'reversible' | 'irreversible',
-	directory = DAILY_FOLDER
+	directory = SAVE_FOLDER
 ) {
 	const status = { saved: false };
 	const saved = savedEntry(method, directory);
@@ -1247,7 +1247,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await expect(
 		page.getByRole('heading', { name: 'Prüfung abgeschlossen', level: 1 })
 	).toBeVisible();
-	await expect(page.getByText(/Exports › unname 2026-03-09/)).toBeVisible();
+	await expect(page.getByText('Exports › unname 2026-12-24 › 11-09-00')).toBeVisible();
 	await expect(page.getByText(/Originale.*unverändert/)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
 	const originals = page
@@ -1282,7 +1282,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await page.getByRole('button', { name: 'Ordner öffnen' }).click();
 	await expect
 		.poll(() => capture.commands.find((command) => command.command === 'reveal_export')?.args)
-		.toEqual({ path: DAILY_FOLDER });
+		.toEqual({ path: SAVE_FOLDER });
 
 	// The history marks the entry as completed; the label stays in the “Saved” view.
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText('3 Dateien');
@@ -1299,7 +1299,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(storageCall(capture)?.choose).toBe(true);
-	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
+	await expect(page.getByText('Kunden › geschützt › unname 2026-12-24 11-09-00')).toBeVisible();
 	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
 
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
@@ -1962,7 +1962,7 @@ test('Save again goes straight through after switching to absolute anonymisation
 		entries: () => [saved],
 		save: {
 			entry: saved,
-			directory: '/Users/test/Dokumente/Kunden/geschützt',
+			directory: CUSTOM_FOLDER,
 			files: [],
 			unchanged: [],
 			committed_mappings: 0
@@ -1991,8 +1991,8 @@ test('Save again goes straight through after switching to absolute anonymisation
 		masking: { method: 'irreversible', anonymize: true },
 		confirm_irreversible: true
 	});
-	// After restart the folder dialog starts at the last saved directory.
-	expect(storageCall(capture)?.lastDirectory).toBe('/Users/test/Dokumente/Kunden/geschützt');
+	// The shell derives the picker parent from the previous publication.
+	expect(storageCall(capture)?.lastDirectory).toBe(CUSTOM_FOLDER);
 });
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {

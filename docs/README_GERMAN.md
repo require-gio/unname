@@ -28,7 +28,7 @@ Unter **Einstellungen → Allgemein → App-Updates** können Sie **Beim Start n
 1. **Dokument hinzufügen oder Text einfügen.** Ziehen Sie Dateien oder einen ganzen Ordner in unname. Für eine kurze Nachricht wechseln Sie zu **Text**. Dort sehen Sie schon beim Schreiben, wie das Ergebnis aussieht.
 2. **Maskierung wählen.** Bei der **Pseudonymisierung** ersetzt unname Angaben durch Codes oder erfundene Namen. Damit können Sie die ursprünglichen Angaben später wiederherstellen. Bei der **Anonymisierung** können Sie Angaben dauerhaft durch Platzhalter oder Punkte ersetzen oder ganz entfernen.
 3. **Ergebnis prüfen.** Sobald die Erkennung abgeschlossen ist, öffnet sich die Ansicht **Prüfen** automatisch. Entscheiden Sie, was unname maskieren oder behalten soll. Übersehene Stellen können Sie selbst markieren. Lassen Sie eine Frage offen, maskiert unname die betreffende Stelle beim Speichern.
-4. **Kopie speichern oder Text kopieren.** Mit **Ordner öffnen** gelangen Sie zum Ordner für den jeweiligen Tag, zum Beispiel `unname 2026-03-09`. Eine Ebene höher finden Sie unter **Exports** die Ordner der anderen Tage. Beim Prüfen können Sie mit **In anderen Ordner speichern …** den Speicherort selbst wählen.
+4. **Kopie speichern oder Text kopieren.** Mit **Ordner öffnen** sehen Sie nur die Dateien, die Sie zusammen gespeichert haben. Jede Speicherung erhält einen eigenen Ordner, zum Beispiel `Exports/unname 2026-03-09/16-23-40`. Wenn Sie **In anderen Ordner speichern …** wählen, legt unname dort einen neuen Unterordner mit Datum und Uhrzeit an.
 
 Haben Sie Codes verwendet? Fügen Sie die Antwort in unname ein, um die ursprünglichen Angaben wieder einzusetzen. Das funktioniert, solange die Zuordnungen in der lokalen Übersetzungstabelle vorhanden sind.
 

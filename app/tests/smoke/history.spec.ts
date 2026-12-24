@@ -100,7 +100,7 @@ test('completed documents open the latest export folder directly from history', 
 	context,
 	page
 }) => {
-	const latest = '/Users/test/Dokumente/Kunden/geschützt';
+	const latest = '/Users/test/Dokumente/Kunden/geschützt/unname 2026-12-24 11-09-00 (2)';
 	const legacy = '/Users/test/Dokumente/Archiv';
 	const list = [
 		entry({
@@ -111,7 +111,15 @@ test('completed documents open the latest export folder directly from history', 
 		}),
 		entry({ id: 'legacy', display_ref: ref(1), status: 'saved', output_dir: legacy }),
 		entry({ id: 'missing', display_ref: ref(2), status: 'saved' }),
-		entry({ id: 'text', display_ref: ref(3), kind: 'text', status: 'copied' })
+		entry({ id: 'text', display_ref: ref(3), kind: 'text', status: 'copied' }),
+		entry({
+			id: 'unchanged',
+			display_ref: ref(4),
+			status: 'saved',
+			exports: [
+				{ directory: '/Users/test/Dokumente/Kunden', files: [{ output: { status: 'unchanged' } }] }
+			]
+		})
 	];
 	const { capture } = await harness(context, { entries: () => list });
 	await open(page, '/history?view=completed');

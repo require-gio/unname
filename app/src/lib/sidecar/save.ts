@@ -4,9 +4,8 @@ import type { Entry, SaveEntryRequest } from './api.gen.js';
 /**
  * Save via the shell.
  *
- * The shell chooses the daily export folder or a user-selected directory.
- * It checks each file provided by the sidecar and publishes
- * them without collisions (`app/src-tauri/src/saving.rs`).
+ * The shell checks each staged file and publishes the batch in its own
+ * folder under the day's exports or a user-selected parent.
  */
 
 /** Error reported by the shell on failed save. */

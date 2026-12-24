@@ -52,7 +52,7 @@ export const de = {
 	'help.restore.view':
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert. Weitere Antworten lassen sich jederzeit hier einfügen.',
 	'help.saved.originals':
-		'Die Originale bleiben unverändert. unname speichert maskierte Dateien als neue Kopien. Mit „Ordner öffnen“ finden Sie die Kopien.',
+		'Die Originale bleiben unverändert. Bei jedem Speichern legt unname einen eigenen Ordner für die maskierten Kopien an. Mit „Ordner öffnen“ gelangen Sie direkt dorthin.',
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
 
@@ -768,7 +768,7 @@ export const de = {
 	},
 
 	// saved
-	'save.dialog': 'Ordner für die geschützten Dateien wählen',
+	'save.dialog': 'Speicherort für den neuen Ordner mit den geschützten Dateien wählen',
 	'save.other': 'In anderen Ordner speichern …',
 	'save.running': 'Wird gespeichert …',
 	'save.locked.running': 'Speichern geht, sobald die Erkennung fertig ist.',
@@ -857,7 +857,7 @@ export const de = {
 		'Das Original hat sich seit dem ersten Einlesen geändert. Ihre Entscheidungen gelten nur noch, wo die Stellen gleich geblieben sind.',
 	'saved.sinceSaving': 'Seit dem Speichern geändert',
 	'saved.sinceSaving.text':
-		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern“ legt eine neue Kopie an. Die frühere bleibt erhalten.',
+		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern“ legt die neuen Kopien in einem eigenen Ordner ab. Die bisherigen Dateien bleiben erhalten.',
 	'saved.earlier': 'Frühere Speicherungen',
 	'saved.report.short': 'Prüfbericht',
 	'saved.openFolder.short': 'Ordner öffnen',
