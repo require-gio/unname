@@ -179,6 +179,7 @@ export interface Szenario {
 	submit?: unknown;
 	/** Response from the shell for `save_entry`; omitted means cancelled. */
 	save?: unknown;
+	copyError?: 'changed' | 'unavailable';
 	/** Response from the shell for `restore_file`. */
 	restore?: unknown;
 	/**
@@ -221,7 +222,7 @@ export async function harness(
 	});
 
 	await context.addInitScript(
-		({ ready: initial, setup }) => {
+		({ ready: initial, setup, copyError }) => {
 			let ready = initial;
 			const callbacks = new Map<number, (payload: unknown) => void>();
 			const listener = new Map<string, number[]>();
@@ -300,6 +301,10 @@ export async function harness(
 							return (runtime.__restore__ as () => unknown)();
 						case 'save_restored_file':
 							return '/Users/test/Downloads/Zahlungserinnerung_Entwurf_mit_Namen.docx';
+						case 'download_saved_files':
+							if (copyError) return Promise.reject(copyError);
+							return args.fileId ? 'Rechnung_geschützt.pdf' : 'unname 2026-12-24.zip';
+						case 'open_saved_file':
 						case 'open_restored_file':
 							return null;
 						case 'reveal_export':
@@ -373,7 +378,7 @@ export async function harness(
 				);
 			};
 		},
-		{ ready: szenario.ready ?? true, setup: szenario.setup ?? false }
+		{ ready: szenario.ready ?? true, setup: szenario.setup ?? false, copyError: szenario.copyError }
 	);
 
 	await context.addInitScript(

@@ -109,6 +109,9 @@ export interface SavedLine {
 	/** Name of the protected copy, otherwise the original name. */
 	name: string;
 	meta: string;
+	pages: number | null;
+	canAccess: boolean;
+	masked: number;
 	label: Label | null;
 	inventedNames: boolean;
 	/** No masking needed: no copy created. */
@@ -126,36 +129,28 @@ export function savedLines(
 ): SavedLine[] {
 	const saving = asSaving(source);
 	const order = ('kind' in source ? source : entry)?.files ?? [];
-	const numberBy = (id: string) => order.findIndex((file) => file.id === id) + 1;
-	return saving.files.flatMap((file): SavedLine[] => {
-		const output = file.output;
-		if (output.status === 'unchanged') {
-			return [
-				{
-					id: file.id,
-					number: numberBy(file.id),
-					name: file.name,
-					meta: t('saved.unchanged'),
-					label: null,
-					inventedNames: false,
-					unchanged: true
-				}
-			];
-		}
-		const parts = outputNotices(output, t);
-		// For a single file the summary already shows this exact count.
-		if (saving.files.length > 1) parts.unshift(t('masking.places', { n: output.masked ?? 0 }));
-		return [
-			{
-				id: file.id,
-				number: numberBy(file.id),
-				name: output.name ?? file.name,
-				meta: parts.join(', '),
-				label: output.label ? labelFrom(output.label) : null,
-				inventedNames: output.contains_surrogates ?? false,
-				unchanged: false
-			}
-		];
+	const numbers = new Map(order.map((file, index) => [file.id, index + 1]));
+	return saving.files.map((file): SavedLine => {
+		const { output, path } = file;
+		const number = numbers.get(file.id) ?? 0;
+		const unchanged = output.status === 'unchanged';
+		// The shell may have numbered the file to avoid overwriting an earlier save.
+		const name = unchanged ? file.name : path?.split(/[\\/]/).at(-1) || output.name || file.name;
+		const pages = output.rendered_pages || (number ? order[number - 1].pages : null);
+		return {
+			id: file.id,
+			number,
+			name,
+			pages: /\.(pdf|docx|xlsx)$/i.test(name) && pages ? pages : null,
+			masked: output.masked ?? 0,
+			meta: unchanged ? t('saved.unchanged') : outputNotices(output, t).join(', '),
+			canAccess:
+				!unchanged &&
+				!!(saving.folder && path && output.name && output.sha256 && output.size_bytes != null),
+			label: !unchanged && output.label ? labelFrom(output.label) : null,
+			inventedNames: !unchanged && !!output.contains_surrogates,
+			unchanged
+		};
 	});
 }
 

@@ -22,6 +22,10 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Zurück / Rückübersetzen | restore | matches the `/restore/*` API |
 | Verlauf | history | |
 | Gespeichert | saved | |
+| Prüfung abgeschlossen | review complete | Shown after saving a review. |
+| Geprüfte Dateien | reviewed files | Includes files that needed no masking. |
+| Maskierte Kopie | masked copy | The file published by a save. |
+| Downloads-Ordner | Downloads folder | System folder for downloaded copies and ZIP archives. |
 | Erkennung | detection | |
 | personenbezogene Daten | personal data | PII stands for personally identifiable information. |
 | Befund | finding | |

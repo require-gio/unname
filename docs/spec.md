@@ -841,11 +841,20 @@ folder …" opens a folder picker. A chosen folder takes precedence for that
 entry during the session. Help on the Saved screen explains that the originals
 stay unchanged.
 
-**Saved** shows the file list with a label per file (7.3), the counts (masked,
-decided by you, resolved by the local AI, masked when in doubt), "Open folder",
-"Save review report" and "Edit again" – which leads straight into review, even
-after a restart: the draft holds original, extraction and detection, so the
-originals need not be present anymore. Only entries from before drafts and files
+**Review complete** opens on "Reviewed files". It lists every file in the
+latest save, including files that needed no masking. Those rows have no copy
+to open or download. Click a masked filename to open it in the system's default
+viewer, or use "Open folder" to see the saved copies in the file manager.
+"Download" copies a masked file to Downloads. For a batch, the individual
+download buttons keep the file format and "Download all" creates one ZIP.
+The shell checks each copy against its recorded size and checksum. A missing
+or changed file stops the operation. Existing downloads are never overwritten.
+
+The list retains the result labels (7.3) and counts. Expand the summary to
+see how many decisions came from you or the local AI and how many spots were
+masked when in doubt. "Save review report" exports the details.
+"Edit again" leads straight into review, even after a restart. The draft holds
+the original, extraction and detection. Only entries from before drafts and files
 whose saved copy is no longer readable need the original once more ("Choose
 original"); the shell reads it again and reapplies the stored decisions, and if
 a file changed, the view says so. Marks behind the end of a shorter file are
@@ -854,7 +863,7 @@ dropped.
 A saved entry stays a draft with exports. In review the button reads "Save
 again", the method can be switched between pseudonymisation and anonymisation, and
 each save creates a new copy. Same-named copies in a folder are numbered.
-On top is the latest save, below it "Earlier saves" with time,
+Expand "Earlier saves" below the latest save to see the time,
 method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the
@@ -862,8 +871,8 @@ detection of a file no longer matches the settings (languages, second opinion,
 text recognition, detection model), review offers "Detect again" – from the
 saved copy, never by itself; decisions stay where the spots stayed the same,
 marks and corrected boundaries where the text did, whatever the new detection
-finds there. For "Pseudonymisation", the card "Restore an AI answer" follows
-directly. It stays as long as one of the saves was reversible.
+finds there. "Restore AI reply" is a second tab whenever at least one save
+was reversible. File drops for restoration are active only on that tab.
 
 The **review report** appears in the app language and names the masking, the
 derived level, the counts, the residual risk, the label with its technical term,

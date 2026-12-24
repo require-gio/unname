@@ -799,7 +799,34 @@ export const de = {
 		one: 'Eine Datei gespeichert',
 		other: '{n} Dateien gespeichert'
 	},
-	'saved.in': 'in',
+	'saved.complete': 'Prüfung abgeschlossen',
+	'saved.today': '{files} heute um {time} gespeichert',
+	'saved.on': '{files} am {day} um {time} gespeichert',
+	'saved.filesTab': 'Geprüfte Dateien',
+	'saved.restoreTab': 'KI-Antwort zurückübersetzen',
+	'saved.in': 'Gespeichert in',
+	'saved.openFile': 'Maskierte Kopie von „{name}“ im Standardprogramm öffnen',
+	'saved.download': 'Herunterladen',
+	'saved.downloadFile': '„{name}“ in den Downloads-Ordner herunterladen',
+	'saved.downloadAll': 'Alle herunterladen',
+	'saved.downloadZip': 'Alle maskierten Kopien als ZIP im Downloads-Ordner speichern',
+	'saved.downloaded': '„{name}“ im Downloads-Ordner gespeichert.',
+	'saved.downloadError':
+		'Speichern im Downloads-Ordner fehlgeschlagen. Prüfen Sie die Zugriffsrechte und den freien Speicherplatz.',
+	'saved.openError': 'Die Datei ließ sich nicht im Standardprogramm öffnen.',
+	'saved.unavailable':
+		'Die gespeicherte Kopie ist nicht verfügbar. Prüfen Sie den Speicherort oder speichern Sie erneut.',
+	'saved.fileChanged':
+		'Die Kopie hat sich seit der Prüfung geändert. Speichern Sie die geprüfte Fassung erneut.',
+	'saved.pages': { one: '1 Seite', other: '{n} Seiten' },
+	'saved.sheets': { one: '1 Blatt', other: '{n} Blätter' },
+	'saved.codes': { one: 'Eine Stelle mit Codes maskiert', other: '{n} Stellen mit Codes maskiert' },
+	'saved.withCodes': 'Mit Codes pseudonymisiert',
+	'saved.details': 'Details zur Maskierung',
+	'saved.downloadHelp':
+		'„Herunterladen“ speichert eine Kopie im Downloads-Ordner. Mehrere Dateien können Sie zusammen als ZIP herunterladen.',
+	'saved.fileHelp':
+		'Klicken Sie auf den Dateinamen, um die maskierte Kopie im Standardprogramm zu öffnen.',
 	'saved.again': 'Nochmal bearbeiten',
 	'saved.openFolder': 'Ordner öffnen',
 	'saved.folderError': 'Der Ordner ließ sich nicht öffnen.',
@@ -834,8 +861,10 @@ export const de = {
 	'saved.earlier': 'Frühere Speicherungen',
 	'saved.report.short': 'Prüfbericht',
 	'saved.openFolder.short': 'Ordner öffnen',
-	'saved.last': 'zuletzt {time}',
-	'returnPath.eyebrow': 'Jetzt möglich',
+	'returnPath.description':
+		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus den maskierten Dateien ein. unname setzt die ursprünglichen Angaben wieder ein.',
+	'returnPath.example': 'Beispiel anzeigen',
+	'returnPath.exampleReply': 'Bitte senden Sie die Rechnung an {name}.',
 	'returnPath.title': 'Antwort einer KI zurückübersetzen',
 	'returnPath.input': 'Antwort der KI',
 	'returnPath.placeholder': 'Antwort der KI hier einfügen …',

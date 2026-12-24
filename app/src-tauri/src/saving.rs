@@ -38,6 +38,8 @@ use crate::inputs::{self, Part};
 use crate::platform_security::{SecurityScopedBookmarks, SidecarRuntimeDirectories};
 use crate::sidecar::{SidecarConnection, SidecarState};
 
+pub mod copies;
+
 /// The shell remembers this many entries; older ones fall out.
 const MAX_ENTRIES: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
@@ -431,6 +433,10 @@ async fn post_json(
         .send()
         .await
         .map_err(|error| SaveFailure::new("not_ready", format!("nicht erreichbar: {error}")))?;
+    read_response(response).await
+}
+
+async fn read_response(response: reqwest::Response) -> Result<Value, SaveFailure> {
     let status = response.status();
     if response.content_length().unwrap_or(0) > MAX_RESPONSE_BYTES as u64 {
         return Err(SaveFailure::new("save_failed", "unerwartet große Antwort"));
@@ -649,6 +655,14 @@ fn publish_unique(
     if sha256_file(temporary.path())? != expected_hash {
         return Err("SHA-256 der Kopie im Zielordner stimmt nicht.".to_string());
     }
+    persist_unique(temporary, directory, name)
+}
+
+fn persist_unique(
+    mut temporary: tempfile::NamedTempFile,
+    directory: &Path,
+    name: &str,
+) -> Result<PathBuf, String> {
     for number in 1..=MAX_DUPLICATES {
         let candidate = directory.join(numbered(name, number));
         match temporary.persist_noclobber(&candidate) {

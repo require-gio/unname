@@ -81,6 +81,13 @@ retains. Exported copies are ordinary documents that users can open and share.
 | Audit | SQLite | metadata only: no original values, no excerpts |
 | Job working folders | `job-temp.noindex` in the caches directory | cache only; may disappear at any time |
 | Exported copies | `Exports/unname YYYY-MM-DD` in local app data or a user-selected folder | ordinary files in the chosen format, independent of history retention |
+| Downloads from completed reviews | System Downloads folder | A verified masked file or a ZIP of the masked copies in one save |
+
+For file opening and downloads, the webview sends entry, export and file IDs.
+The shell resolves the latest save from the local sidecar, reopens a selected
+folder through its bookmark and checks the published files against the saved
+size and SHA-256. A batch download publishes the archive only after every
+member passes. These actions leave the draft and export history unchanged.
 
 ### Vault: determinism without storage
 
@@ -203,7 +210,7 @@ Rules that keep the view honest:
 | `unname-vision-ocr` | Text recognition with Apple Vision, one process per page, bytes in and JSON out. See [vision-ocr/README.md](../vision-ocr/README.md). |
 | `org.unname.desktop.download` | Sandboxed XPC service for model downloads and GitHub Releases. Checks HTTPS, host and redirects; the shell checks size and SHA-256. See [download-xpc/README.md](../download-xpc/README.md). |
 | `org.unname.desktop.install` | Separate XPC service outside the app sandbox, running as the same user. It accepts a file descriptor from its enclosing app, verifies the release signature and swaps only that app. |
-| Sandbox entitlements | The app has `network.client` (WKWebView needs it) but no `network.server`. Document helpers inherit the sandbox. |
+| Sandbox entitlements | The app has `network.client` for WKWebView, access to user-selected files and `files.downloads.read-write` for Downloads. It has no `network.server`. Document helpers inherit the sandbox. |
 | Name detection | GLiNER on ONNX Runtime with its own runner (`detection/gliner_onnx.py`), CPU only, no PyTorch at runtime. |
 | Frozen sidecar | On macOS a PyInstaller onedir folder in `Contents/Resources/presidio-sidecar` (a onefile bootloader cannot start in the App Sandbox); on Windows a onefile binary next to `unname.exe`. In a release only the bundled sidecar and its `assets/` from the signed package count. |
 

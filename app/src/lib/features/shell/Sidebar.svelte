@@ -6,7 +6,6 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { coachmark } from '#lib/ui/coachmark.svelte.js';
-	import { returnPath } from '#lib/saved/saved.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
@@ -84,13 +83,9 @@
 	const number = $derived(
 		page.route.id === '/(app)/entry/[id]/restore'
 			? 2
-			: onStart ||
-				  page.route.id === '/(app)/entry/[id]/review' ||
-				  (saved && returnPath(saved) === 'restore')
+			: onStart || page.route.id === '/(app)/entry/[id]/review' || saved
 				? 4
-				: saved
-					? 2
-					: 1
+				: 1
 	);
 </script>
 

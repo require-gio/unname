@@ -101,3 +101,22 @@ export function saveTextFile(title: string, name: string, content: string): Prom
 export function openFolder(path: string): Promise<void> {
 	return invoke<void>('reveal_export', { path: path });
 }
+
+/** Only IDs cross this boundary. The shell checks the published copy against the export. */
+export function openMaskedFile(
+	entryId: string,
+	exportId: string | null,
+	fileId: string
+): Promise<void> {
+	return invoke('open_saved_file', { entryId, exportId, fileId });
+}
+
+/** A null file ID selects all masked copies. Returns the actual, collision-free name. */
+export function downloadMaskedFiles(
+	entryId: string,
+	exportId: string | null,
+	fileId: string | null,
+	tag: string
+): Promise<string> {
+	return invoke('download_saved_files', { entryId, exportId, fileId, tag });
+}

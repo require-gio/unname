@@ -77,7 +77,7 @@
 		<p role="alert" class="text-lead text-red-ink">{t('entry.error')}</p>
 	</div>
 {:else if entry?.kind === 'documents' && entry.status === 'saved'}
-	<SavedView {entry} />
+	{#key entry.id}<SavedView {entry} />{/key}
 {:else if entry?.kind === 'documents'}
 	<DetectionView />
 {:else if entry}
