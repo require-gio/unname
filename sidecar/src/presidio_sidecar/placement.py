@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Any, Final, Protocol
 
 import fitz
@@ -63,6 +64,13 @@ _BASELINE_SHIFT: Final = 0.35
 #: readable (white UI text, light text on dark logo); the code is then set
 #: to black.
 _MAX_TEXT_LUMINANCE: Final = 0.6
+#: How far a baseline may miss the box of its line, for rounding.
+_BASELINE_TOLERANCE: Final = 0.5
+#: Characters missing in the Base-14 fonts that have a plain twin. An invented phone number
+#: keeps them from the original, where Word sets them to avoid a line break.
+_PLAIN_CHARACTERS: Final = str.maketrans(
+    {"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2007": " ", "\u2009": " ", "\u202f": " "}
+)
 
 _BLACK: Final = (0.0, 0.0, 0.0)
 
@@ -366,6 +374,8 @@ def plan_replacements(
             )
         if text_rect is not None:
             baseline = style.baseline if style is not None else None
+            if baseline is None or not _has_baseline(text_rect, baseline):
+                baseline = _baseline(text_rect, size)
             on_page = _seen(text_rect, -turn % 360)
             plans.append(
                 PlannedReplacement(
@@ -373,7 +383,7 @@ def plan_replacements(
                     removal,
                     on_page,
                     size,
-                    baseline=_baseline(text_rect, size) if baseline is None else baseline,
+                    baseline=baseline,
                     font=font,
                     bold=bold,
                     color=_text_color(item, style),
@@ -399,19 +409,29 @@ def plan_replacements(
 def _style_for(rect: fitz.Rect, turn: int, styles: Sequence[TextStyle]) -> TextStyle | None:
     """First (leftmost) text span on the line that intersects the position.
 
-    The box of a slanted line, such as a watermark, covers other lines as well. It only
-    counts if there is no other.
+    The box of a slanted line, such as a watermark, covers other lines as well. So does a
+    large initial, whose baseline is that of a line further down. They only count if there
+    is no other.
     """
 
     hits = [
-        (style.baseline is None, max(box.x0, rect.x0), position)
+        (
+            style.baseline is None or not _has_baseline(rect, style.baseline),
+            style.baseline is None,
+            max(box.x0, rect.x0),
+            position,
+        )
         for position, style in enumerate(styles)
         if style.turn == turn
         and same_line(box := _seen(fitz.Rect(style.rect), turn), rect)
         and box.x0 < rect.x1
         and rect.x0 < box.x1
     ]
-    return styles[min(hits)[2]] if hits else None
+    return styles[min(hits)[-1]] if hits else None
+
+
+def _has_baseline(rect: fitz.Rect, baseline: float) -> bool:
+    return rect.y0 - _BASELINE_TOLERANCE <= baseline <= rect.y1 + _BASELINE_TOLERANCE
 
 
 def _text_color(item: Replaceable, style: TextStyle | None) -> tuple[float, float, float]:
@@ -422,12 +442,52 @@ def _text_color(item: Replaceable, style: TextStyle | None) -> tuple[float, floa
     return (red, green, blue)
 
 
+@cache
+def _font(fontname: str) -> fitz.Font:
+    return fitz.Font(fontname)
+
+
 def pdf_text_width(text: str, fontname: str, size: float) -> float:
     # get_text_length can skip the letter after an umlaut by advancing a
     # Python string index by the UTF-8 byte count. Font measures each glyph.
     if text.isascii():
         return fitz.get_text_length(text, fontname, size)
-    return fitz.Font(fontname).text_length(text, fontsize=size)
+    return _font(fontname).text_length(text, fontsize=size)
+
+
+def plain_text(text: str) -> str:
+    """The text with ordinary hyphens and spaces, which every font has."""
+
+    return text.translate(_PLAIN_CHARACTERS)
+
+
+def has_glyphs(text: str, fontname: str) -> bool:
+    """Whether the font can write each character of the text."""
+
+    return text.isascii() or all(_font(fontname).has_glyph(ord(char)) for char in text)
+
+
+def insert_text(
+    target: fitz.Page | fitz.Shape,
+    origin: Sequence[float],
+    text: str,
+    *,
+    fontname: str,
+    **options: Any,
+) -> None:
+    """Writes a text with a Base-14 font, including characters outside of Latin-1.
+
+    PyMuPDF only writes those with an embedded font. Otherwise, they become dots, like the
+    apostrophe in "[Driver’s license number]". A ``Shape`` collects many texts for one page,
+    which would otherwise be read again for each of them.
+    """
+
+    if any(ord(char) > 0xFF for char in text) and has_glyphs(text, fontname):
+        embedded = f"{fontname}-embedded"
+        page = target.page if isinstance(target, fitz.Shape) else target
+        page.insert_font(fontname=embedded, fontbuffer=_font(fontname).buffer)
+        fontname = embedded
+    target.insert_text(origin, text, fontname=fontname, **options)
 
 
 def _slot(
@@ -443,7 +503,7 @@ def _slot(
         unit_width = pdf_text_width(item.replacement, fontname, 1.0)
     except (ValueError, RuntimeError):
         return None, 0.0
-    if unit_width <= 0:
+    if unit_width <= 0 or not has_glyphs(item.replacement, fontname):
         return None, 0.0
     # Free space on the line: up to the next remaining word or code token.
     left = bounds.x0 + PDF_TEXT_GAP
@@ -456,8 +516,9 @@ def _slot(
             left = max(left, other.x1 + PDF_TEXT_GAP)
         else:
             right = min(right, other.x0 - PDF_TEXT_GAP)
-    left = min(left, rect.x0)
-    right = max(right, rect.x1)
+    # A word can be cut off by the edge of the page. Its replacement must not be.
+    left = max(min(left, rect.x0), bounds.x0)
+    right = min(max(right, rect.x1), bounds.x1)
     wanted = style.size if style is not None else min(item.font_size, rect.height * 0.75)
     size = min(wanted, (right - left) / unit_width)
     if size < PDF_MIN_DRAWN_FONT_SIZE:
@@ -550,8 +611,11 @@ __all__ = [
     "Replaceable",
     "TextStyle",
     "font_class",
+    "has_glyphs",
+    "insert_text",
     "page_styles",
     "placement_out",
+    "plain_text",
     "plan_replacements",
     "same_line",
     "untouched_words",

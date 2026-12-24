@@ -24,10 +24,11 @@ where new ink is present.
 from __future__ import annotations
 
 import io
+import random
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, ImageChops
 
+from presidio_sidecar import exporting
 from presidio_sidecar.app import create_app
 from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
@@ -59,6 +61,7 @@ from presidio_sidecar.exporting import (
 from presidio_sidecar.extraction import DocumentExtractor, OcrWord, TextSegment
 from presidio_sidecar.jobs import JobManager
 from presidio_sidecar.profiles import Profile, load_profiles
+from presidio_sidecar.redactions import RedactionArea, plan_redactions
 from presidio_sidecar.rendering import render_result_image_png
 from presidio_sidecar.restore import candidates
 from presidio_sidecar.services import PhaseOneServices
@@ -431,6 +434,70 @@ def test_every_code_is_in_the_text_layer_exactly_as_often_as_drawn(
     assert not list(tmp_path.glob("*.pdf"))
 
 
+def test_unreadable_code_becomes_a_bar_if_an_area_was_drawn(
+    corpus: dict[str, Path],  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    # Only a picture can show what the user drew, so the scan is not saved as text.
+    path = corpus["scan.pdf"]
+    ocr = SeeingOcr(path)
+    document = _extract(path, ocr=ocr)
+    processing = _processing(document.text, _spans(document.text, VALUES))
+    placements = plan_placements(
+        document, document.text, processing, lambda page: pdf_page_geometry(path, page)
+    )
+    # The OCR overlooks the first code and reads the others.
+    unread, *ocr.codes = _code_boxes(placements)
+    areas = (RedactionArea(page=0, x0=0.1, y0=0.9, x1=0.3, y1=0.93),)
+    drawn = replace(processing, redactions=plan_redactions(areas, document, path))
+    seen, recognize = [], ocr.recognize
+
+    def counted(image: Image.Image, *, languages: tuple[str, ...]) -> tuple[OcrWord, ...]:
+        seen.append((image.size, image.tobytes()))
+        return recognize(image, languages=languages)
+
+    ocr.recognize = counted
+    result = export_processed_document(
+        path,
+        tmp_path / "scan.pdf",
+        document=document,
+        source_text=document.text,
+        processing=drawn,
+        ocr_backend=ocr,
+        pdf_ocr_dpi=150,
+    )
+    assert result.verification.blackened_texts == 1
+    assert result.verification.picture_pages == 0
+    with fitz.open(result.path) as saved:
+        text, pixels = saved[0].get_text(), saved[0].get_pixmap(dpi=72, alpha=False)
+    code, (x0, y0, x1, y1) = unread
+    assert code not in text
+    assert all(other in text for other, _box in ocr.codes)
+    assert not any(value in text for value in VALUES)
+    assert pixels.pixel(int((x0 + x1) / 2), int((y0 + y1) / 2)) == (0, 0, 0)
+    # A picture is only read again if it has changed.
+    assert len(seen) == len(set(seen))
+
+
+def test_scan_can_be_saved_without_a_text_layer(
+    corpus: dict[str, Path],  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_document: fitz.Document, words: list[Any], codes: list[Any]) -> None:
+        if words or codes:
+            raise RuntimeError
+
+    monkeypatch.setattr(exporting, "_insert_text_layer", broken)
+    _document, placements, target, _ocr, result = _scan_export(corpus["scan.pdf"], tmp_path)
+    # The codes are part of the picture, and the OCR reads each of them there.
+    assert result.verification.readback_checked == len(placements) == len(VALUES) + 1
+    assert result.verification.text_layer_words == 0
+    with fitz.open(target) as saved:
+        assert saved[0].get_text().strip() == ""
+        assert len(saved[0].get_images()) == 1
+
+
 def test_mixed_pdf_gets_a_text_layer_only_on_the_scan_page(
     corpus: dict[str, Path],  # noqa: F811
     tmp_path: Path,
@@ -745,3 +812,68 @@ def test_unreadable_image_code_falls_back_to_text_and_says_so(tmp_path: Path) ->
         assert [item.name for item in Path(staged["path"]).parent.iterdir()] == [
             "foto_geschützt.txt"
         ]
+
+
+#: Right below the name in :func:`_red_image`, where its place still has some padding.
+_DRAWN = {"page": 0, "x0": 0.5, "y0": 46 / 80, "x1": 0.95, "y1": 0.9}
+
+
+def _save_drawn(api: _Api, entry: str, job: str, masking: dict[str, Any]) -> dict[str, Any]:
+    response = api.client.post(
+        f"/entries/{entry}/save",
+        headers=AUTH,
+        json={
+            "masking": masking,
+            "files": [{"file_id": job, "review": {"redactions": [_DRAWN]}}],
+            "confirm_irreversible": True,
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.parametrize("suffix", [".png", ".jpg"])
+def test_drawn_area_may_touch_a_removed_word_of_an_image(tmp_path: Path, suffix: str) -> None:
+    path, ocr = _red_image(tmp_path / f"foto{suffix}")
+    for api in _harness(tmp_path, ocr):
+        entry, job = _submit(api, path, "image/png" if suffix == ".png" else "image/jpeg")
+        saved = _save_drawn(api, entry, job, {**PLACEHOLDER, "style": "remove"})
+        assert saved["entry"]["files"][0]["output"]["format"] == suffix[1:]
+        with Image.open(saved["staged"][0]["path"]) as protected:
+            pixels = protected.convert("RGB")
+        assert max(pixels.getpixel((300, 60))) <= 24
+        # One color is left where the name was.
+        assert all(low >= high - 24 for low, high in pixels.crop((94, 24, 246, 40)).getextrema())
+
+
+def test_unreadable_image_code_becomes_a_bar_if_an_area_was_drawn(tmp_path: Path) -> None:
+    # Only a picture can show what the user drew, so it is not saved as text.
+    path, ocr = _red_image(tmp_path / "foto.png")
+    ocr.readback = "PERS0N"
+    for api in _harness(tmp_path, ocr):
+        entry, job = _submit(api, path, "image/png")
+        saved = _save_drawn(api, entry, job, CODES)
+        output = saved["entry"]["files"][0]["output"]
+        assert (output["format"], output["saved_as_text"]) == ("png", False)
+        assert (output["readback_failed"], output["blackened_codes"]) == (False, 1)
+        note = api.services.diagnostics.entries()[-1]
+        assert (note.category, note.details) == ("export_fallback", {"codes": 1})
+        with Image.open(saved["staged"][0]["path"]) as protected:
+            pixels = protected.convert("RGB")
+        for x, y in ((95, 24), (170, 33), (245, 42), (300, 60)):
+            assert pixels.getpixel((x, y)) == (0, 0, 0)
+        # The rest of the picture stays.
+        assert pixels.getpixel((50, 30)) == (190, 30, 30)
+
+
+def test_photo_with_much_detail_stays_a_photo(tmp_path: Path) -> None:
+    path, size = tmp_path / "foto.jpg", (1000, 700)
+    noise = random.Random(1).randbytes(size[0] * size[1] * 3)
+    Image.frombytes("RGB", size, noise).save(path, quality=100, subsampling=0)
+    ocr = ReadingImageOcr(size, (OcrWord("MUSTERMANN", 90, 20, 260, 40, (1, 1, 1, 1), 0.95),))
+    for api in _harness(tmp_path, ocr):
+        entry, job = _submit(api, path, "image/jpeg")
+        (placement,) = _apply(api, job, CODES)["placements"]
+        ocr.readback = placement["text"]["value"]
+        saved = _save(api, entry, CODES)
+        assert saved["entry"]["files"][0]["output"]["format"] == "jpg"

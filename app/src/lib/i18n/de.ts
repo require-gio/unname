@@ -776,8 +776,6 @@ export const de = {
 	'save.locked.expired': 'Erst die abgelaufenen Originale neu einlesen.',
 	'save.locked.unavailable': 'Erst für die nicht mehr lesbaren Dateien das Original auswählen.',
 	'save.error': 'Speichern hat nicht geklappt. Es wurde nichts gespeichert.',
-	'save.error.pdf':
-		'Die geschützte Kopie von »{name}« hat die PDF-Prüfung nicht bestanden. Es wurde nichts exportiert. Ihre Änderungen bleiben erhalten.',
 	'save.error.export': '»{name}« ließ sich nicht sicher speichern. Es wurde nichts gespeichert.',
 	'save.error.target':
 		'In den Zielordner ließ sich nicht schreiben. Bitte einen anderen Ordner wählen.',
@@ -834,7 +832,16 @@ export const de = {
 	'saved.unchanged': 'Keine Stelle zu maskieren – keine Kopie nötig',
 	'saved.fromImage': 'Text aus dem Bild',
 	'saved.fallback': 'Als Text gespeichert – Code im Bild nicht sicher lesbar',
+	'saved.asText': 'Als Text gespeichert – im Originalformat nicht sicher möglich',
 	'saved.scanTextLayer': 'Scan übermalt, mit Textebene',
+	'saved.picturePages': {
+		one: 'Eine Seite als Bild gespeichert',
+		other: '{n} Seiten als Bild gespeichert'
+	},
+	'saved.blackenedCodes': {
+		one: 'ein nicht lesbarer Code geschwärzt',
+		other: '{n} nicht lesbare Codes geschwärzt'
+	},
 	'saved.byYou': { one: 'eine von Ihnen entschieden', other: '{n} von Ihnen entschieden' },
 	'saved.byAi': { one: 'eine von der lokalen KI geklärt', other: '{n} von der lokalen KI geklärt' },
 	'saved.inDoubt': { one: 'eine im Zweifel maskiert', other: '{n} im Zweifel maskiert' },

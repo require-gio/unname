@@ -609,9 +609,6 @@
 	function reportStorageError(error: StorageError): void {
 		const name = entryView.files.find((kandidat) => kandidat.id === error.file_id)?.info.name;
 		switch (error.code) {
-			case 'pdf_check_failed':
-				toast.error(t('save.error.pdf', { name: name ?? '' }));
-				return;
 			case 'export_failed':
 				toast.error(t('save.error.export', { name: name ?? '' }));
 				return;

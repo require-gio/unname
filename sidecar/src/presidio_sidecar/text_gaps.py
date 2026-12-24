@@ -33,14 +33,16 @@ def pdf_text_with_gaps(
     page: fitz.Page,
     source: fitz.Page,
     places: Sequence[fitz.Rect],
+    *,
+    tolerance: float = _SHIFT_PT,
 ) -> list[str]:
     """Readings of a page, with a NUL character wherever masked text is gone.
 
-    ``places`` is where ``source`` lost text.
+    ``places`` is where ``source`` lost text, and ``tolerance`` how far the rest may have moved.
     """
 
     characters, original = page_characters(page), page_characters(source)
-    positions = _positions(characters, original)
+    positions = _positions(characters, original, tolerance)
     gaps: set[int] = set()
     for number, (first, second) in enumerate(pairwise(positions), start=1):
         left, right = characters[number - 1 : number + 1]
@@ -64,20 +66,38 @@ def ocr_text_with_gaps(words: Sequence[OcrWord], places: Sequence[fitz.Rect]) ->
     """
 
     turn = ocr_turn(words)
-    places = _seen(places, turn)
-    boxes = _seen(
-        [(word.left, word.top, word.left + word.width, word.top + word.height) for word in words],
-        turn,
+    return words_with_gaps(
+        [
+            (
+                word.text,
+                (word.left, word.top, word.left + word.width, word.top + word.height),
+                turn,
+            )
+            for word in words
+        ],
+        places,
     )
-    parts = [word.text for word in words[:1]]
-    for (left, right), word in zip(pairwise(boxes), words[1:], strict=True):
-        if _places_between(left, right, places):
+
+
+def words_with_gaps(
+    words: Sequence[tuple[str, Sequence[float], int]], places: Sequence[fitz.Rect]
+) -> str:
+    """Words that only have a layout, with a NUL character wherever masked text is gone.
+
+    Each one has its box and the ``turn`` of its line.
+    """
+
+    parts = [text for text, _box, _turn in words[:1]]
+    for (_text, left, turn), (text, right, _turn) in pairwise(words):
+        if _places_between(*_seen([left, right], turn), _seen(places, turn)):
             parts.append("\0")
-        parts.append(word.text)
+        parts.append(text)
     return " ".join(parts)
 
 
-def _positions(characters: Sequence[Character], original: Sequence[Character]) -> list[int | None]:
+def _positions(
+    characters: Sequence[Character], original: Sequence[Character], tolerance: float
+) -> list[int | None]:
     """Where each character stands in the source, ``None`` if the export wrote it.
 
     Masking changes neither the order nor the place of the other characters.
@@ -94,8 +114,8 @@ def _positions(characters: Sequence[Character], original: Sequence[Character]) -
             (
                 index
                 for index in islice(same, bisect_right(same, last), None)
-                if abs(original[index].origin[0] - char.origin[0]) <= _SHIFT_PT
-                and abs(original[index].origin[1] - char.origin[1]) <= _SHIFT_PT
+                if abs(original[index].origin[0] - char.origin[0]) <= tolerance
+                and abs(original[index].origin[1] - char.origin[1]) <= tolerance
             ),
             None,
         )

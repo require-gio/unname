@@ -212,6 +212,17 @@ describe('Segments of a cell', () => {
 		]);
 	});
 
+	it('shows a code only in the first of its cells, like the saved file', () => {
+		const whole = new SegmentIndex([{ ...segments[0], source: { start: 0, end: 19 } }]);
+		const cells = [
+			[0, 0, 'Max Mustermann', 0, 0, 14],
+			[0, 1, 'Wien', 0, 15, 19]
+		] as const;
+		const shown = cells.map((cell) => cellContent(cell, whole, text)!);
+		expect(shown.map(segmentText)).toEqual(['<<P>>', '']);
+		expect(shown.flat().map((segment) => segment.id)).toEqual(['a', 'a']);
+	});
+
 	it('shows the source text where a position is or the display matches it', () => {
 		expect(cellContent([0, 0, 'Max Mustermann', 0, 0, 14], index, text)).toEqual([segments[0]]);
 		expect(segmentText(cellContent([0, 1, 'Wien', 0, 15, 19], index, text)!)).toBe('Wien');

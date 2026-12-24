@@ -397,4 +397,21 @@ describe('entry report', () => {
 		expect(outputNotices(output({ from_scan: true }), t)).toEqual(['Text aus dem Bild']);
 		expect(outputNotices(output(), t)).toEqual([]);
 	});
+
+	it('says when a file could not be edited in its own format', () => {
+		expect(outputNotices(output({ saved_as_text: true }), t)).toEqual([
+			'Als Text gespeichert – im Originalformat nicht sicher möglich'
+		]);
+		// The reason is more precise if OCR could not read a code.
+		expect(outputNotices(output({ saved_as_text: true, readback_failed: true }), t)).toEqual([
+			'Als Text gespeichert – Code im Bild nicht sicher lesbar'
+		]);
+		expect(outputNotices(output({ picture_pages: 1 }), t)).toEqual([
+			'Eine Seite als Bild gespeichert'
+		]);
+		expect(outputNotices(output({ picture_pages: 3, blackened_codes: 2 }), t)).toEqual([
+			'3 Seiten als Bild gespeichert',
+			'2 nicht lesbare Codes geschwärzt'
+		]);
+	});
 });

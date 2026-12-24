@@ -101,8 +101,10 @@ The most dangerous state is a filter that silently stops filtering.
   doubt, mask", 9.3). That is the protecting direction.
 - If name detection or a language pack is missing, dropping stays blocked until
   first-run setup has downloaded them.
-- Every automatic fallback (GPU → CPU, MPS fallback) is logged in the
-  diagnostics report and **never** silently counted as success.
+- If the check after the export refuses a copy, the app writes it in a safer way
+  and checks it again (7.1). A copy that does not pass is never saved.
+- Every automatic fallback (GPU → CPU, MPS fallback, a safer way to save) is
+  logged in the diagnostics report and **never** silently counted as success.
 
 ---
 
@@ -474,7 +476,7 @@ its own text layer, the pixels under the spot are removed as well.
 **Text in any direction.** Notes in the margin, vertical column headings and pages
 that are stored sideways are masked like any other text, and the replacement runs
 in the direction of its line. A slanted line, such as a watermark, is removed
-character by character. If a single character stays under a spot, nothing is saved.
+character by character. Not a single character may stay under a spot.
 
 **Saving copies.** Saving needs no extra confirmation, including for hand-drawn
 redactions. The original stays unchanged and the app writes a new file
@@ -489,6 +491,29 @@ and an AI reads the text including codes. A photo or screenshot stays PNG/JPG
 with codes, invented names and placeholders as pixels. In both cases OCR reads
 back every drawn text; if the result is not exactly the inserted text, the copy
 becomes a text file and "Saved" says so. Blackout and remove only fill.
+
+**What the review shows masked can be saved.** A PDF can be built in a way that
+breaks when a spot is removed: words move or get lost, or the masked text stays
+readable. The check notices that, and the finished review must not be lost to it.
+So the app writes such a copy in a safer way and checks it again:
+
+1. The lines of the affected page get fixed positions before the spots are removed.
+   A word may then move by up to 1 pt.
+2. The page becomes a picture, like a scan: the spots painted over, the codes as
+   visible text, and an invisible text layer. If this layer does not pass either,
+   the page stays a picture without text.
+3. If a file of any format cannot be edited at all, the copy is a text file with the
+   masked text.
+
+All other pages stay as they are. If the check finds a masked value in a place that
+the review did not list, this place is masked as well and counted as "masked without
+a decision". On a scan or image with hand-drawn redactions, a code that OCR cannot
+read becomes a black area, because a text file could not show what was drawn.
+"Saved" and the review report name every page, code and file that was changed this way.
+
+A value can go over several paragraphs of a letter or cells of a table, such as an
+address with a line for each part. The replacement then stands in the first of them,
+and the others lose their part of the value – in the review as in the file.
 
 ### 7.2 Categories
 
@@ -833,8 +858,8 @@ boundary correction belong to the core, not to the extras.
 "Save all n files" is the commit (7.5): the sidecar recomputes the state the
 window shows, checks PDF exports by rendering and text extraction – scans
 additionally by OCR: no original value in image or text layer, every code
-readable and as often in the text layer as placed –, writes audit and mappings
-and provides the result. The shell checks hash and size and publishes without
+readable and as often in the text layer as placed –, falls back to a safer way of
+saving if a check fails (7.1), writes audit and mappings and provides the result. The shell checks hash and size and publishes without
 collisions. Each save with masked copies gets a fresh folder. The default is
 `Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data, using local time.
 "Save to another folder …" creates `unname YYYY-MM-DD HH-MM-SS` inside the
@@ -878,9 +903,10 @@ was reversible. File drops for restoration are active only on that tab.
 
 The **review report** appears in the app language and names the masking, the
 derived level, the counts, the residual risk, the label with its technical term,
-the PDF check ("Scan painted over, with text layer" or "Saved as text – code in
-the image not reliably readable") and the checksum – never original values,
-replacements or text excerpts.
+the PDF check, how the copy differs from the original file ("Scan painted over, with
+text layer", "One page saved as an image" or "Saved as text – code in the image not
+reliably readable") and the checksum – never original values, replacements or text
+excerpts.
 
 ### 9.5 Restoring
 

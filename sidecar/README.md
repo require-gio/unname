@@ -105,8 +105,15 @@ Fixed rules:
   folder under the job root (in the shell's temp area) and accepts no path. The
   shell checks location, size and SHA-256 and publishes without collisions
   (`… (2)`); if one file fails, nothing is created. The name of the copy follows
-  the app language (`_geschützt`/`_protected`); if OCR cannot read the codes
-  back from a scan or an image, the copy becomes a text file (`readback_failed`).
+  the app language (`_geschützt`/`_protected`).
+- **What the review shows masked can be saved.** The check of a copy is strict, but a
+  failed check is not the end: a PDF page is written in a safer way, at the latest as a
+  picture (`picture_pages`). If OCR cannot read the codes back from a scan or an image,
+  the copy becomes a text file (`readback_failed`); with hand-drawn redactions, these
+  codes become black areas instead (`blackened_codes`). A file that cannot be edited in
+  its own format becomes a text file as well (`saved_as_text`). Each of these is
+  recorded in the diagnostics (`export_fallback`). Only trouble with the files
+  themselves, such as a full disk or a changed original, stops the save.
 - **Restoring does not guess.** A spelling is recognized only if it leads without
   doubt to exactly one code (`<PERSON_…>`, `«PERSON_…»`, `[PERSON_…]`,
   `<< person_… >>`, without brackets only with a known type). Another type name or

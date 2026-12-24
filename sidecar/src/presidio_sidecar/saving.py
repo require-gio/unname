@@ -7,7 +7,8 @@
 2. If the state contains irreversible replacements that have not been confirmed for this entry,
    the process aborts before any write (spec §4).
 3. It exports each file to a private staging folder, using the same export chain as before –
-   PDFs only after a successful render review. If a file fails, nothing is produced.
+   PDFs only after a successful render review. A file that cannot be edited in its own format
+   is saved as text. If a file fails nevertheless, nothing is produced.
 4. Only then does it write the mappings to the translation table (with the entry as source) and
    creates an empty audit record per file.
 5. The shell verifies hash and size, publishes collision-free to the target folder and returns
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import traceback
 from collections import Counter
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
@@ -51,7 +53,7 @@ from .entries import (
 from .exporting import (
     ExportError,
     ExportResult,
-    PdfVerificationError,
+    OriginalChangedError,
     ReadbackError,
     export_plain_text,
 )
@@ -92,8 +94,7 @@ class SaveError(WorkflowError):
 class OutputPlan:
     name: str
     format: str
-    #: The copy is text instead of image or scanned PDF: fallback when OCR cannot read
-    #: a hand-drawn replacement text.
+    #: The copy is text instead of its own format, see :func:`text_fallback`.
     as_text: bool
     #: A scanned PDF saved with a text layer (E-L3).
     scan_layer: bool = False
@@ -113,9 +114,9 @@ def output_plan(
     - PDF with OCR: overpainted, code as text, invisible text layer from the OCR
       (E-L3, replaces E12) – for both methods.
 
-    If a drawn replacement text cannot be read back, saving falls back to
-    :func:`text_fallback`; this cannot be predicted. The same rule applies to the
-    preview in ``geschuetzterName()`` in the frontend.
+    If a drawn replacement text cannot be read back or the format cannot be edited,
+    saving falls back to :func:`text_fallback`; this cannot be predicted. The same rule
+    applies to the preview in ``geschuetzterName()`` in the frontend.
     """
 
     stem, extension = _split_name(name)
@@ -162,6 +163,12 @@ class _Prepared:
     audit_id: int | None = None
     #: OCR did not read back replacement text from the image; text was saved instead.
     readback_failed: bool = False
+
+    @property
+    def further_places(self) -> int:
+        """Places that only the check of the saved file found; they are masked, too."""
+
+        return self.exported.verification.further_places if self.exported is not None else 0
 
 
 def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[str, Any]:
@@ -323,30 +330,61 @@ def _stored_review(entry: Entry, file_id: str, text: str, detection: DetectionRe
 
 
 def _export(services: PhaseOneServices, part: _Prepared, staging: Path) -> ExportResult:
+    """Exports the file, as text if it does not work in its own format.
+
+    The review has already shown the user the masked document. So a file that cannot be
+    edited must not keep them from saving the masked content.
+    """
+
     target_directory = staging / part.item.id
     target_directory.mkdir(mode=0o700)
-    destination = target_directory / part.plan.name
-    record = part.record
     try:
-        if part.plan.as_text:
-            return export_plain_text(record.source_path, destination, part.result.text)
         try:
-            return _export_document(services, part, destination)
-        except ReadbackError:
-            if part.result.redactions.areas:
-                # A text fallback cannot represent a manually redacted page.
+            result = _export_document(services, part, target_directory / part.plan.name)
+        except Exception as error:
+            # Pillow raises an OSError without a number if a picture cannot be written.
+            if isinstance(error, OriginalChangedError) or getattr(error, "errno", None):
+                # Nothing to do with the format. Text would not help.
                 raise
-            # Image contains a code that is not reliably readable by humans or AI;
-            # fall back to plain text and note the change in the view.
+            # Either the image contains a code that is not reliably readable by humans or
+            # AI, or the file could not be edited. The view notes the change.
+            part.readback_failed = isinstance(error, ReadbackError)
+            _record_text_fallback(services, part, error)
             part.plan = text_fallback(part.plan)
-            part.readback_failed = True
             return export_plain_text(
-                record.source_path, target_directory / part.plan.name, part.result.text
+                part.record.source_path, target_directory / part.plan.name, part.result.text
             )
-    except PdfVerificationError as error:
-        raise SaveError("pdf_check_failed", str(error), file_id=part.item.id) from error
     except (DocumentWorkflowError, ExportError, FileExistsError) as error:
         raise SaveError("export_failed", str(error), file_id=part.item.id) from error
+    if pages := result.verification.picture_pages:
+        services.diagnostics.record(
+            "export_fallback",
+            "Seiten einer PDF wurden als Bild gespeichert; ihr Text liess sich nicht "
+            "unbeschadet bearbeiten.",
+            pages=pages,
+        )
+    if codes := result.verification.blackened_texts:
+        services.diagnostics.record(
+            "export_fallback",
+            "Codes in einem Bild wurden geschwaerzt; die Texterkennung konnte sie nicht "
+            "zuruecklesen.",
+            codes=codes,
+        )
+    return result
+
+
+def _record_text_fallback(services: PhaseOneServices, part: _Prepared, error: Exception) -> None:
+    # Only where it happened: the message of an error can contain text from the document.
+    frame = traceback.extract_tb(error.__traceback__)[-1]
+    services.diagnostics.record(
+        "export_fallback",
+        "Eine geschuetzte Kopie wurde als Text gespeichert; in ihrem Format war das nicht "
+        "sicher moeglich.",
+        severity="warning",
+        format=part.plan.format,
+        error_type=type(error).__name__,
+        place=f"{Path(frame.filename).name}:{frame.lineno}",
+    )
 
 
 def _export_document(
@@ -395,7 +433,8 @@ def _audit(
             protection_level=int(spec.protection_level),
             decided_by_user=origins["user"],
             decided_by_ai=origins["ai"],
-            masked_without_decision=part.result.report.unresolved_masked_count,
+            masked_without_decision=part.result.report.unresolved_masked_count
+            + part.further_places,
         ),
     )
     if record.export_sha256 != part.exported.sha256:
@@ -434,19 +473,25 @@ def _file_output(spec: MaskingSpec, part: _Prepared) -> FileOutput:
         format=part.plan.format if exported is not None else None,
         sha256=exported.sha256 if exported is not None else None,
         size_bytes=exported.size_bytes if exported is not None else 0,
-        from_scan=part.plan.as_text and exported is not None,
-        readback_failed=part.readback_failed and exported is not None,
-        scan_text_layer=part.plan.scan_layer and exported is not None,
+        from_scan=part.plan.as_text and part.item.ocr_used,
+        readback_failed=part.readback_failed,
+        saved_as_text=part.plan.as_text,
+        # At worst, a scan is only a picture, see ``PageWay.PICTURE_ONLY``.
+        scan_text_layer=part.plan.scan_layer
+        and verification is not None
+        and verification.text_layer_words > 0,
+        picture_pages=verification.picture_pages if verification is not None else 0,
+        blackened_codes=verification.blackened_texts if verification is not None else 0,
         label=facts["label"] if exported is not None else None,
         contains_surrogates=bool(facts["contains_surrogates"]),
         protection_level=int(facts["protection_level"]),
-        masked=len(result.applied_findings) + len(result.redactions.areas),
+        masked=len(result.applied_findings) + len(result.redactions.areas) + part.further_places,
         redacted_areas=len(result.redactions.areas),
         masked_by_category=counts_by_category(report.applied_counts_by_entity),
         masked_by_entity=dict(report.applied_counts_by_entity),
         decided_by_user=origins["user"],
         decided_by_ai=origins["ai"],
-        masked_without_decision=report.unresolved_masked_count,
+        masked_without_decision=report.unresolved_masked_count + part.further_places,
         kept_here=int(facts["kept_here_count"]),
         added_by_hand=report.manual_added_count + len(result.redactions.areas),
         adjusted=report.adjusted_span_count,

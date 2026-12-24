@@ -8,7 +8,6 @@ import re
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
 from io import BytesIO, StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -472,6 +471,8 @@ class DocumentExtractor:
         try:
             from openpyxl import load_workbook
 
+            from .xlsx_cells import xlsx_cell_text
+
             workbook = load_workbook(
                 BytesIO(payload),
                 read_only=True,
@@ -493,8 +494,11 @@ class DocumentExtractor:
                     kind=SegmentKind.XLSX_SHEET_TITLE,
                     source_ref=f"sheet:{sheet_index}",
                 )
+                # Some programs write a range that is too small. The export would save the
+                # cells outside of it, but nobody would have seen them in the review.
+                worksheet.reset_dimensions()
                 for row in worksheet.iter_rows():
-                    values = [_spreadsheet_value(cell.value) for cell in row]
+                    values = [xlsx_cell_text(cell.value) for cell in row]
                     nonempty = [index for index, value in enumerate(values) if value]
                     if not nonempty:
                         continue
@@ -1093,14 +1097,6 @@ def _bounded_box(
         coordinate_space=coordinate_space,
         turn=turn,
     )
-
-
-def _spreadsheet_value(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (datetime, date, time)):
-        return value.isoformat()
-    return str(value)
 
 
 def _docx_has_revision_markup(document: object) -> bool:

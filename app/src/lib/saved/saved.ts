@@ -168,16 +168,20 @@ export function savedLines(
 }
 
 /**
- * Result of processing an image or scan: a scan PDF with a text layer,
- * or a plain text file if OCR could not read an embedded code.
+ * How the copy differs from the original file: a scan PDF with a text layer,
+ * pages that became pictures, or a plain text file if OCR could not read an embedded
+ * code or the original format could not be edited.
  * Used for “Saved” and the review report.
  */
 export function outputNotices(output: FileOutput, t: Translator): string[] {
 	const parts: string[] = [];
 	if (output.readback_failed) parts.push(t('saved.fallback'));
+	else if (output.saved_as_text) parts.push(t('saved.asText'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
 	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
+	if (output.picture_pages) parts.push(t('saved.picturePages', { n: output.picture_pages }));
+	if (output.blackened_codes) parts.push(t('saved.blackenedCodes', { n: output.blackened_codes }));
 	return parts;
 }
 

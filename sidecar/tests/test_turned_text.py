@@ -31,7 +31,6 @@ from presidio_sidecar.exporting import (
     _SHEET_LINE_HEIGHT,
     _SHEET_MARGIN,
     PdfRedaction,
-    PdfVerificationError,
 )
 from presidio_sidecar.extraction import DocumentExtractor, ExtractedDocument, OcrBackend, OcrWord
 from presidio_sidecar.extraction.ocr import OcrEngine
@@ -179,6 +178,11 @@ def _file_text(path: Path) -> str:
         return " ".join(document[0].get_text().split())
 
 
+def _is_picture(path: Path) -> bool:
+    with fitz.open(path) as document:
+        return len(document[0].get_images()) == 1
+
+
 def _words(path: Path, turned: int = 0) -> list[tuple[str, Any]]:
     """The words of a page and their boxes, once its text is no longer ``turned``."""
 
@@ -237,11 +241,13 @@ def test_words_beside_and_between_tight_lines_stay(
 
 
 @pytest.mark.parametrize("rotation", [0, *SIDEWAYS])
-def test_damaged_words_of_the_next_line_stop_the_export(tmp_path: Path, rotation: int) -> None:
-    # The letters of such lines reach into each other, and cannot be removed on their own.
+def test_words_of_lines_that_reach_into_each_other_stay(tmp_path: Path, rotation: int) -> None:
+    # Such letters cannot be removed on their own, so the page becomes a picture.
     path = _save(tmp_path / "source.pdf", *_tight_lines(9), rotation=rotation)
-    with pytest.raises(PdfVerificationError, match="ausserhalb der markierten Stellen"):
-        _mask(path, ("Anna Huber",))
+    _, saved = _mask(path, ("Anna Huber",))
+    kept = _file_text(saved).split()
+    assert kept == ["rief", "Klaus", "Maier", "an", "Frau", "zahlt", "am", "See"]
+    assert _is_picture(saved)
 
 
 @pytest.mark.parametrize("rotation", SIDEWAYS)
@@ -357,13 +363,14 @@ def test_boxes_of_letters_need_no_extraction_before() -> None:
     assert result.stdout.split() == ["True"], result.stderr
 
 
-def test_text_that_cannot_be_removed_stops_the_export(
+def test_slanted_text_that_cannot_be_removed_stays_out_of_the_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = _slanted(tmp_path / "source.pdf", "Firma Kronkraft baut", 60)
     monkeypatch.setattr(exporting, "_remove_from_pdf_page", lambda *_places, **_kind: None)
-    with pytest.raises(PdfVerificationError, match="markierten Stelle ist weiterhin lesbar"):
-        _mask(path, ("Kronkraft",))
+    _, saved = _mask(path, ("Kronkraft",))
+    assert sorted(_file_text(saved).split()) == ["Firma", "baut"]
+    assert _is_picture(saved)
 
 
 def test_draft_keeps_the_direction_of_the_text(tmp_path: Path) -> None:

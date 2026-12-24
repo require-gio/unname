@@ -296,6 +296,7 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Watchdog: process end **and** hung process | [sidecar.rs](../app/src-tauri/src/sidecar.rs) | by hand (see [roadmap.md](roadmap.md)) |
 | Failure ⇒ no findings before the end, no partial result saved | [jobs.py](../sidecar/src/presidio_sidecar/jobs.py), [saving.rs](../app/src-tauri/src/saving.rs) | `test_jobs.py`, `test_analyze_api.py`, `review.spec.ts` |
 | Dropping, saving and copying blocked without the sidecar; reading stays | [sidecar.rs](../app/src-tauri/src/sidecar.rs), [gate.svelte.ts](../app/src/lib/sidecar/gate.svelte.ts) | `cargo test`, `gate.spec.ts`, `review.spec.ts` |
+| What the review shows masked can be saved: a copy that fails its check is written in a safer way, and one that does not pass is never saved | [protected_pdf.py](../sidecar/src/presidio_sidecar/protected_pdf.py), [saving.py](../sidecar/src/presidio_sidecar/saving.py) | `test_protected_pdf.py`, `test_save_fallbacks.py`, `test_office_findings.py` |
 | Diagnostics report from both sources | [diagnostics.rs](../app/src-tauri/src/diagnostics.rs), [diagnostics.py](../sidecar/src/presidio_sidecar/diagnostics.py) | `tests/test_handshake.py` |
 | The CSP forbids external fonts and foreign targets | [tauri.conf.json](../app/src-tauri/tauri.conf.json) | — |
 | The build fails on an external resource | [scripts/check-no-external-assets.mjs](../scripts/check-no-external-assets.mjs) | part of `npm run build:guarded` |

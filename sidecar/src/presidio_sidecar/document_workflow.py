@@ -6,8 +6,9 @@ import math
 import re
 from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
+from functools import cache
 from pathlib import Path
 from typing import Final
 
@@ -23,13 +24,13 @@ from .exporting import (
     PdfRedaction,
     PdfRetainedText,
     PdfTextLayerWord,
+    ReadbackError,
     XlsxReplacement,
     XlsxSheetReplacement,
     docx_preview_bytes,
     export_docx,
     export_plain_text,
     export_redacted_image,
-    export_redacted_pdf,
     export_xlsx,
 )
 from .extraction import (
@@ -41,9 +42,11 @@ from .extraction import (
     SegmentKind,
     TextSegment,
 )
+from .pdf_content import in_points
 from .pdf_text import Character, characters_in, page_characters, page_words
-from .placement import TextStyle
+from .placement import TextStyle, plain_text
 from .processing import AppliedFinding, DocumentEdits, ProcessingMode
+from .protected_pdf import export_protected_pdf
 from .redactions import PageArea
 from .text_direction import turned, turned_back
 from .value_matching import Repetition, is_repetition
@@ -75,9 +78,9 @@ def export_processed_document(
 ) -> ExportResult:
     """Export exactly the last applied review state.
 
-    For Office and image formats, every applied finding span must uniquely
-    point to a structural unit or bounding box. An ambiguous span blocks
-    the export with a fail-closed error.
+    For Office and image formats, every applied finding span must point to
+    structural units or bounding boxes. A span without any blocks the export
+    with a fail-closed error.
     """
 
     changes = _changes(source_text, processing)
@@ -96,13 +99,26 @@ def export_processed_document(
         redactions = _pdf_redactions(document, source_text, changes, source) if changes else ()
         kept = (*pdf_retained_spans, *_kept_in_parts(source_text, pdf_retained_spans, changes))
         masked = ((change.start, change.end) for change in changes)
-        return export_redacted_pdf(
+        drawn = processing.redactions.spans
+
+        @cache
+        def words_by_page() -> dict[int, list[PdfTextLayerWord]]:
+            words = _pdf_text_layer(
+                document, source_text, changes, drawn, kind=SegmentKind.PDF_WORD
+            )
+            pages: dict[int, list[PdfTextLayerWord]] = defaultdict(list)
+            for word in words:
+                pages[word.page_index].append(word)
+            return pages
+
+        return export_protected_pdf(
             source,
             destination,
             redactions,
             areas=processing.redactions.areas,
             retained_text=_pdf_retained_text(document, _without_spans(source_text, masked), kept),
-            text_layer=_pdf_text_layer(document, source_text, changes, processing.redactions.spans),
+            text_layer=_pdf_text_layer(document, source_text, changes, drawn),
+            page_words_of=lambda page_index: words_by_page()[page_index],
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
             ocr_dpi=pdf_ocr_dpi,
@@ -120,14 +136,52 @@ def export_processed_document(
             _xlsx_replacements(document, source_text, changes),
         )
     if document.format in {DocumentFormat.PNG, DocumentFormat.JPEG}:
-        return export_redacted_image(
+        return _export_image(
             source,
             destination,
             _image_redactions(document, source_text, changes, processing.redactions.areas),
+            keep_picture=bool(processing.redactions.areas),
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
         )
     raise DocumentWorkflowError("Das Dokumentformat hat keinen sicheren Exportpfad.")
+
+
+def _export_image(
+    source: Path,
+    destination: Path,
+    redactions: Iterable[ImageRedaction],
+    *,
+    keep_picture: bool,
+    ocr_backend: OcrBackend | None,
+    ocr_languages: tuple[str, ...],
+) -> ExportResult:
+    """Saves the picture; an unreadable text becomes a black bar with ``keep_picture``.
+
+    Without it, the caller saves the text instead. But only a picture can show what the
+    user drew on it.
+    """
+
+    items = list(redactions)
+    blackened = 0
+    while True:
+        try:
+            result = export_redacted_image(
+                source, destination, items, ocr_backend=ocr_backend, ocr_languages=ocr_languages
+            )
+        except ReadbackError as error:
+            if not keep_picture:
+                raise
+            # OCR can also fail as a whole. Then nobody knows which texts are readable.
+            unread = error.unread or [
+                index for index, item in enumerate(items) if item.text is not None
+            ]
+            for index in unread:
+                items[index] = replace(items[index], fill=(0, 0, 0), text=None)
+            blackened += len(unread)
+        else:
+            verification = replace(result.verification, blackened_texts=blackened)
+            return replace(result, verification=verification)
 
 
 def docx_result_bytes(
@@ -150,14 +204,19 @@ def docx_result_bytes(
 
 
 def replacement_spans(
+    document: ExtractedDocument,
     source_text: str,
     processing: DocumentEdits,
 ) -> tuple[tuple[int, int, str], ...]:
-    """Source range (Python offsets) and replacement text per applied location."""
+    """Source range (Python offsets) and replacement text per applied location.
+
+    A location that covers several paragraphs or cells has a range in each of them.
+    """
 
     return tuple(
-        (change.start, change.end, change.replacement)
+        (part.start, part.end, part.replacement)
         for change in _changes(source_text, processing)
+        for part in _change_parts(document, change)
     )
 
 
@@ -267,8 +326,8 @@ def _docx_replacements(
     changes: tuple[_Change, ...],
 ) -> tuple[DocxReplacement, ...]:
     replacements: list[DocxReplacement] = []
-    for change in changes:
-        segment = _single_containing_segment(document, change)
+    for part in (part for change in changes for part in _change_parts(document, change)):
+        segment = part.segment
         if segment.kind not in {
             SegmentKind.DOCX_PARAGRAPH,
             SegmentKind.DOCX_TABLE_CELL,
@@ -277,10 +336,10 @@ def _docx_replacements(
         replacements.append(
             DocxReplacement(
                 target_id=segment.source_ref,
-                start=change.start - segment.start,
-                end=change.end - segment.start,
-                replacement=change.replacement,
-                expected_text=source_text[change.start : change.end],
+                start=part.start - segment.start,
+                end=part.end - segment.start,
+                replacement=part.replacement,
+                expected_text=source_text[part.start : part.end],
             )
         )
     return tuple(replacements)
@@ -292,8 +351,8 @@ def _xlsx_replacements(
     changes: tuple[_Change, ...],
 ) -> tuple[XlsxReplacement | XlsxSheetReplacement, ...]:
     replacements: list[XlsxReplacement | XlsxSheetReplacement] = []
-    for change in changes:
-        segment = _single_containing_segment(document, change)
+    for part in (part for change in changes for part in _change_parts(document, change)):
+        segment = part.segment
         if segment.kind is SegmentKind.XLSX_SHEET_TITLE:
             prefix, separator, raw_index = segment.source_ref.partition(":")
             if prefix != "sheet" or not separator or not raw_index.isdigit():
@@ -301,10 +360,10 @@ def _xlsx_replacements(
             replacements.append(
                 XlsxSheetReplacement(
                     sheet_index=int(raw_index),
-                    start=change.start - segment.start,
-                    end=change.end - segment.start,
-                    replacement=change.replacement,
-                    expected_text=source_text[change.start : change.end],
+                    start=part.start - segment.start,
+                    end=part.end - segment.start,
+                    replacement=part.replacement,
+                    expected_text=source_text[part.start : part.end],
                 )
             )
             continue
@@ -320,10 +379,10 @@ def _xlsx_replacements(
             XlsxReplacement(
                 sheet_name=sheet_name,
                 cell=coordinate,
-                start=change.start - segment.start,
-                end=change.end - segment.start,
-                replacement=change.replacement,
-                expected_text=source_text[change.start : change.end],
+                start=part.start - segment.start,
+                end=part.end - segment.start,
+                replacement=part.replacement,
+                expected_text=source_text[part.start : part.end],
             )
         )
     return tuple(replacements)
@@ -373,7 +432,8 @@ def _pdf_change_redactions(
                 line_segments,
             )
             if not removed.strip():
-                raise DocumentWorkflowError("PDF-Redaktion hat keinen pruefbaren Quelltext.")
+                # Nothing is visible there, like a word that only consists of a wide space.
+                continue
             # Only pad along the line: lines often touch edge-to-edge;
             # padding across it would let the box spill into the next line.
             rect = _partial_word_rect(
@@ -391,7 +451,7 @@ def _pdf_change_redactions(
             masked = change.finding.mode is ProcessingMode.MASK
             replacement = ""
             if not replacement_written and not masked and change.replacement.strip():
-                replacement = change.replacement
+                replacement = plain_text(change.replacement)
             replacement_written = replacement_written or bool(replacement)
             redactions.append(
                 PdfRedaction(
@@ -446,7 +506,7 @@ def pdf_page_geometry(source: Path, page_index: int) -> PageGeometry:
     with fitz.open(source) as pdf:
         if not 0 <= page_index < pdf.page_count:
             raise DocumentWorkflowError("PDF-Seite gibt es nicht.")
-        page = pdf.load_page(page_index)
+        page = in_points(pdf.load_page(page_index))
         crop = page.cropbox
         matrix = page.rotation_matrix
         return PageGeometry(
@@ -474,9 +534,7 @@ def plan_placements(
     Works with :func:`~presidio_sidecar.placement.plan_replacements` – the
     function that also draws the export – without modifying the file.
     A location that cannot be mapped to word boxes is missing from the plan;
-    the view then shows it only marked. When saving, the same
-    location aborts the export (fail-closed), here it should not prevent
-    the view.
+    the view then shows it only marked. Such a file is saved as text.
     """
 
     if document is None or document.format not in {
@@ -560,7 +618,7 @@ def pdf_result_redactions(
 
     Control image (``/pages/{n}/result``). Like
     :func:`plan_placements`, a location that cannot be mapped to word
-    boxes is missing; saving aborts at it anyway.
+    boxes is missing.
     """
 
     if document is None or document.format is not DocumentFormat.PDF:
@@ -649,7 +707,7 @@ def _image_change_redactions(
         )
         replacement = ""
         if not replacement_written and not masked and change.replacement.strip():
-            replacement = change.replacement
+            replacement = plain_text(change.replacement)
         replacement_written = replacement_written or bool(replacement)
         turn = _box(line_segments[0]).turn
         _x0, top, _x1, bottom = turned(rect, turn)
@@ -790,9 +848,7 @@ def _pdf_retained_text(
             for line_segments in _line_groups(by_page[page_index]):
                 text = _covered_text(source_text, start, end, line_segments)
                 if not text.strip():
-                    raise DocumentWorkflowError(
-                        "Beibehaltener PDF-Text hat keinen pruefbaren Quelltext."
-                    )
+                    continue
                 retained.append(
                     PdfRetainedText(
                         page_index=page_index,
@@ -890,12 +946,15 @@ def _pdf_text_layer(
     source_text: str,
     changes: tuple[_Change, ...],
     redacted_spans: tuple[tuple[int, int], ...] = (),
+    *,
+    kind: SegmentKind = SegmentKind.OCR_WORD,
 ) -> tuple[PdfTextLayerWord, ...]:
     """The OCR words that remain after masking.
 
     A word that is touched even partially by a replacement is missing: Its
     pixels are removed, and the code appears as visible text in its place.
-    Pages with a text layer have no OCR words and remain untouched.
+    Pages with a text layer have no OCR words and remain untouched. Their own words
+    (``PDF_WORD``) are only needed if such a page has to be saved as a picture.
     """
 
     spans = sorted([*redacted_spans, *((change.start, change.end) for change in changes)])
@@ -905,7 +964,7 @@ def _pdf_text_layer(
         reach.append(max(end, reach[-1]) if reach else end)
     words: list[PdfTextLayerWord] = []
     for segment in document.segments:
-        if segment.kind is not SegmentKind.OCR_WORD or segment.bbox is None:
+        if segment.kind is not kind or segment.bbox is None:
             continue
         if segment.bbox.coordinate_space is not CoordinateSpace.PDF_POINTS:
             continue
@@ -925,24 +984,39 @@ def _pdf_text_layer(
                 text,
                 order=segment.start,
                 turn=box.turn,
+                from_ocr=kind is SegmentKind.OCR_WORD,
             )
         )
     return tuple(words)
 
 
-def _single_containing_segment(
-    document: ExtractedDocument,
-    change: _Change,
-) -> TextSegment:
+@dataclass(frozen=True, slots=True)
+class _ChangePart:
+    """The part of a change that lies in one paragraph or cell."""
+
+    segment: TextSegment
+    start: int
+    end: int
+    replacement: str
+
+
+def _change_parts(document: ExtractedDocument, change: _Change) -> Iterator[_ChangePart]:
+    """The change, one part for each paragraph or cell that it covers.
+
+    An address in a letter often has a paragraph for each line. Only the first one gets the
+    replacement, as with the lines of a finding in a PDF. The others lose their text.
+    """
+
     segments = document.segments_for_span(change.start, change.end)
-    containing = tuple(
-        segment
-        for segment in segments
-        if segment.start <= change.start and change.end <= segment.end
-    )
-    if len(containing) != 1:
-        raise DocumentWorkflowError("Finding ueberschreitet eine strukturelle Dokumentgrenze.")
-    return containing[0]
+    if not segments:
+        raise DocumentWorkflowError("Finding liegt in keinem Absatz und keiner Zelle.")
+    for index, segment in enumerate(segments):
+        yield _ChangePart(
+            segment=segment,
+            start=max(change.start, segment.start),
+            end=min(change.end, segment.end),
+            replacement="" if index else change.replacement,
+        )
 
 
 def _boxed_segments(

@@ -82,6 +82,10 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Ausgabe | output | |
 | Ordner | folder | |
 | Exportordner | export folder | Contains the masked copies from one save. |
+| Textkopie | text copy | The masked text as a text file, if a file cannot be saved in its own format. |
+| Seite als Bild | picture page | A PDF page that was saved as a picture, because its text could not be edited without damage. |
+| geschwärzter Code | blackened code | A code in a scan or image that OCR could not read back. It becomes a black area if the user drew redactions there. |
+| weitere Stelle | further place | A place where only the check of the saved file finds a masked value. It is masked as well. |
 | Ersatz | replacement | What appears in place of a masked value. |
 | Textmodus | text mode | |
 | Feldbezeichnung | field label | The name of a form field or table column ("Kundennummer"); its value stands after or below it. |

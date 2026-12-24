@@ -63,7 +63,7 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 | Vault | `vault.py` (HMAC secret, translation table), `vault_backup.py`, `restore.py`, `restored_files.py` |
 | Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py` |
 | Layout | `layout.py`, `rendering.py`, `placement.py`, `paged_docx.py`, `office_engine.py` |
-| Saving | `saving.py`, `exporting.py`, `audit.py` |
+| Saving | `saving.py`, `exporting.py`, `protected_pdf.py`, `pdf_content.py`, `pdf_picture.py`, `audit.py` |
 | Runtime | `config.py`, `runtime.py`, `workers.py`, `hardware.py`, `qos.py`, `security.py`, `handshake.py`, `diagnostics.py`, `resources.py` |
 
 ## Data at rest
@@ -202,6 +202,11 @@ Rules that keep the view honest:
 - Scans stay scans: the replacement is drawn over the pixels, an invisible OCR
   text layer is added, and OCR must read every code back before the export is
   accepted (A-29).
+- What the view shows masked can be saved. `exporting.py` makes one strict attempt and
+  names the pages that fail. `protected_pdf.py` tries again with a safer way for these
+  pages only: fixed line positions (`pdf_content.py`), then a picture with a text layer
+  (`pdf_picture.py`), then only the picture. If a file cannot be edited at all,
+  `saving.py` saves the masked text. The check is the same for every way.
 
 ## Native pieces on macOS
 

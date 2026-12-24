@@ -12,7 +12,7 @@ import type { Entry, SaveEntryRequest } from './api.gen.js';
 export interface StorageError {
 	/**
 	 * From sidecar: `irreversible_confirmation_required`, `files_expired`,
-	 * `still_processing`, `pdf_check_failed`, `export_failed`, `nothing_to_save` …
+	 * `still_processing`, `export_failed`, `nothing_to_save` …
 	 * From the shell: `not_ready`, `target`, `publish`, `staging`, `save_failed`.
 	 */
 	code: string;

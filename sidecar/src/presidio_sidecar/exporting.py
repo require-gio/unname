@@ -24,10 +24,10 @@ import tempfile
 import unicodedata
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import nullcontext
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time
+from enum import IntEnum
 from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
@@ -39,8 +39,10 @@ from docx.document import Document as DocxDocument
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.text.paragraph import Paragraph
 from openpyxl import load_workbook
+from openpyxl.cell.cell import MergedCell
 from openpyxl.packaging.core import DocumentProperties
 from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.worksheet.formula import ArrayFormula
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
 from .detection.pipeline import compact_value, iter_value_occurrences
@@ -51,19 +53,33 @@ from .extraction.docx_units import (
     iter_docx_paragraphs,
 )
 from .extraction.ocr import readback_layout_of
+from .extraction.reading_order import ocr_turn
+from .extraction.xlsx_cells import xlsx_cell_text
+from .pdf_content import in_points, place_lines
+from .pdf_picture import (
+    delete_annotations,
+    emptied,
+    forget_old_content,
+    glyphs_in,
+    new_page_like,
+    painted_picture,
+    shows_only_paint,
+)
 from .pdf_text import Character, PdfWord, characters_in, page_characters, page_words
 from .placement import (
     BASE14_FONTS,
     PDF_REPLACEMENT_FONT,
     PlannedReplacement,
+    insert_text,
     page_styles,
     pdf_text_width,
     plan_replacements,
+    same_line,
     untouched_words,
 )
 from .redactions import PageArea
-from .text_direction import SLANTED, slant, turned, turned_back
-from .text_gaps import ocr_text_with_gaps, pdf_text_with_gaps
+from .text_direction import SLANTED, Box, slant, turned, turned_back
+from .text_gaps import ocr_text_with_gaps, pdf_text_with_gaps, words_with_gaps
 from .value_matching import Repetition, enclosing_word, is_repetition
 
 if TYPE_CHECKING:
@@ -79,6 +95,9 @@ PDF_MIN_REPLACEMENT_FONT_SIZE: Final = 4.0
 class ExportError(RuntimeError):
     """Base class for controlled export errors."""
 
+    #: The zero-based PDF pages that failed, if it was not the file as a whole.
+    pages: tuple[int, ...] = ()
+
 
 class ExportValidationError(ExportError, ValueError):
     """Source, target, or replacement position is invalid."""
@@ -86,6 +105,11 @@ class ExportValidationError(ExportError, ValueError):
 
 class PdfVerificationError(ExportError):
     """A mandatory PDF verification check failed."""
+
+    def __init__(self, message: str, *, leftovers: Sequence[PdfLeftover] = ()) -> None:
+        super().__init__(message)
+        #: Where masked values can still be read.
+        self.leftovers = tuple(leftovers)
 
 
 class OriginalChangedError(ExportError):
@@ -98,6 +122,78 @@ class ReadbackError(ExportError):
     Images and scanned PDFs do not reliably carry codes; saving falls back to a
     text file.
     """
+
+    def __init__(self, message: str, *, unread: Sequence[int] = ()) -> None:
+        super().__init__(message)
+        #: Which of the redactions have the texts that OCR did not read.
+        self.unread = tuple(unread)
+
+
+class PageWay(IntEnum):
+    """How a PDF page is written. Each way is safer than the one before, but keeps less."""
+
+    #: MuPDF removes the masked text from the page.
+    EDITED = 0
+    #: The same, after every line got its own position (:mod:`~presidio_sidecar.pdf_content`).
+    PLACED_LINES = 1
+    #: The page becomes a picture with a text layer (:mod:`~presidio_sidecar.pdf_picture`).
+    PICTURE = 2
+    #: The same without a text layer, so the replacements are only part of the picture.
+    PICTURE_ONLY = 3
+
+
+@dataclass(frozen=True, slots=True)
+class PdfLeftover:
+    """A line in a saved PDF where a masked value can still be read."""
+
+    page_index: int
+    rect: tuple[float, float, float, float]
+    #: The words that stand there, and the masked value they belong to.
+    text: str = field(repr=False)
+    value: str = field(repr=False)
+    #: Whether the value starts in this line.
+    first: bool
+    turn: int
+    #: Read by OCR in the pixels, not extracted from the file.
+    from_ocr: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PagePicture:
+    """What a page shows that became a picture."""
+
+    digest: bytes
+    #: The words that remain on it, in reading order.
+    words: tuple[PdfTextLayerWord, ...] = field(repr=False)
+    has_text_layer: bool
+
+
+class _FailedPages:
+    """Collects the pages that fail, so that all of them can be repaired at once."""
+
+    def __init__(self) -> None:
+        self._first: ExportError | None = None
+        self._pages: set[int] = set()
+
+    @contextmanager
+    def on_page(self, page_index: int) -> Iterator[None]:
+        try:
+            yield
+        except Exception as error:
+            if self._first is None:
+                self._first = error if isinstance(error, ExportError) else _page_error(error)
+            self._pages.add(page_index)
+
+    def raise_first(self) -> None:
+        if self._first is not None:
+            self._first.pages = tuple(sorted(self._pages))
+            raise self._first
+
+
+def _page_error(cause: Exception) -> ExportError:
+    error = ExportError("Eine PDF-Seite konnte nicht verarbeitet werden.")
+    error.__cause__ = cause
+    return error
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,6 +342,8 @@ class PdfTextLayerWord:
     order: int = 0
     #: How far the line is turned clockwise on the unrotated page.
     turn: int = 0
+    #: Whether OCR read the word in the pixels. Otherwise, it is text in the source.
+    from_ocr: bool = True
 
     def __post_init__(self) -> None:
         if isinstance(self.page_index, bool) or self.page_index < 0:
@@ -440,6 +538,12 @@ class ExportVerification:
     readback_checked: int = 0
     #: Words from the invisible text layer of a scan.
     text_layer_words: int = 0
+    #: Pages that became pictures, because their text could not be edited without damage.
+    picture_pages: int = 0
+    #: Masked in addition, because the check still found a masked value there.
+    further_places: int = 0
+    #: Texts in pixels that OCR did not read back, so they became black bars.
+    blackened_texts: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -477,6 +581,8 @@ def export_redacted_pdf(
     areas: Sequence[PageArea] = (),
     retained_text: Iterable[PdfRetainedText] = (),
     text_layer: Iterable[PdfTextLayerWord] = (),
+    ways: Mapping[int, PageWay] | None = None,
+    page_words_of: Callable[[int], Sequence[PdfTextLayerWord]] = lambda _page_index: (),
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
     ocr_dpi: int = 300,
@@ -487,6 +593,11 @@ def export_redacted_pdf(
     appear as an invisible text layer (Render Mode 3) over the page image,
     as with OCRmyPDF. The codes themselves appear as visible text –
     together an AI reads the text including codes.
+
+    This is a single, strict attempt. An error names the pages it happened on, and
+    :func:`~presidio_sidecar.protected_pdf.export_protected_pdf` tries again with
+    another of the ``ways`` for them. ``page_words_of`` returns the words that remain
+    on a page, for the text layer of a page that becomes a picture.
     """
 
     source_path, destination_path, source_hash = _prepare_export(
@@ -502,7 +613,7 @@ def export_redacted_pdf(
     retained = tuple(retained_text)
     if not all(isinstance(item, PdfRetainedText) for item in retained):
         raise ExportValidationError("Beibehaltener PDF-Text braucht positionierte Regionen.")
-    layer = tuple(text_layer)
+    layer = list(text_layer)
     if not all(isinstance(item, PdfTextLayerWord) for item in layer):
         raise ExportValidationError("Die Textebene braucht positionierte Woerter.")
     ocr_redactions = tuple(item for item in requested if not item.verify_source_text)
@@ -534,21 +645,57 @@ def export_redacted_pdf(
                 if not 0 <= area.page < document.page_count:
                     raise ExportValidationError("Ungültige Seite für die Schwärzung.")
                 boxes[area.page].append(fitz.Rect(area.rect))
-            for page_index in sorted(grouped.keys() | boxes.keys()):
-                placed |= redact_pdf_page(
-                    document.load_page(page_index),
-                    grouped[page_index],
-                    areas=boxes[page_index],
-                    scan_codes=codes,
-                )
+            ways = dict(ways or {})
+            pictures: dict[int, PagePicture] = {}
+            # Without any page of the old file, a new one cannot carry over its problems.
+            only_pictures = all(
+                ways.get(page_index, PageWay.EDITED) >= PageWay.PICTURE
+                for page_index in range(document.page_count)
+            )
+            target = fitz.open() if only_pictures else document
+            failed = _FailedPages()
+            for page_index in sorted(grouped.keys() | boxes.keys() | ways.keys()):
+                with failed.on_page(page_index):
+                    page = in_points(document.load_page(page_index))
+                    items, page_areas = grouped[page_index], boxes[page_index]
+                    way = ways.get(page_index, PageWay.EDITED)
+                    if way >= PageWay.PICTURE:
+                        words = [word for word in layer if word.page_index == page_index]
+                        layer = [word for word in layer if word.page_index != page_index]
+                        with_text = way is PageWay.PICTURE
+                        changed, picture = _picture_for_pdf_page(
+                            page,
+                            target,
+                            items,
+                            areas=page_areas,
+                            words=[*words, *page_words_of(page_index)],
+                            codes=codes if with_text else None,
+                        )
+                        placed |= changed
+                        pictures[page_index] = picture
+                        layer += picture.words if with_text else ()
+                        continue
+                    if way is PageWay.PLACED_LINES:
+                        page = place_lines(page)
+                    if items or page_areas:
+                        placed |= redact_pdf_page(
+                            page,
+                            items,
+                            areas=page_areas,
+                            scan_codes=codes,
+                            tolerance=_word_tolerance(way),
+                        )
+            failed.raise_first()
             requested = tuple(placed.get(item, item) for item in requested)
 
-            _sanitize_pdf_document(document)
+            _sanitize_pdf_document(target)
+            if pictures and not only_pictures:
+                forget_old_content(target)
             # Only after cleaning: ``scrub(hidden_text=True)`` removes
             # invisible text – the old text from the original, but also the
             # new one.
-            _insert_text_layer(document, layer, codes)
-            document.save(
+            _insert_text_layer(target, layer, codes)
+            target.save(
                 temporary,
                 garbage=4,
                 clean=True,
@@ -563,6 +710,8 @@ def export_redacted_pdf(
             positioned_redactions=requested,
             required_redactions=(item for item in requested if item.replacement),
             retained_text=retained,
+            ways=ways,
+            pictures=pictures,
             ocr_redactions=ocr_redactions,
             ocr_backend=ocr_backend,
             ocr_languages=ocr_languages,
@@ -573,7 +722,7 @@ def export_redacted_pdf(
             destination_path,
             temporary,
             source_hash,
-            replace(verification, text_layer_words=len(layer)),
+            replace(verification, text_layer_words=len(layer), picture_pages=len(pictures)),
         )
     except Exception:
         temporary.unlink(missing_ok=True)
@@ -623,9 +772,11 @@ def _insert_text_layer(
         if rotation:
             page.set_rotation(0)
         try:
+            layer = page.new_shape()
             for word in sorted(items, key=lambda item: item.order):
                 if isinstance(word, _PendingText):
-                    page.insert_text(
+                    insert_text(
+                        layer,
                         word.origin,
                         word.text,
                         fontname=word.fontname,
@@ -642,7 +793,8 @@ def _insert_text_layer(
                 start = (rect.x0, rect.y1 - size * _TEXT_LAYER_DESCENT)
                 origin = fitz.Point(turned_back(start * 2, word.turn)[:2])
                 stretch = (rect.width / length, 1)
-                page.insert_text(
+                insert_text(
+                    layer,
                     origin,
                     word.text,
                     fontname=PDF_REPLACEMENT_FONT,
@@ -652,9 +804,23 @@ def _insert_text_layer(
                     morph=(origin, fitz.Matrix(*stretch[:: -1 if word.turn % 180 else 1])),
                     rotate=-word.turn % 360,
                 )
+            layer.commit()
         finally:
             if rotation:
                 page.set_rotation(rotation)
+
+
+# MuPDF can shift a word's origin by a fraction of a point when rewriting a
+# text run. Rounding each coordinate independently can turn that into a full
+# point at a rounding boundary.
+_PDF_WORD_TOLERANCE_PT: Final = 0.05
+#: With :attr:`PageWay.PLACED_LINES`, a word may move by this much. Nobody sees that, and the
+#: next way would lose the text of the page.
+_PDF_WORD_SHIFT_PT: Final = 1.0
+
+
+def _word_tolerance(way: PageWay | None) -> float:
+    return _PDF_WORD_SHIFT_PT if way is PageWay.PLACED_LINES else _PDF_WORD_TOLERANCE_PT
 
 
 def redact_pdf_page(
@@ -663,6 +829,7 @@ def redact_pdf_page(
     *,
     scan_codes: list[_PendingText] | None = None,
     areas: Sequence[fitz.Rect] = (),
+    tolerance: float = _PDF_WORD_TOLERANCE_PT,
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Edit a page in memory: remove content, then draw areas and replacements.
 
@@ -673,25 +840,17 @@ def redact_pdf_page(
 
     With ``scan_codes``, OCR location codes are not drawn but
     collected there; the export merges them with the text layer
-    (same position, same font).
+    (same position, same font). ``tolerance`` is how far another word may move.
     """
 
     _validate_pdf_redaction_sources(page, redactions)
-    # Typography of the places: read before removal.
-    styles = page_styles(page)
+    # MuPDF would carry out the marks of another program together with ours.
+    for mark in list(page.annots(types=[fitz.PDF_ANNOT_REDACT])):
+        page.delete_annot(mark)
+    # Read before removal, like the typography of the places in the plan.
     words = page_words(page)
-    protected = tuple(
-        (box, word)
-        for box, word in _protected_pdf_words(words, redactions)
-        if not any(box.intersects(area) for area in areas)
-    )
-    crop = page.cropbox
-    plans = plan_replacements(
-        fitz.Rect(0, 0, crop.width, crop.height),
-        [box for box, _ in protected] + list(areas),
-        redactions,
-        styles,
-    )
+    plans = _plan_pdf_page(page, words, redactions, areas)
+    protected, letters = _protected_pdf_text(page, redactions, areas)
     slanted = [fitz.Rect(word.box) for word in words if slant(word.direction) > SLANTED]
     pictures = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
     # Unlike line-based masks, remove the entire area, including vector art and pixels.
@@ -712,15 +871,103 @@ def redact_pdf_page(
         # A slanted line, such as a watermark, crosses the middle of other lines as well.
         middle = _middle_of_line(item.rect, item.turn)
         (crossed if any(rect.intersects(box) for box in slanted) else removal).append(middle)
-    _remove_from_pdf_page(page, pixels, text=False, line_art=False)
-    _remove_from_pdf_page(page, crossed, text=False)
+    # Text first: each pass rewrites the page, and MuPDF moves the text after a removed
+    # one if an earlier pass has already dropped its start position ("0 0 Td").
     _remove_from_pdf_page(page, removal)
     _remove_remaining_characters(page, [item.rect for item in redactions])
+    _remove_from_pdf_page(page, pixels, text=False, line_art=False)
+    _remove_from_pdf_page(page, crossed, text=False)
     placed = _draw_pdf_replacements(page, redactions, plans, scan_codes=scan_codes)
     for area in areas:
         page.draw_rect(area, color=None, fill=(0, 0, 0), width=0, overlay=True)
-    _verify_protected_pdf_words(page, protected)
+    _verify_protected_pdf_words(page, protected, letters=letters, tolerance=tolerance)
     return placed
+
+
+def _plan_pdf_page(
+    page: fitz.Page,
+    words: Sequence[PdfWord],
+    redactions: Sequence[PdfRedaction],
+    areas: Sequence[fitz.Rect],
+) -> tuple[PlannedReplacement, ...]:
+    crop = page.cropbox
+    boxes = [fitz.Rect(word.box) for word in words]
+    return plan_replacements(
+        fitz.Rect(0, 0, crop.width, crop.height),
+        [*(boxes[index] for index in _untouched(boxes, redactions, areas)), *areas],
+        redactions,
+        page_styles(page),
+    )
+
+
+def _picture_for_pdf_page(
+    page: fitz.Page,
+    target: fitz.Document,
+    redactions: Sequence[PdfRedaction],
+    *,
+    areas: Sequence[fitz.Rect],
+    words: Sequence[PdfTextLayerWord],
+    codes: list[_PendingText] | None,
+) -> tuple[dict[PdfRedaction, PdfRedaction], PagePicture]:
+    """Puts a picture of the masked page into ``target``, as if it was a scan.
+
+    ``words`` are those that remain after masking. ``codes`` collects the replacements for the
+    text layer; without it, they become part of the picture.
+    """
+
+    _validate_pdf_redaction_sources(page, redactions)
+    rotation = page.rotation
+    page.set_rotation(0)
+    plans = _plan_pdf_page(page, page_words(page), redactions, areas)
+    places = [redactions[plan.index] for plan in plans]
+    glyphs = glyphs_in(page, [(item.rect, item.turn) for item in places])
+    paints: list[tuple[Sequence[float], tuple[float, float, float]]] = []
+    for plan, item, ink in zip(plans, places, glyphs, strict=True):
+        color = (0.0, 0.0, 0.0) if plan.blackened else item.fill
+        paints += ((box, color) for box in (plan.cover, item.rect, *ink))
+    paints += ((area, (0.0, 0.0, 0.0)) for area in areas)
+    picture = painted_picture(page, paints)
+    if not shows_only_paint(picture, page, paints):
+        raise PdfVerificationError("Eine maskierte Stelle ist im Bild ihrer Seite noch sichtbar.")
+    kept = _words_in_picture(page, words, redactions, areas)
+
+    page = emptied(page) if target is page.parent else new_page_like(target, page)
+    page.set_rotation(0)
+    page.insert_image(page.rect, stream=picture, keep_proportion=False)
+    placed = _draw_pdf_replacements(
+        page, redactions, plans, scan_codes=codes, all_codes=codes is not None
+    )
+    for area in areas:
+        page.draw_rect(area, color=None, fill=(0, 0, 0), width=0, overlay=True)
+    if codes is None:
+        picture = painted_picture(page, ())
+        page = emptied(page)
+        page.insert_image(page.rect, stream=picture, keep_proportion=False)
+    page.set_rotation(rotation)
+    return placed, PagePicture(
+        digest=fitz.Pixmap(picture).digest,
+        words=tuple(kept),
+        has_text_layer=codes is not None,
+    )
+
+
+def _words_in_picture(
+    page: fitz.Page,
+    words: Sequence[PdfTextLayerWord],
+    redactions: Sequence[PdfRedaction],
+    areas: Sequence[fitz.Rect],
+) -> list[PdfTextLayerWord]:
+    """Those of the ``words`` that no place touches and that the picture shows.
+
+    Form fields and notes are missing in it, because the export deletes them on every page.
+    The words of a scan are only in its pixels.
+    """
+
+    words = sorted(words, key=lambda word: word.order)
+    boxes = [fitz.Rect(word.rect) for word in words]
+    kept = [words[index] for index in _untouched(boxes, redactions, areas)]
+    shown = characters_in(page_characters(page, annotations=False), [word.rect for word in kept])
+    return [word for word, found in zip(kept, shown, strict=True) if found or word.from_ocr]
 
 
 def _remove_from_pdf_page(
@@ -815,40 +1062,105 @@ def _removal_spots(characters: Sequence[Character]) -> Iterator[fitz.Rect]:
             )
 
 
-def _protected_pdf_words(
-    words: Sequence[PdfWord], redactions: Sequence[PdfRedaction]
-) -> tuple[tuple[fitz.Rect, str], ...]:
-    """Words that are not meant as redactions – they must survive the export."""
+def _untouched(
+    words: Sequence[fitz.Rect], redactions: Sequence[PdfRedaction], areas: Sequence[fitz.Rect]
+) -> list[int]:
+    """Indices of the words that neither a redaction nor a drawn area touches."""
 
+    # A saved redaction has grown to the size of its replacement.
+    places = [fitz.Rect(item.removed_rect or item.rect) for item in redactions]
+    return [
+        index
+        for index in untouched_words(words, places, [item.turn for item in redactions])
+        if not any(words[index].intersects(area) for area in areas)
+    ]
+
+
+#: How far a word may reach out of a place that masks all of it, for rounding.
+_COVERED_TOLERANCE_PT: Final = 0.1
+
+
+def _protected_pdf_text(
+    page: fitz.Page, redactions: Sequence[PdfRedaction], areas: Sequence[fitz.Rect]
+) -> tuple[tuple[tuple[fitz.Rect, str], ...], tuple[Character, ...]]:
+    """Text that is not meant as redactions – it must survive the export.
+
+    First the whole words, and then the remaining letters of words that are only masked in
+    part. A ligature only counts once: its other letters have no width. Not included are form
+    fields and notes, which are deleted from every page.
+    """
+
+    words = page_words(page, annotations=False)
     boxes = [fitz.Rect(word.box) for word in words]
-    places = [fitz.Rect(item.rect) for item in redactions]
-    keep = untouched_words(boxes, places, [item.turn for item in redactions])
-    return tuple((boxes[index], words[index].text) for index in keep)
-
-
-# MuPDF can shift a word's origin by a fraction of a point when rewriting a
-# text run. Rounding each coordinate independently can turn that into a full
-# point at a rounding boundary.
-_PDF_WORD_TOLERANCE_PT: Final = 0.05
+    untouched = _untouched(boxes, redactions, areas)
+    places = [*(fitz.Rect(item.removed_rect or item.rect) for item in redactions), *areas]
+    margin = _COVERED_TOLERANCE_PT
+    covers = [place + (-margin, -margin, margin, margin) for place in places]
+    cut = [
+        boxes[index]
+        for index in sorted(set(range(len(boxes))).difference(untouched))
+        if not any(cover.contains(boxes[index]) for cover in covers)
+    ]
+    letters: tuple[Character, ...] = ()
+    if cut:
+        found = characters_in(page_characters(page, annotations=False), cut)
+        letters = tuple(
+            char
+            for characters in found
+            for char in characters
+            if not (fitz.Rect(char.box).is_empty or any(p.intersects(char.box) for p in places))
+        )
+    return tuple((boxes[index], words[index].text) for index in untouched), letters
 
 
 def _verify_protected_pdf_words(
-    page: fitz.Page, protected: Sequence[tuple[fitz.Rect, str]]
+    page: fitz.Page,
+    protected: Sequence[tuple[fitz.Rect, str]],
+    *,
+    letters: Sequence[Character] = (),
+    tolerance: float = _PDF_WORD_TOLERANCE_PT,
 ) -> None:
-    remaining: dict[str, list[tuple[float, float]]] = defaultdict(list)
-    for word in page_words(page):
-        remaining[word.text].append((word.x0, word.y0))
+    def in_place(box: Sequence[float], other: Sequence[float]) -> bool:
+        return max(abs(box[0] - other[0]), abs(box[1] - other[1])) <= tolerance
 
-    for box, text in protected:
-        positions = remaining[text]
-        for index, (x, y) in enumerate(positions):
-            if max(abs(x - box.x0), abs(y - box.y0)) <= _PDF_WORD_TOLERANCE_PT:
-                positions.pop(index)
-                break
+    remaining: dict[str, list[Box]] = defaultdict(list)
+    for word in page_words(page, annotations=False):
+        remaining[word.text].append(word.box)
+
+    found: dict[str, list[Box]] = defaultdict(list)
+    missing: list[tuple[Box, str]] = []
+    for rect, text in protected:
+        box = tuple(rect)
+        position = next((other for other in remaining[text] if in_place(box, other)), None)
+        if position is None:
+            missing.append((box, text))
         else:
-            raise PdfVerificationError(
-                "Die PDF-Redaktion hat Text ausserhalb der markierten Stellen entfernt."
-            )
+            remaining[text].remove(position)
+            found[text].append(position)
+    if not missing and not letters:
+        return
+    lost = PdfVerificationError(
+        "Die PDF-Redaktion hat Text ausserhalb der markierten Stellen entfernt."
+    )
+    left = page_characters(page, annotations=False)
+    # Without the text between them, two words can read as one. The characters tell.
+    places = characters_in(left, [box for box, _text in missing])
+    for (box, text), characters in zip(missing, places, strict=True):
+        if (
+            "".join(char.text for char in characters) != text
+            or not in_place(box, [min(char.box[side] for char in characters) for side in (0, 1)])
+            # A word that was printed twice, one over the other, has to be there twice.
+            or any(in_place(box, other) for other in found[text])
+        ):
+            raise lost
+        found[text].append(box)
+    origins: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for char in left if letters else ():
+        origins[char.text].append(char.origin)
+    if not all(
+        any(in_place(char.origin, other) for other in origins[char.text]) for char in letters
+    ):
+        raise lost
 
 
 def _draw_pdf_replacements(
@@ -857,11 +1169,13 @@ def _draw_pdf_replacements(
     plans: Sequence[PlannedReplacement],
     *,
     scan_codes: list[_PendingText] | None = None,
+    all_codes: bool = False,
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Draws areas and replacement texts after removal.
 
     Returns for each redaction the version to be validated: with the
     actually described box, or without replacement text if it found no space.
+    ``scan_codes`` gets the codes of OCR places, or ``all_codes`` of the page.
     """
 
     rotation = page.rotation
@@ -885,7 +1199,11 @@ def _draw_pdf_replacements(
                 overlay=True,
             )
             origin = plan.origin
-            if origin is not None and scan_codes is not None and not item.verify_source_text:
+            if (
+                origin is not None
+                and scan_codes is not None
+                and (all_codes or not item.verify_source_text)
+            ):
                 scan_codes.append(
                     _PendingText(
                         page_index=page.number,
@@ -899,7 +1217,8 @@ def _draw_pdf_replacements(
                     )
                 )
             elif origin is not None:
-                page.insert_text(
+                insert_text(
+                    page,
                     origin,
                     item.replacement,
                     fontname=plan.fontname,
@@ -1080,19 +1399,76 @@ class _ResidualValues:
         )
         return found > kept
 
+    def leftovers(
+        self,
+        found: Iterable[str],
+        text: str,
+        words: Sequence[tuple[str, Sequence[float], int]],
+        page_index: int,
+        *,
+        from_ocr: bool = False,
+    ) -> list[PdfLeftover]:
+        """The lines where the ``found`` values can be read.
+
+        ``text`` consists of the ``words``, each with its box and the ``turn`` of its line.
+        """
+
+        # Offsets in the text only match the words without counting spaces and gaps.
+        owner = [
+            index for index, (word, _box, _turn) in enumerate(words) for _ in "".join(word.split())
+        ]
+        letters = [0]
+        for char in text:
+            letters.append(letters[-1] + (not char.isspace() and char != "\0"))
+        inserted = [fitz.Rect(item.rect) for item in self._by_page[page_index] if item.replacement]
+        taken: set[int] = set()
+        result: list[PdfLeftover] = []
+        for key in sorted(found, key=len, reverse=True):
+            fragment = self.fragments[key]
+            for start, end in self._places(text, fragment):
+                indices = sorted({owner[number] for number in range(letters[start], letters[end])})
+                if taken.intersection(indices) or any(
+                    rect.contains(_middle(words[index][1]))
+                    for rect in inserted
+                    for index in indices
+                ):
+                    continue
+                taken.update(indices)
+                for position, line in enumerate(_lines([words[index] for index in indices])):
+                    boxes = [fitz.Rect(box) for _text, box, _turn in line]
+                    result.append(
+                        PdfLeftover(
+                            page_index=page_index,
+                            rect=(
+                                min(box.x0 for box in boxes),
+                                min(box.y0 for box in boxes),
+                                max(box.x1 for box in boxes),
+                                max(box.y1 for box in boxes),
+                            ),
+                            text=" ".join(word for word, _box, _turn in line),
+                            value=fragment,
+                            first=position == 0,
+                            turn=line[0][2],
+                            from_ocr=from_ocr,
+                        )
+                    )
+        return result
+
+    def _places(self, text: str, fragment: str) -> Iterator[tuple[int, int]]:
+        rule = self._rules.get(compact_value(fragment), Repetition.ANYWHERE)
+        for start, end, _key in iter_value_occurrences(text, (fragment,)):
+            if rule is Repetition.ANYWHERE or (
+                is_repetition(text, start, end, rule) and not _joined_by_removal(text, start, end)
+            ):
+                yield start, end
+
     def _count(self, variants: Sequence[str], fragment: str) -> int:
         found = max(_count_sensitive_fragments(text, fragment) for text in variants)
         rule = self._rules.get(compact_value(fragment), Repetition.ANYWHERE)
         if not found or rule is Repetition.ANYWHERE:
             return found
         # Text without spaces between the lines has no reliable word boundaries.
-        return max(
-            sum(
-                is_repetition(text, start, end, rule) and not _joined_by_removal(text, start, end)
-                for start, end, _key in iter_value_occurrences(text, (fragment,))
-            )
-            for text in variants[:2]
-        )
+        return max(sum(1 for _ in self._places(text, fragment)) for text in variants[:2])
 
     def _without_codes(self, variants: Sequence[str]) -> list[str]:
         # The "S" in an inserted <<PERSON_…>> is not left over from the source.
@@ -1100,6 +1476,28 @@ class _ResidualValues:
             return "\0" if match.group() in self._codes else match.group()
 
         return [_READBACK_CODE.sub(replaced, text) for text in variants]
+
+
+def _middle(box: Sequence[float]) -> fitz.Point:
+    return fitz.Point((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+
+def _lines(
+    words: Sequence[tuple[str, Sequence[float], int]],
+) -> list[list[tuple[str, Sequence[float], int]]]:
+    """Words that follow each other, split where the next one stands in another line."""
+
+    lines: list[list[tuple[str, Sequence[float], int]]] = []
+    for word in words:
+        _text, box, turn = word
+        if lines:
+            _last, last_box, last_turn = lines[-1][-1]
+            seen, last_seen = (fitz.Rect(turned(item, turn)) for item in (box, last_box))
+            if turn == last_turn and same_line(seen, last_seen) and seen.x0 >= last_seen.x0:
+                lines[-1].append(word)
+                continue
+        lines.append([word])
+    return lines
 
 
 def _blank(text: str, pattern: str, count: int) -> str:
@@ -1122,6 +1520,8 @@ def verify_redacted_pdf(
     required_redactions: Iterable[PdfRedaction] = (),
     areas: Sequence[PageArea] = (),
     retained_text: Iterable[PdfRetainedText] = (),
+    ways: Mapping[int, PageWay] | None = None,
+    pictures: Mapping[int, PagePicture] | None = None,
     ocr_redactions: Iterable[PdfRedaction] = (),
     ocr_backend: OcrBackend | None = None,
     ocr_languages: tuple[str, ...] = ("deu", "eng"),
@@ -1134,9 +1534,13 @@ def verify_redacted_pdf(
     ``export_redacted_pdf`` calls it itself.
 
     With the ``source`` file, words are told apart that only follow each other because
-    the text between them was masked.
+    the text between them was masked. All other words have to be where they were, on every
+    page: the clean-up alone can already move them. ``ways`` tells how the pages were
+    written, and ``pictures`` what those show that became one.
     """
 
+    pictures = pictures or {}
+    ways = ways or {}
     fragments = tuple(removed_fragments)
     positioned = tuple(positioned_redactions)
     supplied_required = tuple(required_redactions)
@@ -1202,6 +1606,7 @@ def verify_redacted_pdf(
         )
 
     rendered_pages = 0
+    failed = _FailedPages()
     try:
         with (
             fitz.open(pdf_path) as document,
@@ -1228,28 +1633,24 @@ def verify_redacted_pdf(
             ):
                 raise PdfVerificationError("Exportierte PDF enthaelt weiterhin Dokumentmetadaten.")
             for page in document:
-                if page.first_annot is not None or page.first_widget is not None:
-                    raise PdfVerificationError(
-                        "Exportierte PDF enthaelt weiterhin Annotationen oder Formularwerte."
-                    )
-                # Rendering is a safety check, not a preview:
-                # every page must be able to be successfully converted by MuPDF into
-                # real pixel data.
-                pixmap = page.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False, annots=True)
-                if pixmap.width < 1 or pixmap.height < 1 or not pixmap.samples:
-                    raise PdfVerificationError("Eine PDF-Seite konnte nicht gerendert werden.")
-                rendered_pages += 1
-                for area in areas:
-                    if area.page != page.number:
-                        continue
-                    rect = fitz.Rect(area.rect)
-                    if page.get_text("text", clip=rect).strip():
-                        raise PdfVerificationError("Text in einer Schwärzung ist weiterhin lesbar.")
-                    # Inspect the interior, excluding antialiased boundary pixels.
-                    shown = rect * page.rotation_matrix
-                    x, y = int((shown.x0 + shown.x1) / 2), int((shown.y0 + shown.y1) / 2)
-                    if min(shown.width, shown.height) >= 3 and any(pixmap.pixel(x, y)):
-                        raise PdfVerificationError("Die Schwärzung fehlt in der gespeicherten PDF.")
+                with failed.on_page(page.number):
+                    _verify_saved_pdf_page(page, areas)
+                    rendered_pages += 1
+                    if picture := pictures.get(page.number):
+                        _verify_pdf_picture(page, picture)
+                    elif original is not None:
+                        protected, letters = _protected_pdf_text(
+                            original[page.number],
+                            [item for item in positioned if item.page_index == page.number],
+                            [fitz.Rect(area.rect) for area in areas if area.page == page.number],
+                        )
+                        _verify_protected_pdf_words(
+                            page,
+                            protected,
+                            letters=letters,
+                            tolerance=_word_tolerance(ways.get(page.number)),
+                        )
+            failed.raise_first()
 
             for item in retained:
                 if item.page_index >= document.page_count:
@@ -1258,10 +1659,14 @@ def verify_redacted_pdf(
                     )
                 if not item.verify_source_text:
                     continue
-                page = document.load_page(item.page_index)
-                rect = fitz.Rect(item.rect)
-                local_variants = _pdf_text_variants(page, rect)
-                _validate_retained_pdf_region(item, local_variants, values)
+                with failed.on_page(item.page_index):
+                    page = document.load_page(item.page_index)
+                    _validate_retained_pdf_region(
+                        item,
+                        _pdf_text_variants(page, fitz.Rect(item.rect)),
+                        values,
+                        picture=item.page_index in pictures,
+                    )
 
             local_variants_by_redaction: dict[PdfRedaction, tuple[str, ...]] = {}
             for item in positioned:
@@ -1269,40 +1674,50 @@ def verify_redacted_pdf(
                     raise PdfVerificationError(
                         "PDF-Redaktion verweist auf keine exportierte Seite."
                     )
-                page = document.load_page(item.page_index)
-                rect = fitz.Rect(item.rect)
-                local_variants = _pdf_text_variants(page, rect)
-                local_variants_by_redaction[item] = local_variants
-                if any(_has_local_residue(text, item) for text in local_variants) and (
-                    item.removed_rect is None
-                    or any(
-                        _has_local_residue(text, item)
-                        for text in _pdf_text_variants(page, fitz.Rect(item.removed_rect))
-                    )
-                ):
-                    raise PdfVerificationError(
-                        "Entfernter Text ist in einer PDF-Redaktionsbox weiterhin extrahierbar."
-                    )
+                with failed.on_page(item.page_index):
+                    page = document.load_page(item.page_index)
+                    rect = fitz.Rect(item.rect)
+                    local_variants = _pdf_text_variants(page, rect)
+                    local_variants_by_redaction[item] = local_variants
+                    if any(_has_local_residue(text, item) for text in local_variants) and (
+                        item.removed_rect is None
+                        or any(
+                            _has_local_residue(text, item)
+                            for text in _pdf_text_variants(page, fitz.Rect(item.removed_rect))
+                        )
+                    ):
+                        raise PdfVerificationError(
+                            "Entfernter Text ist in einer PDF-Redaktionsbox weiterhin extrahierbar."
+                        )
 
+            # The replacements of a page without a text layer are only in its picture.
+            without_text = {index for index, item in pictures.items() if not item.has_text_layer}
             for item in required:
                 if item.page_index >= document.page_count:
                     raise PdfVerificationError(
                         "PDF-Replacement verweist auf keine exportierte Seite."
                     )
-                local_variants = local_variants_by_redaction.get(item)
-                if local_variants is None:
-                    page = document.load_page(item.page_index)
-                    rect = fitz.Rect(item.rect)
-                    local_variants = _pdf_text_variants(page, rect)
-                if not any(
-                    _contains_sensitive_fragment(text, item.replacement) for text in local_variants
-                ):
-                    raise PdfVerificationError(
-                        "Ein PDF-Replacement ist nicht in seiner Redaktionsbox extrahierbar."
-                    )
+                if item.page_index in without_text:
+                    continue
+                with failed.on_page(item.page_index):
+                    local_variants = local_variants_by_redaction.get(item)
+                    if local_variants is None:
+                        page = document.load_page(item.page_index)
+                        rect = fitz.Rect(item.rect)
+                        local_variants = _pdf_text_variants(page, rect)
+                    if not any(
+                        _contains_sensitive_fragment(text, item.replacement)
+                        for text in local_variants
+                    ):
+                        raise PdfVerificationError(
+                            "Ein PDF-Replacement ist nicht in seiner Redaktionsbox extrahierbar."
+                        )
+            failed.raise_first()
 
             if readback:
-                planned = Counter(item.replacement for item in required)
+                planned = Counter(
+                    item.replacement for item in required if item.page_index not in without_text
+                )
                 page_texts = [page.get_text("text") for page in document]
                 for code in dict.fromkeys(item.replacement for item in readback):
                     found = sum(
@@ -1316,6 +1731,7 @@ def verify_redacted_pdf(
             readback_by_page: dict[int, list[PdfRedaction]] = defaultdict(list)
             for item in readback:
                 readback_by_page[item.page_index].append(item)
+            unread: list[PdfRedaction] = []
             ocr_by_page: dict[int, list[PdfRedaction]] = defaultdict(list)
             for item in ocr_required:
                 if item.page_index >= document.page_count:
@@ -1334,64 +1750,31 @@ def verify_redacted_pdf(
             page_ocr: dict[int, tuple[OcrWord, ...]] = {}
             for page_index in sorted(ocr_by_page.keys() | retained_ocr_by_page.keys()):
                 assert ocr_backend is not None
-                page = document.load_page(page_index)
-                words, pixmap_width, pixmap_height = _ocr_pdf_page(
-                    page,
-                    backend=ocr_backend,
-                    languages=ocr_languages,
-                    dpi=ocr_dpi,
+                with failed.on_page(page_index):
+                    page = document.load_page(page_index)
+                    page_ocr[page_index] = _verify_ocr_on_pdf_page(
+                        page,
+                        ocr_by_page[page_index],
+                        retained_ocr_by_page[page_index],
+                        values,
+                        picture=page_index in pictures,
+                        backend=ocr_backend,
+                        languages=ocr_languages,
+                        dpi=ocr_dpi,
+                    )
+                    unread += _unread_pdf_codes(
+                        page,
+                        readback_by_page[page_index],
+                        backend=ocr_backend,
+                        languages=ocr_languages,
+                        dpi=ocr_dpi,
+                    )
+            failed.raise_first()
+            if unread:
+                raise ReadbackError(
+                    "Ein Ersatztext auf einer Scan-Seite liess sich nicht zuruecklesen.",
+                    unread=[index for index, item in enumerate(positioned) if item in unread],
                 )
-                page_ocr[page_index] = words
-                for item in ocr_by_page.get(page_index, ()):
-                    if all(
-                        _has_local_residue(
-                            _ocr_text_in_pdf_rect(
-                                words,
-                                page=page,
-                                pixmap_width=pixmap_width,
-                                pixmap_height=pixmap_height,
-                                rect=fitz.Rect(rect),
-                            ),
-                            item,
-                        )
-                        for rect in (item.rect, item.removed_rect or item.rect)
-                    ):
-                        raise PdfVerificationError(
-                            "Entfernter OCR-Text ist in seiner Redaktionsbox weiterhin sichtbar."
-                        )
-
-                page_readback = readback_by_page.get(page_index, ())
-                if page_readback and not _readback_pdf_codes(
-                    page,
-                    page_readback,
-                    backend=ocr_backend,
-                    languages=ocr_languages,
-                    dpi=ocr_dpi,
-                ):
-                    raise ReadbackError(
-                        "Ein Ersatztext auf einer Scan-Seite liess sich nicht zuruecklesen."
-                    )
-
-                for item in retained_ocr_by_page.get(page_index, ()):
-                    local_ocr_text = _ocr_text_in_pdf_rect(
-                        words,
-                        page=page,
-                        pixmap_width=pixmap_width,
-                        pixmap_height=pixmap_height,
-                        rect=fitz.Rect(item.rect),
-                    )
-                    variants = (local_ocr_text,)
-                    if not _contains_sensitive_fragment(local_ocr_text, item.text):
-                        # Small type can disappear in whole-page OCR. Retry the
-                        # exact region and check both readings for extra matches.
-                        clip = fitz.Rect(item.rect) * page.rotation_matrix
-                        pixmap = page.get_pixmap(dpi=ocr_dpi, clip=clip, alpha=False)
-                        crop = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-                        (retry,) = _read_code_sheet(
-                            [crop], backend=ocr_backend, languages=ocr_languages
-                        )
-                        variants = (local_ocr_text, retry)
-                    _validate_retained_pdf_region(item, variants, values, ocr=True)
 
             # For the global check, only the explicitly detected and intentionally
             # retained boxes in this private in-memory view are blacked out. After that,
@@ -1402,6 +1785,9 @@ def verify_redacted_pdf(
                 retained_by_page[item.page_index].append(item)
             for page_index, page_regions in retained_by_page.items():
                 page = document.load_page(page_index)
+                if page_index not in pictures:
+                    # Otherwise, MuPDF can move the text around the hidden place.
+                    page = place_lines(page)
                 for item in page_regions:
                     page.add_redact_annot(
                         fitz.Rect(item.rect),
@@ -1428,18 +1814,21 @@ def verify_redacted_pdf(
 
             affected_pages: set[int] = set()
             affected_keys: set[str] = set()
+            leftovers: list[PdfLeftover] = []
             for page in document:
-                variants = _pdf_text_variants(page)
-                if not (found := values.remaining(variants)):
-                    continue
-                if original is not None:
-                    variants = pdf_text_with_gaps(
-                        variants, page, original[page.number], removed_by_page[page.number]
-                    )
-                hidden = retained_by_page.get(page.number, ())
-                if found := values.without_inserted(found, variants, page.number, hidden):
+                found, places = _leftovers_on_pdf_page(
+                    page,
+                    None if original is None else original[page.number],
+                    pictures.get(page.number),
+                    values,
+                    removed=removed_by_page[page.number],
+                    hidden=retained_by_page.get(page.number, ()),
+                    tolerance=_word_tolerance(ways.get(page.number)),
+                )
+                if found:
                     affected_keys |= found
                     affected_pages.add(page.number + 1)
+                    leftovers += places
 
             if affected_keys:
                 rendered_pages_list = ", ".join(str(number) for number in sorted(affected_pages))
@@ -1447,7 +1836,8 @@ def verify_redacted_pdf(
                     "Entfernter Text ist in der exportierten PDF weiterhin extrahierbar: "
                     f"{len(affected_keys)} von {len(values.fragments)} geprueften Stellen, "
                     f"auf Seite {rendered_pages_list}. Meist steht derselbe Wert noch an "
-                    "einer weiteren Stelle, die im Review nicht bestaetigt wurde."
+                    "einer weiteren Stelle, die im Review nicht bestaetigt wurde.",
+                    leftovers=leftovers,
                 )
 
             # If at least one OCR-based target or exception box exists, the masked view
@@ -1472,11 +1862,19 @@ def verify_redacted_pdf(
                     places = [place * pixels for place in removed_by_page[page.number]]
                     ocr_text = ocr_text_with_gaps(words, places)
                     hidden = retained_by_page.get(page.number, ())
-                    if values.without_inserted(found, (ocr_text,), page.number, hidden):
-                        raise PdfVerificationError(
-                            "Entfernter OCR-Text ist im gerenderten PDF weiterhin sichtbar."
+                    if found := values.without_inserted(found, (ocr_text,), page.number, hidden):
+                        turn = (ocr_turn(words, page.rotation) - page.rotation) % 360
+                        readable = [(word.text, _ocr_box(word) * ~pixels, turn) for word in words]
+                        leftovers += values.leftovers(
+                            found, ocr_text, readable, page.number, from_ocr=True
                         )
-    except (PdfVerificationError, ReadbackError):
+                        affected_keys |= found
+                if affected_keys:
+                    raise PdfVerificationError(
+                        "Entfernter OCR-Text ist im gerenderten PDF weiterhin sichtbar.",
+                        leftovers=leftovers,
+                    )
+    except ExportError:
         raise
     except Exception as error:
         raise PdfVerificationError(
@@ -1489,6 +1887,134 @@ def verify_redacted_pdf(
         verified_targets=max(len(fragments), len(positioned)) + len(areas),
         readback_checked=len(readback),
     )
+
+
+def _verify_saved_pdf_page(page: fitz.Page, areas: Sequence[PageArea]) -> None:
+    if page.first_annot is not None or page.first_widget is not None:
+        raise PdfVerificationError(
+            "Exportierte PDF enthaelt weiterhin Annotationen oder Formularwerte."
+        )
+    # Rendering is a safety check, not a preview: every page must be able to be
+    # successfully converted by MuPDF into real pixel data.
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(1, 1), alpha=False, annots=True)
+    if pixmap.width < 1 or pixmap.height < 1 or not pixmap.samples:
+        raise PdfVerificationError("Eine PDF-Seite konnte nicht gerendert werden.")
+    for area in areas:
+        if area.page != page.number:
+            continue
+        rect = fitz.Rect(area.rect)
+        if page.get_text("text", clip=rect).strip():
+            raise PdfVerificationError("Text in einer Schwärzung ist weiterhin lesbar.")
+        # Inspect the interior, excluding antialiased boundary pixels.
+        shown = rect * page.rotation_matrix
+        x, y = int((shown.x0 + shown.x1) / 2), int((shown.y0 + shown.y1) / 2)
+        if min(shown.width, shown.height) >= 3 and any(pixmap.pixel(x, y)):
+            raise PdfVerificationError("Die Schwärzung fehlt in der gespeicherten PDF.")
+
+
+def _verify_pdf_picture(page: fitz.Page, picture: PagePicture) -> None:
+    """The page consists of exactly the picture in which the places were painted over."""
+
+    images = page.get_images(full=True)
+    if len(images) != 1 or fitz.Pixmap(page.parent, images[0][0]).digest != picture.digest:
+        raise PdfVerificationError("Eine Seite zeigt nicht ihr geschuetztes Bild.")
+    if not picture.has_text_layer and page.get_text().strip():
+        raise PdfVerificationError("Eine Seite ohne Textebene enthaelt weiterhin Text.")
+
+
+def _leftovers_on_pdf_page(
+    page: fitz.Page,
+    source: fitz.Page | None,
+    picture: PagePicture | None,
+    values: _ResidualValues,
+    *,
+    removed: Sequence[fitz.Rect],
+    hidden: Sequence[PdfRetainedText],
+    tolerance: float,
+) -> tuple[set[str], list[PdfLeftover]]:
+    """The masked values that can still be read, and where.
+
+    ``removed`` is where the page lost text, including the ``hidden`` regions, which are
+    kept on purpose and only left out for this search.
+    """
+
+    if picture is not None:
+        # Everybody can read what the picture shows, even without a text layer.
+        regions = [fitz.Rect(item.rect) for item in hidden]
+        readable = [
+            (word.text, word.rect, word.turn)
+            for word in picture.words
+            if not any(region.contains(_middle(word.rect)) for region in regions)
+        ]
+        text = words_with_gaps(readable, removed)
+        if found := values.remaining((text,)):
+            return found, values.leftovers(found, text, readable, page.number)
+        if not picture.has_text_layer:
+            return set(), []
+
+    variants: Sequence[str] = _pdf_text_variants(page)
+    if not (found := values.remaining(variants)):
+        return set(), []
+    if source is not None:
+        variants = pdf_text_with_gaps(variants, page, source, removed, tolerance=tolerance)
+    if not (found := values.without_inserted(found, variants, page.number, hidden)):
+        return set(), []
+    readable = [(word.text, word.box, word.turn) for word in page_words(page)]
+    places = values.leftovers(found, variants[1], readable, page.number)
+    if source is not None and places:
+        # Text that a file gives to its glyphs (``ActualText``) moves on to the next glyphs when
+        # MuPDF removes the first ones. To mask those as well would not get rid of it.
+        there = _has_letters_at(source, [(place.rect, place.text) for place in places])
+        places = [place for place, is_there in zip(places, there, strict=True) if is_there]
+    return found, places
+
+
+def _verify_ocr_on_pdf_page(
+    page: fitz.Page,
+    redactions: Sequence[PdfRedaction],
+    retained: Sequence[PdfRetainedText],
+    values: _ResidualValues,
+    *,
+    picture: bool,
+    backend: OcrBackend,
+    languages: tuple[str, ...],
+    dpi: int,
+) -> tuple[OcrWord, ...]:
+    """Reads a scanned page once more; returns its words."""
+
+    words, pixmap_width, pixmap_height = _ocr_pdf_page(
+        page, backend=backend, languages=languages, dpi=dpi
+    )
+
+    def read(rect: Sequence[float]) -> str:
+        return _ocr_text_in_pdf_rect(
+            words,
+            page=page,
+            pixmap_width=pixmap_width,
+            pixmap_height=pixmap_height,
+            rect=fitz.Rect(rect),
+        )
+
+    for item in redactions:
+        if all(
+            _has_local_residue(read(rect), item)
+            for rect in (item.rect, item.removed_rect or item.rect)
+        ):
+            raise PdfVerificationError(
+                "Entfernter OCR-Text ist in seiner Redaktionsbox weiterhin sichtbar."
+            )
+
+    for item in retained:
+        variants = (read(item.rect),)
+        if not _contains_sensitive_fragment(variants[0], item.text):
+            # Small type can disappear in whole-page OCR. Retry the
+            # exact region and check both readings for extra matches.
+            clip = fitz.Rect(item.rect) * page.rotation_matrix
+            pixmap = page.get_pixmap(dpi=dpi, clip=clip, alpha=False)
+            crop = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+            variants += tuple(_read_code_sheet([crop], backend=backend, languages=languages))
+        _validate_retained_pdf_region(item, variants, values, ocr=True, picture=picture)
+    return words
 
 
 #: What an OCR reads for the double angle brackets of a code. The core and type must
@@ -1608,11 +2134,7 @@ def _sanitize_pdf_document(document: fitz.Document) -> None:
     # comments, file attachments, and form values must be removed before ``scrub``,
     # because scrub invalidates the annotation proxies.
     for page_index in range(document.page_count):
-        page = document.load_page(page_index)
-        while page.first_annot is not None:
-            page.delete_annot(page.first_annot)
-        while page.first_widget is not None:
-            page.delete_widget(page.first_widget)
+        delete_annotations(document.load_page(page_index))
 
     # MuPDF entfernt hier unter anderem JavaScript, Attachments, eingebettete
     # Files, hidden text, preview images and both metadata layers.
@@ -1757,16 +2279,18 @@ def export_xlsx(
             worksheet = workbook[sheet_name]
             sheet_index = workbook.worksheets.index(worksheet)
             cell = worksheet[coordinate]
-            original_text = _xlsx_cell_text(cell.value)
+            if isinstance(cell, MergedCell):
+                # A merged cell covers this one. openpyxl does not keep what is below it.
+                expected_outputs[(sheet_index, coordinate)] = ""
+                continue
+            original_text = xlsx_cell_text(cell.value)
             if not original_text:
                 raise ExportValidationError(
                     "XLSX-Replacement ist nur fuer nicht-leere Zellen erlaubt."
                 )
             _validate_replacement_spans(original_text, target_replacements)
             result_text = _replace_text(original_text, target_replacements)
-            # openpyxl round-trips an empty string as ``None``. A completely removed PII
-            # cell is still a valid and frequent export result.
-            cell.value = result_text or None
+            cell.value = _xlsx_value(cell.value, result_text)
             cell.hyperlink = None
             cell.comment = None
             expected_outputs[(sheet_index, coordinate)] = result_text
@@ -1831,7 +2355,7 @@ def export_redacted_image(
     requested = tuple(redactions)
     if not requested or not all(isinstance(item, ImageRedaction) for item in requested):
         raise ExportValidationError("Bildexport braucht mindestens eine gueltige Redaktion.")
-    texts = tuple(item.text for item in requested if item.text is not None)
+    texts = {index: item.text for index, item in enumerate(requested) if item.text is not None}
     if texts:
         if ocr_backend is None:
             # Without OCR, the drawn text cannot be read back for verification.
@@ -1846,27 +2370,31 @@ def export_redacted_image(
 
         if _normalized_image_suffix(destination_path) == ".png":
             image.save(temporary, format="PNG", optimize=True)
-            tolerance = 0
+            _verify_image_redactions(temporary, expected=image, redactions=requested, tolerance=0)
         else:
-            image.save(
-                temporary,
-                format="JPEG",
-                quality=95,
-                subsampling=0,
-                optimize=True,
-            )
             # JPEG is lossy. Small DCT deviations from black must not falsely block
-            # pixel verification.
-            tolerance = 24
-        _verify_image_redactions(
-            temporary,
-            expected=image,
-            redactions=requested,
-            tolerance=tolerance,
-        )
+            # pixel verification. The hard edges next to an area can still smear too far
+            # into it, but not in the best quality.
+            for quality in (95, 100):
+                # Without ``optimize``: it fails if a picture with much detail gets too large.
+                image.save(temporary, format="JPEG", quality=quality, subsampling=0)
+                try:
+                    _verify_image_redactions(
+                        temporary, expected=image, redactions=requested, tolerance=24
+                    )
+                    break
+                except ExportError:
+                    if quality == 100:
+                        raise
         if texts:
             assert ocr_backend is not None
-            _readback_image(temporary, texts, backend=ocr_backend, languages=ocr_languages)
+            unread = _unread_image_texts(
+                temporary, texts, backend=ocr_backend, languages=ocr_languages
+            )
+            if unread:
+                raise ReadbackError(
+                    "Ein Ersatztext im Bild liess sich nicht zuruecklesen.", unread=unread
+                )
         return _publish_export(
             source_path,
             destination_path,
@@ -2066,6 +2594,7 @@ def _validate_pdf_redaction_sources(
     # ``page.rect``, however, is already rotated according to ``page.rotation`` and
     # would truncate valid boxes on 90/270-degree pages.
     unrotated_page_rect = fitz.Rect(page.rect) * page.derotation_matrix
+    doubtful: list[tuple[fitz.Rect, str]] = []
     for item in redactions:
         rect = fitz.Rect(item.rect) & unrotated_page_rect
         if rect.is_empty or rect.is_infinite:
@@ -2078,9 +2607,26 @@ def _validate_pdf_redaction_sources(
             _contains_sensitive_fragment(clipped_text, item.removed_text)
             or _contains_sensitive_fragment(clipped_words, item.removed_text)
         ):
-            raise ExportValidationError(
-                "PDF-Redaktionsrechteck enthaelt nicht den erwarteten Text."
-            )
+            doubtful.append((rect, item.removed_text))
+    # The words of a line can be stored in another order, as in Hebrew. And a file can give
+    # glyphs another text (``ActualText``), which MuPDF spreads differently when it reads
+    # only a part of the page.
+    if doubtful and not all(_has_letters_at(page, doubtful)):
+        raise ExportValidationError("PDF-Redaktionsrechteck enthaelt nicht den erwarteten Text.")
+
+
+def _has_letters_at(
+    page: fitz.Page, places: Sequence[tuple[Sequence[float], str]]
+) -> Iterator[bool]:
+    """For each place, whether the letters of its text stand there, in any order."""
+
+    found = characters_in(page_characters(page), [rect for rect, _text in places])
+    for characters, (_rect, text) in zip(found, places, strict=True):
+        yield _letters(text) <= _letters("".join(char.text for char in characters))
+
+
+def _letters(text: str) -> Counter[str]:
+    return Counter(_normalized_text(text).replace(" ", ""))
 
 
 def _contains_sensitive_fragment(extracted: str, fragment: str) -> bool:
@@ -2112,9 +2658,13 @@ def _validate_retained_pdf_region(
     values: _ResidualValues,
     *,
     ocr: bool = False,
+    picture: bool = False,
 ) -> None:
     label = "OCR-Text" if ocr else "PDF-Text"
-    if not any(_contains_sensitive_fragment(text, item.text) for text in local_variants):
+    # A picture shows whatever was not painted over, even if it has no text for it.
+    if not picture and not any(
+        _contains_sensitive_fragment(text, item.text) for text in local_variants
+    ):
         raise PdfVerificationError(
             f"Bewusst beibehaltener {label} fehlt in seiner erkannten Region."
         )
@@ -2180,30 +2730,28 @@ def _ocr_text_in_pdf_rect(
     )
     selected: list[str] = []
     for word in words:
-        word_rect = fitz.Rect(
-            word.left,
-            word.top,
-            word.left + word.width,
-            word.top + word.height,
-        )
-        if not (word_rect & pixel_rect).is_empty:
+        if not (_ocr_box(word) & pixel_rect).is_empty:
             selected.append(word.text)
     return " ".join(selected)
+
+
+def _ocr_box(word: OcrWord) -> fitz.Rect:
+    return fitz.Rect(word.left, word.top, word.left + word.width, word.top + word.height)
 
 
 #: Maximum zoom for reading back a code (600 dpi).
 _READBACK_MAX_SCALE: Final = 600 / 72
 
 
-def _readback_pdf_codes(
+def _unread_pdf_codes(
     page: fitz.Page,
     items: Sequence[PdfRedaction],
     *,
     backend: OcrBackend,
     languages: tuple[str, ...],
     dpi: int,
-) -> bool:
-    """Reads back the set codes of a scan page.
+) -> list[PdfRedaction]:
+    """Reads back the set codes of a scan page and returns those that OCR misreads.
 
     The page is read where everything is white except for the code boxes: With scan
     remnants beside them, the OCR reads small codes as a word with their neighbors and
@@ -2219,6 +2767,8 @@ def _readback_pdf_codes(
     page_rect = fitz.Rect(page.rect)
     base = dpi / 72
     for scale in dict.fromkeys((base, max(base, _READBACK_MAX_SCALE))):
+        if not pending:
+            break
         pixmap = page.get_pixmap(
             matrix=fitz.Matrix(scale, scale),
             colorspace=fitz.csRGB,
@@ -2270,7 +2820,7 @@ def _readback_pdf_codes(
                 pending = [item for item, _crop in left]
                 crops = [crop for _item, crop in left]
                 if not pending:
-                    return True
+                    break
             continue
         else:
             codes_only = Image.new("RGB", rendered.size, (255, 255, 255))
@@ -2293,9 +2843,7 @@ def _readback_pdf_codes(
             for item, text in zip(pending, read, strict=True)
             if not _scan_readback_matches(text, item.replacement)
         ]
-        if not pending:
-            return True
-    return False
+    return pending
 
 
 #: Line height of a code on the code sheet. Measured in the OCR gate (Phase U, 144 codes
@@ -2714,7 +3262,7 @@ def _verify_xlsx_targets(
             if sheet_index >= len(workbook.worksheets):
                 raise ExportError("XLSX-Export hat ein Zielblatt verloren.")
             cell = workbook.worksheets[sheet_index][coordinate]
-            if _xlsx_cell_text(cell.value) != expected:
+            if xlsx_cell_text(cell.value) != expected:
                 raise ExportError("XLSX-Export enthaelt nicht den geprueften Zelltext.")
             if cell.hyperlink is not None or cell.comment is not None:
                 raise ExportError(
@@ -2751,7 +3299,7 @@ def _sanitize_xlsx_workbook(workbook: object) -> None:
         for row in worksheet.iter_rows():
             for cell in row:
                 # Covered parts of merged cells carry neither link nor comment.
-                if cell.__class__.__name__ == "MergedCell":
+                if isinstance(cell, MergedCell):
                     continue
                 cell.hyperlink = None
                 cell.comment = None
@@ -2816,12 +3364,14 @@ def _normalized_image_suffix(path: Path) -> str:
     return ".jpg" if suffix == ".jpeg" else suffix
 
 
-def _xlsx_cell_text(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (datetime, date, time)):
-        return value.isoformat()
-    return str(value)
+def _xlsx_value(old: object, text: str) -> object:
+    """The value for a cell with this new text."""
+
+    if isinstance(old, ArrayFormula) and text.startswith("="):
+        return ArrayFormula(ref=old.ref, text=text)
+    # openpyxl round-trips an empty string as ``None``. A completely removed PII
+    # cell is still a valid and frequent export result.
+    return text or None
 
 
 def _validate_image_rectangles(
@@ -2850,8 +3400,9 @@ def _verify_image_redactions(
 ) -> None:
     """Each area shows exactly what was drawn, nothing from the original.
 
-    Without text, this is the fill color; with text, the drawing in memory
-    (``expected``) – pixel-perfect for PNG, up to font edges for JPEG.
+    What was drawn is in memory (``expected``) – the file must be pixel-perfect for
+    PNG, up to font edges for JPEG. Without text, only fill colors can be there: the
+    own one, and those of areas that overlap this one.
     """
 
     try:
@@ -2861,16 +3412,19 @@ def _verify_image_redactions(
                 raise ExportError("Bildexport hat unerwartete Abmessungen.")
             texts = [item.text.box for item in redactions if item.text is not None]
             for item in redactions:
-                crop = image.crop(item.rect)
+                crop, drawn = image.crop(item.rect), expected.crop(item.rect)
                 if any(_boxes_touch(item.rect, box) for box in texts):
-                    _verify_drawn_region(crop, expected.crop(item.rect), tolerance)
+                    _verify_drawn_region(crop, drawn, tolerance)
                     continue
-                extrema = crop.getextrema()
-                for (minimum, maximum), wanted in zip(extrema, item.fill, strict=True):
-                    if minimum < max(0, wanted - tolerance) or maximum > min(
-                        255, wanted + tolerance
-                    ):
-                        raise ExportError("Bild-Redaktion enthaelt weiterhin abweichende Pixel.")
+                fills = {other.fill for other in redactions if _boxes_touch(item.rect, other.rect)}
+                colors = drawn.getcolors(len(fills)) or ()
+                extrema = ImageChops.difference(crop, drawn).getextrema()
+                if (
+                    not colors
+                    or not {color for _count, color in colors} <= fills
+                    or any(maximum > tolerance for _minimum, maximum in extrema)
+                ):
+                    raise ExportError("Bild-Redaktion enthaelt weiterhin abweichende Pixel.")
     except ExportError:
         raise
     except Exception as error:
@@ -2911,14 +3465,14 @@ def _upright_crop(image: Image.Image, text: ImageText) -> Image.Image:
     return image.crop(text.box).rotate(text.turn, expand=True)
 
 
-def _readback_image(
+def _unread_image_texts(
     path: Path,
-    texts: Sequence[ImageText],
+    texts: Mapping[int, ImageText],
     *,
     backend: OcrBackend,
     languages: tuple[str, ...],
-) -> None:
-    """Read every drawn replacement text from the saved file."""
+) -> list[int]:
+    """Read every drawn text from the saved file; returns the keys of those that fail."""
 
     try:
         with Image.open(path) as saved:
@@ -2927,20 +3481,21 @@ def _readback_image(
             pending = list(texts)
             for line_height in _SHEET_PASSES:
                 read = _read_code_sheet(
-                    [_upright_crop(image, text) for text in pending],
+                    [_upright_crop(image, texts[key]) for key in pending],
                     backend=backend,
                     languages=languages,
                     line_height=line_height,
                 )
                 pending = [
-                    text
-                    for value, text in zip(read, pending, strict=True)
-                    if not readback_matches(value, text.value)
+                    key
+                    for value, key in zip(read, pending, strict=True)
+                    if not readback_matches(value, texts[key].value)
                 ]
                 if not pending:
-                    return
-            raise ReadbackError("Ein Ersatztext im Bild liess sich nicht zuruecklesen.")
-        for text in texts:
+                    break
+            return pending
+        unread: list[int] = []
+        for key, text in texts.items():
             crop = _upright_crop(image, text)
             factor = max(1.0, _READBACK_MIN_SIZE / text.size)
             if factor > 1.0:
@@ -2951,8 +3506,7 @@ def _readback_image(
             crop = ImageOps.expand(crop, border=_READBACK_BORDER, fill=(255, 255, 255))
             read = " ".join(word.text for word in backend.recognize(crop, languages=languages))
             if not readback_matches(read, text.value):
-                raise ReadbackError("Ein Ersatztext im Bild liess sich nicht zuruecklesen.")
-    except ReadbackError:
-        raise
+                unread.append(key)
+        return unread
     except Exception as error:
         raise ReadbackError("Ersatztext im Bild konnte nicht zurueckgelesen werden.") from error

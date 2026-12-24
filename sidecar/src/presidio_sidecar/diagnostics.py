@@ -32,6 +32,7 @@ Category = Literal[
     "sidecar_restart",
     "job_failed",
     "ocr",
+    "export_fallback",
 ]
 
 

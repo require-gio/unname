@@ -6,6 +6,7 @@ so that they cover the line above instead. Here, every box fits its text.
 
 from __future__ import annotations
 
+import weakref
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator, Sequence
 from typing import Any, NamedTuple
@@ -58,30 +59,50 @@ class Character(NamedTuple):
         return quarter_turn(self.direction)
 
 
-def page_words(page: fitz.Page, *, sort: bool = False) -> list[PdfWord]:
-    """The words of a page, in the order of its content or sorted into rows."""
+def page_words(page: fitz.Page, *, sort: bool = False, annotations: bool = True) -> list[PdfWord]:
+    """The words of a page, in the order of its content or sorted into rows.
 
-    textpage = page.get_textpage(flags=fitz.TEXTFLAGS_WORDS)
-    lines = {
-        (block["number"], number): line
-        for block in textpage.extractDICT()["blocks"]
-        for number, line in enumerate(block.get("lines", ()))
-    }
+    Without ``annotations``, those of form fields and notes are left out.
+    """
+
+    flags = fitz.TEXTFLAGS_WORDS
+    textpage = page.get_textpage(flags=flags) if annotations else _content(page, flags)
+    directions = _line_directions(textpage)
+    # Only lines that are upside down need their spans. To read those takes longer than all else.
+    spans = _spans(textpage) if any(map(_is_upside_down, directions.values())) else {}
     words: list[PdfWord] = []
     for word in page.get_text("words", textpage=textpage, sort=sort):
-        line = lines.get((word[5], word[6]))
-        direction = line["dir"] if line else (1.0, 0.0)
+        direction = directions.get((word[5], word[6]), (1.0, 0.0))
         box = word[:4]
-        if line and _is_upside_down(direction):
+        if _is_upside_down(direction):
             # Words of one line can differ in their baseline, like a code among the words
             # of a scan. The span that covers most of the word tells.
             span = max(
-                line["spans"],
+                spans[word[5], word[6]],
                 key=lambda span: min(span["bbox"][2], word[2]) - max(span["bbox"][0], word[0]),
             )
             box = fitting_box(box, span["origin"], direction)
         words.append(PdfWord(*box, *word[4:8], direction))
     return words
+
+
+def _line_directions(textpage: fitz.TextPage) -> dict[tuple[int, int], tuple[float, float]]:
+    """Where each line runs, by the numbers of its block and of the line in it."""
+
+    return {
+        (block_number, number): (line.m_internal.dir.x, line.m_internal.dir.y)
+        for block_number, block in enumerate(textpage.this)
+        if block.m_internal.type == fitz.mupdf.FZ_STEXT_BLOCK_TEXT
+        for number, line in enumerate(block)
+    }
+
+
+def _spans(textpage: fitz.TextPage) -> dict[tuple[int, int], list[dict[str, Any]]]:
+    return {
+        (block["number"], number): line["spans"]
+        for block in textpage.extractDICT()["blocks"]
+        for number, line in enumerate(block.get("lines", ()))
+    }
 
 
 def page_characters(page: fitz.Page, *, annotations: bool = True) -> list[Character]:
@@ -114,7 +135,10 @@ def _content(page: fitz.Page, flags: int) -> fitz.TextPage:
     if rotation:
         page.set_rotation(0)
     try:
-        return fitz.TextPage(page.get_displaylist(annots=False).get_textpage(flags))
+        textpage = fitz.TextPage(page.get_displaylist(annots=False).get_textpage(flags))
+        # PyMuPDF only accepts a text page that knows its page.
+        textpage.parent = weakref.proxy(page)
+        return textpage
     finally:
         if rotation:
             page.set_rotation(rotation)

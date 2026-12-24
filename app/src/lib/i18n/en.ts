@@ -739,8 +739,6 @@ export const en: Record<MessageKey, Message> = {
 	'save.locked.expired': 'Reload the expired originals first.',
 	'save.locked.unavailable': 'Choose the originals of the unreadable files first.',
 	'save.error': 'Saving did not work. Nothing was saved.',
-	'save.error.pdf':
-		'The protected copy of »{name}« didn’t pass the PDF check. No files were exported. Your edits are still available.',
 	'save.error.export': '»{name}« could not be saved safely. Nothing was saved.',
 	'save.error.target': 'The target folder could not be written to. Please choose another folder.',
 	'save.error.expired': 'Some originals are no longer loaded. Please reload them first.',
@@ -787,7 +785,13 @@ export const en: Record<MessageKey, Message> = {
 	'saved.unchanged': 'Nothing to mask – no copy needed',
 	'saved.fromImage': 'Text from the image',
 	'saved.fallback': 'Saved as text – code in the image not reliably readable',
+	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
+	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.blackenedCodes': {
+		one: 'one unreadable code redacted',
+		other: '{n} unreadable codes redacted'
+	},
 	'saved.byYou': { one: 'one decided by you', other: '{n} decided by you' },
 	'saved.byAi': { one: 'one resolved by the local AI', other: '{n} resolved by the local AI' },
 	'saved.inDoubt': { one: 'one masked when in doubt', other: '{n} masked when in doubt' },

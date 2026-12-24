@@ -365,7 +365,7 @@ function sameText(segment: Segment): boolean {
  * Segments grouped by source range, for the question "what is in this cell?".
  * Like `inAbsaetze` but for tens of thousands of cells: binary search instead of linear scan.
  * Text is cut at cell boundaries; code resides entirely in the cell where it starts – the export
- * contains a replacement in exactly one cell.
+ * contains a replacement in exactly one cell. The other cells of the place are empty.
  */
 export class SegmentIndex {
 	readonly #segments: readonly Segment[];
@@ -392,7 +392,7 @@ export class SegmentIndex {
 			if (source.start >= end) break;
 			if (source.end <= start) continue;
 			if (!sameText(segment)) {
-				if (source.start >= start || match.length === 0) match.push(segment);
+				match.push(source.start >= start ? segment : { ...segment, text: '' });
 				continue;
 			}
 			const by = Math.max(source.start, start);

@@ -525,9 +525,12 @@
 				"format": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null },
 				"sha256": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null },
 				"size_bytes": { "default": 0, "minimum": 0, "type": "integer" },
+				"saved_as_text": { "default": false, "type": "boolean" },
 				"from_scan": { "default": false, "type": "boolean" },
 				"readback_failed": { "default": false, "type": "boolean" },
 				"scan_text_layer": { "default": false, "type": "boolean" },
+				"picture_pages": { "default": 0, "minimum": 0, "type": "integer" },
+				"blackened_codes": { "default": 0, "minimum": 0, "type": "integer" },
 				"label": {
 					"anyOf": [
 						{ "enum": ["reversible", "irreversible", "anonymous"], "type": "string" },
