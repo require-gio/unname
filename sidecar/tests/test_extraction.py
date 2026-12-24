@@ -694,21 +694,28 @@ def test_docx_with_real_footnotes_remains_fail_closed(tmp_path: Path, variant: s
         )
 
 
-def test_docx_with_track_changes_rejected_as_fail_closed() -> None:
+@pytest.mark.parametrize("tag", ["w:ins", "w:moveTo", "w14:conflictIns"])
+def test_docx_with_track_changes_rejected_as_fail_closed(tmp_path: Path, tag: str) -> None:
     document = Document()
     paragraph = document.add_paragraph("Petra Novak")
-    insertion = OxmlElement("w:ins")
+    revision = OxmlElement(tag)
     run = OxmlElement("w:r")
     text = OxmlElement("w:t")
     text.text = "Hans Meier"
     run.append(text)
-    insertion.append(run)
-    paragraph._p.insert(0, insertion)
-    stream = BytesIO()
-    document.save(stream)
+    revision.append(run)
+    paragraph._p.insert(0, revision)
+    source = tmp_path / "revision.docx"
+    document.save(source)
 
     with pytest.raises(ExtractionError, match="Aenderungsverfolgung"):
-        extract_bytes(stream.getvalue(), filename="revision.docx")
+        extract_bytes(source.read_bytes(), filename=source.name)
+    with pytest.raises(ExportValidationError, match="Aenderungsverfolgung"):
+        export_docx(
+            source,
+            tmp_path / "revision_geschuetzt.docx",
+            [DocxReplacement("body/p:0", 0, 5, "<<PERSON_1>>", "Petra")],
+        )
 
 
 def test_xlsx_extracts_sheet_names_cell_values_and_formulas_keeping_offsets() -> None:

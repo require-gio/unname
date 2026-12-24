@@ -48,6 +48,7 @@ from .detection.pipeline import compact_value, iter_value_occurrences
 from .docx_hidden import hidden_docx_texts, keep_only_paragraphs
 from .extraction.docx_units import (
     docx_has_notes,
+    docx_has_revision_markup,
     docx_paragraph_runs,
     docx_paragraph_text,
     docx_units,
@@ -2312,7 +2313,7 @@ def _open_supported_docx(source: Path, units: Sequence[str] | None = None) -> Do
         if not _has_docx_units(document, units):
             raise ExportValidationError("Die DOCX-Datei passt nicht zur Pruefung.")
     _validate_supported_docx_content(document)
-    if _docx_has_revision_markup(document):
+    if docx_has_revision_markup(document):
         raise ExportValidationError(
             "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
         )
@@ -3100,41 +3101,6 @@ def _iter_docx_paragraphs(document: DocxDocument) -> Iterator[tuple[str, Paragra
 
 _paragraph_text = docx_paragraph_text
 _paragraph_runs = docx_paragraph_runs
-
-
-def _docx_has_revision_markup(document: DocxDocument) -> bool:
-    """Detect revision nodes that do not appear in python-docx runs."""
-
-    exact_names = {
-        "ins",
-        "del",
-        "delText",
-        "moveFrom",
-        "moveTo",
-        "moveFromRangeStart",
-        "moveFromRangeEnd",
-        "moveToRangeStart",
-        "moveToRangeEnd",
-        "customXmlInsRangeStart",
-        "customXmlInsRangeEnd",
-        "customXmlDelRangeStart",
-        "customXmlDelRangeEnd",
-        "cellIns",
-        "cellDel",
-        "cellMerge",
-        "conflictIns",
-        "conflictDel",
-    }
-    for part in document.part.package.parts:
-        root = getattr(part, "element", None)
-        if root is None:
-            continue
-        for element in root.iter():
-            tag = getattr(element, "tag", "")
-            local_name = tag.rpartition("}")[2] if isinstance(tag, str) else ""
-            if local_name in exact_names or local_name.endswith("PrChange"):
-                return True
-    return False
 
 
 def _validate_supported_docx_content(document: DocxDocument) -> None:

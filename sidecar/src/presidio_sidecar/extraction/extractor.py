@@ -12,7 +12,13 @@ from io import BytesIO, StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-from .docx_units import docx_has_notes, docx_story_containers, docx_units, open_docx
+from .docx_units import (
+    docx_has_notes,
+    docx_has_revision_markup,
+    docx_story_containers,
+    docx_units,
+    open_docx,
+)
 from .models import (
     BoundingBox,
     CoordinateSpace,
@@ -414,7 +420,7 @@ class DocumentExtractor:
                 raise ExtractionError(
                     "DOCX-Inhaltssteuerelemente werden aus Sicherheitsgruenden nicht unterstuetzt."
                 )
-            if _docx_has_revision_markup(document):
+            if docx_has_revision_markup(document):
                 raise ExtractionError(
                     "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
                 )
@@ -1090,41 +1096,6 @@ def _bounded_box(
         coordinate_space=coordinate_space,
         turn=turn,
     )
-
-
-def _docx_has_revision_markup(document: object) -> bool:
-    """Detect Word revision contents that python-docx deliberately hides."""
-
-    exact_names = {
-        "ins",
-        "del",
-        "delText",
-        "moveFrom",
-        "moveTo",
-        "moveFromRangeStart",
-        "moveFromRangeEnd",
-        "moveToRangeStart",
-        "moveToRangeEnd",
-        "customXmlInsRangeStart",
-        "customXmlInsRangeEnd",
-        "customXmlDelRangeStart",
-        "customXmlDelRangeEnd",
-        "cellIns",
-        "cellDel",
-        "cellMerge",
-        "conflictIns",
-        "conflictDel",
-    }
-    for part in document.part.package.parts:
-        root = getattr(part, "element", None)
-        if root is None:
-            continue
-        for element in root.iter():
-            tag = getattr(element, "tag", "")
-            local_name = tag.rpartition("}")[2] if isinstance(tag, str) else ""
-            if local_name in exact_names or local_name.endswith("PrChange"):
-                return True
-    return False
 
 
 def _docx_stories(document: Any) -> list[Any]:

@@ -349,6 +349,50 @@ def _table_units(
     return units
 
 
+_REVISION_NAMES: Final = frozenset(
+    {
+        "ins",
+        "del",
+        "delText",
+        "moveFrom",
+        "moveTo",
+        "moveFromRangeStart",
+        "moveFromRangeEnd",
+        "moveToRangeStart",
+        "moveToRangeEnd",
+        "customXmlInsRangeStart",
+        "customXmlInsRangeEnd",
+        "customXmlDelRangeStart",
+        "customXmlDelRangeEnd",
+        "cellIns",
+        "cellDel",
+        "cellMerge",
+        "conflictIns",
+        "conflictDel",
+    }
+)
+
+
+def docx_has_revision_markup(document: Any) -> bool:
+    """Detect tracked changes that python-docx hides from the review."""
+
+    from docx.oxml.ns import qn
+
+    # DrawingML starts a path with a:moveTo. Word uses w:moveTo for moved text.
+    drawing_move_to = qn("a:moveTo")
+    for part in document.part.package.parts:
+        root = getattr(part, "element", None)
+        if root is None:
+            continue
+        for element in root.iter("*"):
+            if element.tag == drawing_move_to:
+                continue
+            name = _name(element)
+            if name in _REVISION_NAMES or name.endswith("PrChange"):
+                return True
+    return False
+
+
 #: Notes that Word creates in every ``footnotes.xml``/``endnotes.xml``: the
 #: separator lines above the notes. They carry no text from the document.
 _SEPARATOR_NOTE_TYPES = frozenset({"separator", "continuationSeparator", "continuationNotice"})
@@ -395,6 +439,7 @@ def _first_with_text(units: list[DocxUnit]) -> int | None:
 __all__ = [
     "DocxUnit",
     "docx_has_notes",
+    "docx_has_revision_markup",
     "docx_paragraph_runs",
     "docx_paragraph_text",
     "docx_story_containers",

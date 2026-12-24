@@ -175,9 +175,11 @@ def _shape(
     points: str = "",
     link: str = "",
     kind: str = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+    geometry: str = "",
 ) -> str:
-    """A line as Word draws it, one centimeter below its paragraph."""
+    """A shape as Word draws it, one centimeter below its paragraph."""
 
+    geometry = geometry or f'<a:prstGeom prst="line"><a:avLst>{points}</a:avLst></a:prstGeom>'
     return (
         '<w:r><w:drawing><wp:anchor behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"'
         ' simplePos="0" relativeHeight="2"><wp:simplePos x="0" y="0"/>'
@@ -187,8 +189,7 @@ def _shape(
         f'<wp:docPr id="7" name="Linie {SECRET}" {about}>{link}</wp:docPr>'
         f'<a:graphic xmlns:a="{DRAWING}">'
         f'<a:graphicData uri="{kind}">'
-        '<wps:wsp><wps:cNvCnPr/><wps:spPr><a:prstGeom prst="line"><a:avLst>'
-        f"{points}</a:avLst></a:prstGeom></wps:spPr><wps:bodyPr/></wps:wsp>"
+        f"<wps:wsp><wps:cNvCnPr/><wps:spPr>{geometry}</wps:spPr><wps:bodyPr/></wps:wsp>"
         "</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"
     )
 
@@ -740,6 +741,21 @@ def test_a_letterhead_keeps_its_line_and_its_theme(tmp_path: Path) -> None:
     theme = _part(saved, THEME)
     assert '<a:latin typeface="Calibri"/>' in theme
     assert '<a:accent1><a:srgbClr val="4F81BD"/></a:accent1>' in re.sub(r">\s+<", "><", theme)
+
+
+@pytest.mark.parametrize("part", [DOCUMENT, HEADER])
+def test_a_freeform_shape_keeps_its_path(tmp_path: Path, part: str) -> None:
+    geometry = (
+        '<a:custGeom><a:pathLst><a:path w="100" h="10">'
+        '<a:moveTo><a:pt x="0" y="0"/></a:moveTo>'
+        '<a:lnTo><a:pt x="100" y="10"/></a:lnTo>'
+        "</a:path></a:pathLst></a:custGeom>"
+    )
+    shape = _for_all_versions(_shape(geometry=geometry))
+    source = _docx(tmp_path / "source.docx", _replaced(part, "<w:r>", f"{shape}<w:r>"))
+    saved = _export(source)
+    assert _texts(saved) == SAVED
+    assert geometry in _part(saved, part)
 
 
 def test_a_shape_only_loses_its_notes(tmp_path: Path) -> None:
