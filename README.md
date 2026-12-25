@@ -1,21 +1,61 @@
-# unname
+![unname logo beside a document with personal details redacted](docs/unname-banner.svg)
 
-[Deutsch](docs/README_GERMAN.md)
+# unname — Offline PII detection and document redaction
 
-**Hide personal details before you share a document or paste text into an AI chat.** unname finds names, addresses, bank details and other sensitive information on your computer. You can check every change before saving a copy. Your original stays untouched.
+**Redact personal data from PDFs, Word documents, Excel spreadsheets and text without uploading them.** unname is an open-source desktop app for macOS and Windows. It works offline after setup and supports German and English.
 
-For example, you can turn `Please send the invoice to Alex Morgan.` into `Please send the invoice to [Name].` If you want the name back in a reply, choose a reversible code instead.
+You choose what to hide. For example, `Please send the invoice to Alex Morgan.` can become `Please send the invoice to [Name].` To restore the name in an AI reply, use a reversible code instead.
+
+[Download unname](https://github.com/require-gio/unname/releases/latest) | [Deutsch – PDFs schwärzen und Dokumente anonymisieren](docs/README_GERMAN.md)
 
 ![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif)
 
-## Install unname
+## Supported file formats
+
+Open individual files or a whole folder. Each file can be up to 50 MB.
+
+- **Documents and spreadsheets** — PDF, Word (.docx), Excel (.xlsx) and CSV.
+- **Scans and photos** — Local optical character recognition (OCR) reads text in scanned PDFs, JPEGs and PNGs.
+- **Text** — Paste an email or AI prompt, or open a plain text or Markdown file.
+
+## What personal data can unname detect?
+
+unname looks for personally identifiable information (PII) in German and English documents, including names, postal addresses, email addresses, phone numbers, tax IDs and bank details such as IBANs. You can add your own name lists and search patterns.
+
+Under **Settings → Document languages → Countries for numbers and IDs**, you can enable checks for Germany, Austria and the USA. For example, select **USA** to recognise US bank details on a German invoice. New installations include the USA by default. Updates keep your existing choices.
+
+## Install unname on macOS or Windows
 
 Get the latest release from [unname.giolom.com](https://unname.giolom.com) or [GitHub Releases](https://github.com/require-gio/unname/releases/latest).
 
 - **macOS 14 or later on Apple silicon** — Open the `.dmg` and drag unname into Applications.
 - **Windows 10 or 11 (x64)** — Open the file ending in `setup.exe` and follow the prompts.
 
-On first launch, choose your languages and download the files unname needs to recognise personal details. You can also install them from a local model package. After setup, unname works offline.
+On first launch, choose your languages and download the detection models or install them from a local model package.
+
+## How to redact a PDF or other document
+
+1. **Add your files.** Drop a document or folder into unname.
+2. **Choose a masking method.** Use **Anonymisation** to permanently replace selected details with placeholders or dots, or remove them entirely. Use **Pseudonymisation** for reversible masking with codes or invented names.
+3. **Review the matches.** When **Review** opens, choose what to mask or keep. Select any text unname missed to mask it yourself. In a PDF, use **Redact area** to draw a rectangle over a signature or photo. This permanently removes the contents of that area from the copy.
+4. **Save a copy.** If you leave a question unanswered, unname masks the flagged text. Your original stays untouched. Choose **Open folder** to see the files you just saved.
+
+Each save gets its own folder, for example `Exports/unname 2026-03-09/16-23-40`. With **Save to another folder …**, unname creates a new dated subfolder in the location you choose.
+
+**Check the finished copy before sharing it.** Automatic detection can miss details, especially in scans. Even without a name, a rare occupation and a small town together may identify someone.
+
+## How to mask personal data in AI prompts
+
+1. Switch to **Text**, choose **Pseudonymisation** and select **Codes**.
+2. Paste your prompt and check the preview. For example, `Draft a payment reminder for Alex Morgan.` might appear as `Draft a payment reminder for <<PERSON_ba903855>>.`
+3. Select **Copy** and paste the masked prompt into your AI chat.
+4. In unname, select **Translate a reply back** and paste the reply. unname replaces the code with `Alex Morgan` as long as the matching entry remains in your local translation table.
+
+## Local processing and privacy
+
+unname runs PII detection, OCR and masking on your computer. It keeps encrypted copies of imported files in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate encrypted translation table in place.
+
+If you save to a synced folder, your cloud service may upload the copy. You decide what to send to anyone else, including an AI service.
 
 ## Update unname
 
@@ -23,37 +63,10 @@ Choose **Check for updates** in the Mac window header or above **Settings** in t
 
 Under **Settings → General → App updates**, you can also turn on **Check for updates on launch**. It’s off by default. Checks contact GitHub Releases. Downloads and installation always wait for your choice.
 
-## How to use it
-
-1. **Add a document or paste text.** Drop files or a folder into unname. For a short message, switch to **Text** and paste it to see the result as you type.
-2. **Choose what to hide.** With **Pseudonymisation**, unname replaces details with codes or invented names that it can match to the originals later. With **Anonymisation**, it replaces details permanently with placeholders or dots, or removes them.
-3. **Review the result.** When processing finishes, **Review** opens automatically. Choose what to mask or keep. Select anything unname missed to mask it yourself. Unanswered questions are masked when you save.
-4. **Save a copy or copy the text.** Select **Open folder** to see just the files you saved together. Each save gets its own folder, for example `Exports/unname 2026-03-09/16-23-40`. With **Save to another folder …**, unname creates a new dated subfolder in the location you choose.
-
-If you used codes, paste the reply into unname to put the original details back. This works while the matching entries remain in the local translation table.
-
-## What can I use it with?
-
-- German and English documents, including numbers and IDs used in Germany, Austria and the US.
-- PDFs, Word documents (.docx), Excel workbooks (.xlsx), CSV, plain text and Markdown.
-- Scanned PDFs and photos (.jpg or .png). Each file can be up to 50 MB.
-
-For US invoices, turn on **USA** under **Settings → Document languages → Countries for numbers and IDs**. This checks for US phone numbers, postal addresses, tax IDs and bank details. New installations include the USA by default. Existing country selections stay as saved.
-
-## What stays on my computer?
-
-unname processes documents locally. It keeps encrypted copies of imported files in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate translation table in place.
-
-If you save to a synced folder, your cloud service may upload the copy. You decide what to send to anyone else, including an AI service.
-
 ## For developers
 
-See the [developer quick start](docs/developer-quick-start.md) to run unname from source.
+See the [developer quick start](docs/developer-quick-start.md) to run unname from source. Read [how PII detection works](docs/detection.md) to learn how unname combines Microsoft Presidio, local language models and custom rules.
 
 ## License
 
-unname is available under the [MIT License](LICENSE). It uses Presidio and other open-source software. See the [third-party notices](THIRD_PARTY_NOTICES/).
-
-## Disclaimer
-
-Automatic detection can miss details, especially in scans. A person may still be identifiable from context. Check the finished copy before sharing it. unname is provided without warranty.
+unname is available under the [MIT License](LICENSE) and is provided without warranty. See the [third-party notices](THIRD_PARTY_NOTICES/).
