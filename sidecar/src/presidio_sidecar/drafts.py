@@ -53,6 +53,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .busy_files import retry_while_busy
 from .detection import DetectionResult, Finding, LanguageSegment
 from .detection.second_opinion import Assessment
 from .extraction import (
@@ -802,7 +803,7 @@ def _prepare_private_directory(path: Path) -> None:
 
 def _open_private(path: Path) -> Any:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    descriptor = retry_while_busy(lambda: os.open(path, flags))
     return os.fdopen(descriptor, "rb")
 
 
@@ -818,7 +819,8 @@ def _atomic_write(path: Path, chunks: Iterator[bytes]) -> None:
                 stream.write(chunk)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        # A request may be reading the old version right now.
+        retry_while_busy(lambda: os.replace(temporary, path))
         temporary = None  # type: ignore[assignment]
         _fsync_directory(path.parent)
     finally:
@@ -845,7 +847,7 @@ def _remove_tree(path: Path, parent: Path) -> None:
         path.unlink()
         return
     if path.exists():
-        shutil.rmtree(path, onexc=_ignore_missing)
+        retry_while_busy(lambda: shutil.rmtree(path, onexc=_ignore_missing))
 
 
 def _ignore_missing(_function: Callable[..., object], _path: str, error: BaseException) -> None:

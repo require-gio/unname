@@ -34,6 +34,10 @@ from presidio_sidecar.extraction.ocr_vision import VisionOcrBackend
 from test_layout_map import corpus, layout_corpus  # noqa: F401
 from test_layout_pdf_export import _processing
 
+starts_helper = pytest.mark.skipif(
+    sys.platform == "win32", reason="Der Test-Helfer ist ein Skript mit Shebang."
+)
+
 #: Behaves like ``unname-vision-ocr``; ``MODE`` selects a failure mode.
 #: Each invocation logs its arguments, environment and image header to ``LOG``.
 _FAKE_HELPER = """\
@@ -126,6 +130,7 @@ def _image(width: int = 200, height: int = 50, mode: str = "RGB") -> Image.Image
 # -- Protocol against the fake helper -------------------------------------------
 
 
+@starts_helper
 def test_info_checked_once_and_names_engine(helper: Any, tmp_path: Path) -> None:
     helper()
     first = ocr_vision.vision_helper_info()
@@ -150,6 +155,7 @@ def test_info_checked_once_and_names_engine(helper: Any, tmp_path: Path) -> None
     assert ocr_vision.cached_probe_failure() is None
 
 
+@starts_helper
 @pytest.mark.parametrize(
     ("mode", "message"),
     [
@@ -181,6 +187,7 @@ def test_without_helper_vision_unavailable(tmp_path: Path, monkeypatch: pytest.M
         ocr_vision.reset_probe()
 
 
+@starts_helper
 def test_recognize_sends_ppm_with_vision_languages_and_minimal_environment(
     helper: Any, tmp_path: Path
 ) -> None:
@@ -212,6 +219,7 @@ def test_recognize_sends_ppm_with_vision_languages_and_minimal_environment(
     assert set(call["env"]) <= {"HOME", "TMPDIR", "__CF_USER_TEXT_ENCODING", "LC_CTYPE"}
 
 
+@starts_helper
 def test_grayscale_sent_as_pgm(helper: Any, tmp_path: Path) -> None:
     helper()
     VisionOcrBackend().recognize(_image(200, 50, "L"), languages=("eng",))
@@ -222,6 +230,7 @@ def test_grayscale_sent_as_pgm(helper: Any, tmp_path: Path) -> None:
     assert _log(tmp_path)[-1]["magic"] == "P6"
 
 
+@starts_helper
 def test_unknown_language_unavailable(helper: Any) -> None:
     helper()
     with pytest.raises(OcrUnavailableError, match="Deutsch und Englisch"):
@@ -229,6 +238,7 @@ def test_unknown_language_unavailable(helper: Any) -> None:
     assert ocr_vision.vision_languages(("deu", "deu", "eng")) == ("de-DE", "en-US")
 
 
+@starts_helper
 @pytest.mark.parametrize(
     ("mode", "message"),
     [
@@ -246,6 +256,7 @@ def test_broken_responses_rejected_without_content(helper: Any, mode: str, messa
     assert "Mustermann" not in str(caught.value)
 
 
+@starts_helper
 def test_timeout_and_longer_limit_for_first_call(
     helper: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -283,6 +294,7 @@ def test_too_large_image_not_sent_to_helper(helper: Any, tmp_path: Path) -> None
         ocr_vision.image_to_netpbm(b"keine Pixel")
 
 
+@starts_helper
 def test_warm_up_detects_mini_image(helper: Any, tmp_path: Path) -> None:
     helper()
     backend = VisionOcrBackend()
@@ -320,6 +332,7 @@ def test_readback_per_engine() -> None:
     assert readback_layout_of(object()) == "page"
 
 
+@starts_helper
 def test_method_comes_from_backend(helper: Any) -> None:
     helper()
     image = Image.new("RGB", (200, 50), (255, 255, 255))

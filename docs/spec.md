@@ -1064,7 +1064,9 @@ board in light and dark with no findings.
   distribution on the signature. See
   [download-xpc/README.md](../download-xpc/README.md).
 - A job-isolated random folder in the cache; a job leaves memory after a short
-  idle time and its working folder is deleted.
+  idle time and its working folder is deleted. Windows refuses this while a file
+  in it is open; the folder is then deleted within seconds of the file becoming
+  free.
 - **Drafts:** original, extraction and detection of every file stay until the
   entry is deleted or its retention period ends – encrypted (AES-256-GCM, block
   by block, one key per entry, wrapped with a master key of its own), in the app

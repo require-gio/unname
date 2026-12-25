@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import runpy
 import shutil
 import subprocess
@@ -66,7 +67,9 @@ def _fake_sources(module: ModuleType, tmp_path: Path, destination: Path):  # noq
     _write(spacy / "LICENSE", b"MIT model license")
     _write(spacy / "LICENSES_SOURCES", b"training source notices")
 
-    tesseract = tmp_path / "tesseract" / "bin" / "tesseract"
+    # The script looks for the program under the name that it has on the build host.
+    name = "tesseract.exe" if os.name == "nt" else "tesseract"
+    tesseract = tmp_path / "tesseract" / "bin" / name
     _write(tesseract, b"native tesseract")
     tesseract.chmod(0o755)
     tessdata = tmp_path / "tessdata"
@@ -425,11 +428,9 @@ def test_macos_runtime_copies_no_unhashed_dylib_from_buildhost(
     external = tmp_path / "homebrew" / "libuntrusted.dylib"
     _write(executable, b"mach-o")
     _write(external, b"dylib")
-    monkeypatch.setattr(
-        prepare_module,
-        "_otool_references",
-        lambda _binary: (str(external),),
-    )
+    # As ``otool`` prints it: without the drive that Windows puts in front.
+    reference = f"/{external.relative_to(external.anchor).as_posix()}"
+    monkeypatch.setattr(prepare_module, "_otool_references", lambda _binary: (reference,))
 
     with pytest.raises(
         prepare_module.AssetPreparationError,
@@ -765,6 +766,8 @@ def test_package_leaves_out_data_the_sidecar_never_reads(
     needed = {
         "pycountry/databases/iso3166-1.json",
         "spacy/default_config.cfg",
+        # thinc reads it on import, also without a graphics card.
+        "thinc/backends/_custom_kernels.cu",
         # ``nlp_engine/../conf`` resolves only while the folder exists.
         "presidio_analyzer/nlp_engine/__init__.py",
         "presidio_analyzer/conf/default.yaml",
@@ -777,6 +780,9 @@ def test_package_leaves_out_data_the_sidecar_never_reads(
         "pycountry/locales/fr/LC_MESSAGES/iso3166-1.mo",
         "spacy/lang/de/__init__.py",
         "spacy/tokens/doc.pyx",
+        # Only the Windows wheels bring the generated C++ files.
+        "spacy/tokens/doc.cpp",
+        "thinc/backends/numpy_ops.cpp",
         "faker/providers/address/fr_FR/__init__.py",
     }
 
@@ -807,21 +813,41 @@ def test_package_keeps_every_locale_of_the_invented_values(
 
 
 @pytest.mark.parametrize("linked", [False, True])
-def test_mac_package_drops_the_second_onnx_runtime_only_while_nothing_links_it(
+@pytest.mark.parametrize(
+    ("module", "library", "link"),
+    [
+        (
+            "onnxruntime/capi/onnxruntime_pybind11_state.so",
+            "onnxruntime/capi/libonnxruntime.1.28.0.dylib",
+            "@rpath/libonnxruntime.1.28.0.dylib",
+        ),
+        (
+            "onnxruntime\\capi\\onnxruntime_pybind11_state.pyd",
+            "onnxruntime\\capi\\onnxruntime.dll",
+            # Windows finds the library no matter how the name is capitalized.
+            "ONNXRUNTIME.dll",
+        ),
+    ],
+    ids=["macos", "windows"],
+)
+def test_package_drops_the_second_onnx_runtime_only_while_nothing_links_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    module: str,
+    library: str,
+    link: str,
     linked: bool,
 ) -> None:
     from PyInstaller.depend import bindepend
 
-    module = "onnxruntime/capi/onnxruntime_pybind11_state.so"
-    library = "onnxruntime/capi/libonnxruntime.1.28.0.dylib"
-    # The file names of the Windows and Linux wheels stay untouched.
-    others = {"onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/libonnxruntime.so.1.28.0"}
+    # Not a copy of the runtime, and the library of the Linux wheel.
+    others = {
+        "onnxruntime/capi/onnxruntime_providers_shared.dll",
+        "onnxruntime/capi/libonnxruntime.so.1.28.0",
+    }
 
     def imports(source: str) -> set[tuple[str, str | None]]:
-        needs_library = linked and source.endswith("pybind11_state.so")
-        return {("@rpath/libonnxruntime.1.28.0.dylib", None)} if needs_library else set()
+        return {(link, None)} if linked and source.endswith(module) else set()
 
     monkeypatch.setattr(bindepend, "get_imports", imports)
 

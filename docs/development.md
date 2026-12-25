@@ -156,6 +156,10 @@ The test layers:
 | Detection quality gate | `testdata/quality`, `scripts/quality` | part of `check.mjs`; see [testdata/quality/README.md](../testdata/quality/README.md) |
 | Acceptance manifest | `acceptance/spec-11.json` | `sidecar/tests/test_acceptance_manifest.py`; see [acceptance.md](acceptance.md) |
 
+On Windows the sidecar tests that need something only macOS or Linux has (POSIX file
+modes, Unix sockets, a script with a shebang, Apple Vision) are skipped and say so; all
+others have to pass there, too.
+
 `npm run test:smoke:update` regenerates the reference images; renaming a test
 should rename its PNGs with `git mv` instead.
 
@@ -314,7 +318,7 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Rule, NER and suspicion hits stay separated by origin | [analysis.py](../sidecar/src/presidio_sidecar/analysis.py) | `test_analysis.py`, `test_analyze_api.py` |
 | Long texts are split with overlap for GLiNER and spaCy | [ner.py](../sidecar/src/presidio_sidecar/detection/ner.py) | `test_detection_ner.py` |
 | API offsets are explicitly UTF-16-compatible with the WebView | [api_common.py](../sidecar/src/presidio_sidecar/api_common.py) | `test_analyze_api.py`, `test_performance.py` |
-| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_vault.py`, `test_services.py` |
+| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py), [windows_permissions.py](../sidecar/src/presidio_sidecar/windows_permissions.py) | `test_vault.py`, `test_vault_files.py`, `test_services.py` |
 | Five styles, categories instead of levels, locked account data; the level is only derived | [masking.py](../sidecar/src/presidio_sidecar/masking.py), [catalog.py](../sidecar/src/presidio_sidecar/catalog.py), [processing.py](../sidecar/src/presidio_sidecar/processing.py) | `test_api_v2.py`, `test_documents_v2.py`, `test_processing.py` |
 | Mappings arise only on saving or copying; codes can be restored after a restart | [workflow.py](../sidecar/src/presidio_sidecar/workflow.py), [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_api_v2.py`, `test_save_api.py`, `test_documents_v2.py` |
 | AI answers (text, Word, Excel, Markdown) are restored in memory only; changed spellings only if unambiguous, otherwise reported as unknown; the AI's file is never overwritten | [restore.py](../sidecar/src/presidio_sidecar/restore.py), [restoring.rs](../app/src-tauri/src/restoring.rs) | `test_restore.py`, `restore.spec.ts`, `cargo test` |

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from threading import Event
+from threading import Event, Timer
 
 import pytest
 
@@ -22,6 +25,7 @@ from presidio_sidecar.jobs import (
     JobNotFoundError,
     JobNotReadyError,
     JobStatus,
+    RestoredJob,
 )
 from presidio_sidecar.processing import ProcessingMode, ProcessingRequest, TextProcessor
 from presidio_sidecar.vault import TokenVault
@@ -45,13 +49,6 @@ class FakeRunner:
                 ),
             )
         )
-
-
-class BlockingRunner:
-    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
-        progress("ner")
-        time.sleep(0.1)
-        return DetectionResult()
 
 
 class LongBlockingRunner:
@@ -221,8 +218,9 @@ def test_older_apply_must_not_overwrite_newer_export_state(
 
 
 def test_findings_before_completion_not_output(tmp_path: Path) -> None:
+    runner = LongBlockingRunner()
     manager = JobManager(
-        BlockingRunner(),
+        runner,
         max_workers=1,
         ttl_seconds=60,
         max_text_bytes=1024,
@@ -233,6 +231,7 @@ def test_findings_before_completion_not_output(tmp_path: Path) -> None:
         with pytest.raises(JobNotReadyError):
             manager.get_result(job.id)
     finally:
+        runner.release.set()
         manager.close()
 
 
@@ -477,6 +476,291 @@ def test_janitor_survives_file_lock_and_retries_deletion(
         manager.close()
 
 
+@pytest.mark.usefixtures("late_close")
+@pytest.mark.parametrize("way", ["cancel", "delete", "forget_entry"])
+def test_job_is_dropped_while_its_file_is_being_read(tmp_path: Path, way: str) -> None:
+    """Windows does not delete an open file: the request failed, and the text stayed."""
+
+    runner = LongBlockingRunner()
+    manager = JobManager(
+        runner,
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+    job = manager.submit_deferred(
+        b"Hallo Erika Musterfrau",
+        filename="a.txt",
+        extractor=lambda content, name: DocumentExtractor().extract_bytes(content, filename=name),
+        profile_id="grundprofil",
+        entry_id="entry",
+    )
+    try:
+        assert runner.started.wait(timeout=2)
+        if way == "delete":
+            runner.release.set()
+            _wait(manager, job.id)
+        reader = job.source_path.open("rb")
+        end_of_reading = Timer(0.2, reader.close)
+        end_of_reading.start()
+        try:
+            getattr(manager, way)("entry" if way == "forget_entry" else job.id)
+            assert not job.workspace.exists()
+            assert not manager.is_loaded(job.id)
+        finally:
+            end_of_reading.join()
+    finally:
+        runner.release.set()
+        manager.close()
+
+
+@pytest.mark.parametrize("way", ["cancel", "delete"])
+def test_waiting_for_an_open_file_holds_up_no_other_job(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    way: str,
+) -> None:
+    waiting = Event()
+    file_is_free = Event()
+
+    def wait_for_the_file(action: Callable[[], None]) -> None:
+        waiting.set()
+        file_is_free.wait(timeout=30)
+        action()
+
+    monkeypatch.setattr("presidio_sidecar.jobs.retry_while_busy", wait_for_the_file)
+    runner = LongBlockingRunner()
+    manager = JobManager(
+        runner,
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+    try:
+        dropped = manager.submit_text("Hallo Erika Musterfrau")
+        assert runner.started.wait(timeout=2)
+        if way == "delete":
+            runner.release.set()
+            _wait(manager, dropped.id)
+        other = manager.submit_text("Hallo Erika Musterfrau")
+        with ThreadPoolExecutor(max_workers=2) as requests:
+            deletion = requests.submit(getattr(manager, way), dropped.id)
+            try:
+                assert waiting.wait(timeout=5)
+                assert requests.submit(manager.get, other.id).result(timeout=5) is other
+            finally:
+                file_is_free.set()
+            deletion.result(timeout=5)
+        assert not dropped.workspace.exists()
+    finally:
+        runner.release.set()
+        manager.close()
+
+
+def _do_not_wait_for_open_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As if the time that a request waits for an open file had already passed."""
+
+    monkeypatch.setattr("presidio_sidecar.jobs.retry_while_busy", lambda action: action())
+
+
+def test_file_that_stays_open_delays_only_its_own_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _do_not_wait_for_open_files(monkeypatch)
+    delays: list[Exception] = []
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+        on_cleanup_delayed=delays.append,
+    )
+    try:
+        locked, other, used = (manager.submit_text("Hallo Erika Musterfrau") for _ in range(3))
+        for job in (locked, other, used):
+            _wait(manager, job.id)
+        staging = manager.create_staging()
+        saved = staging / "saved.txt"
+        saved.write_bytes(b"Hallo <<PERSON_1>>")
+        with locked.source_path.open("rb"), saved.open("rb"):
+            manager.delete(locked.id)
+            manager.delete(other.id)
+            manager.remove_staging(staging)
+            assert not other.workspace.exists()
+            # Each access tries again to delete the folders and must not fail with them.
+            assert manager.get(used.id) is used
+            assert manager.get(used.id) is used
+
+        manager.cleanup_expired()
+        assert not locked.workspace.exists()
+        assert not staging.exists()
+        assert used.source_path.is_file()
+        # Only Windows keeps the open files; one message per folder is enough.
+        reported = [PermissionError, PermissionError] if os.name == "nt" else []
+        assert [type(error) for error in delays] == reported
+    finally:
+        manager.close()
+
+
+def test_expiry_goes_on_after_a_folder_with_an_open_file(tmp_path: Path) -> None:
+    now = datetime(2026, 7, 30, tzinfo=UTC)
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=10,
+        max_text_bytes=1024,
+        root=tmp_path,
+        clock=lambda: now,
+    )
+    try:
+        locked = manager.submit_text("Hallo Erika Musterfrau")
+        other = manager.submit_text("Hallo Erika Musterfrau")
+        for job in (locked, other):
+            _wait(manager, job.id)
+        with locked.source_path.open("rb"):
+            assert manager.cleanup_expired(now + timedelta(seconds=11)) == 2
+            assert not other.workspace.exists()
+
+        manager.cleanup_expired()
+        assert not locked.workspace.exists()
+    finally:
+        manager.close()
+
+
+def _saved_job(job_id: str) -> RestoredJob:
+    content = b"Hallo Erika Musterfrau"
+    return RestoredJob(
+        id=job_id,
+        entry_id="entry",
+        filename="a.txt",
+        profile_id="grundprofil",
+        source_size=len(content),
+        created_at=datetime.now(UTC),
+        status="completed",
+        extracted_document=DocumentExtractor().extract_bytes(content, filename="a.txt"),
+        result=DetectionResult(),
+        write_source=lambda path: path.write_bytes(content),
+    )
+
+
+@pytest.mark.parametrize("way", ["reload", "retry"])
+def test_job_that_comes_back_gets_a_folder_of_its_own(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    way: str,
+) -> None:
+    """The folder of the earlier load may still have to be deleted, the new one must stay."""
+
+    _do_not_wait_for_open_files(monkeypatch)
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+    manager.set_loader(_saved_job)
+    job_id = "0" * 32
+    try:
+        earlier = manager.get(job_id)
+        with earlier.source_path.open("rb"):
+            if way == "reload":
+                manager.delete(job_id)
+                later = manager.get(job_id)
+            else:
+                later = manager.retry(
+                    job_id,
+                    lambda _previous: _saved_job(job_id),
+                    allow_completed=True,
+                )
+
+        manager.cleanup_expired()
+        assert not earlier.workspace.exists()
+        assert later.source_path.read_bytes() == b"Hallo Erika Musterfrau"
+    finally:
+        manager.close()
+
+
+def test_folder_of_a_deleted_job_does_not_come_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A request that already had the job in hand wrote the original into it once more."""
+
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+    manager.set_loader(_saved_job)
+    job_id = "0" * 32
+    # The first step of a lease after it has got the job.
+    monkeypatch.setattr(manager, "_touch_record", lambda _record: manager.delete(job_id))
+    try:
+        with pytest.raises(JobNotFoundError), manager.lease(job_id):
+            pass
+        assert not list(tmp_path.iterdir())
+    finally:
+        manager.close()
+
+
+def test_failed_reload_leaves_no_folder(tmp_path: Path) -> None:
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+
+    def break_off(path: Path) -> None:
+        path.write_bytes(b"Hallo Erika")
+        raise OSError("Der Datentraeger ist voll.")
+
+    try:
+        with pytest.raises(OSError, match="Datentraeger"):
+            manager.restore(replace(_saved_job("0" * 32), write_source=break_off))
+        assert not list(tmp_path.iterdir())
+    finally:
+        manager.close()
+
+
+def test_failed_write_keeps_its_error_although_the_file_is_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path,
+    )
+    readers = []
+
+    def refuse(path: Path, _mode: int) -> None:
+        readers.append(path.open("rb"))
+        raise OSError("Der Datentraeger ist voll.")
+
+    monkeypatch.setattr("presidio_sidecar.jobs._restrict_permissions", refuse)
+    try:
+        # The open file must not replace the error that the user has to see.
+        with pytest.raises(OSError, match="Datentraeger"):
+            manager.submit_text("Hallo Erika Musterfrau")
+        for reader in readers:
+            reader.close()
+        manager.cleanup_expired()
+        assert not list(tmp_path.iterdir())
+    finally:
+        manager.close()
+
+
 def test_ttl_marks_stuck_job_as_failed_and_deletes_plaintext(
     tmp_path: Path,
 ) -> None:
@@ -510,6 +794,75 @@ def test_ttl_marks_stuck_job_as_failed_and_deletes_plaintext(
         manager.close()
 
 
+@pytest.mark.usefixtures("late_close")
+def test_close_deletes_a_folder_once_its_file_is_free(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows does not delete an open file, and the model still hangs at this point."""
+
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    runner = LongBlockingRunner()
+    manager = JobManager(runner, max_workers=1, ttl_seconds=60, max_text_bytes=1024)
+    job = manager.submit_text("Hallo Erika Musterfrau")
+    assert runner.started.wait(timeout=2)
+    reader = job.source_path.open("rb")
+    end_of_reading = Timer(0.2, reader.close)
+    end_of_reading.start()
+    try:
+        manager.close()
+        assert not runner.release.is_set()
+        assert not manager.root.exists()
+    finally:
+        runner.release.set()
+        end_of_reading.join()
+
+
+def test_close_gives_up_only_the_folder_whose_file_stays_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    delays: list[Exception] = []
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        on_cleanup_delayed=delays.append,
+    )
+    first = manager.submit_text("Hallo Erika Musterfrau")
+    second = manager.submit_text("Hallo Erika Musterfrau")
+    staging = manager.create_staging()
+    with first.source_path.open("rb"):
+        manager.close()
+        assert not second.workspace.exists()
+        assert not staging.exists()
+
+    # Only Windows keeps the open file; a later start removes the folder.
+    kept = os.name == "nt"
+    assert first.workspace.exists() == kept
+    assert [type(error) for error in delays] == ([PermissionError] if kept else [])
+
+
+def test_close_deletes_no_folder_outside_its_root(tmp_path: Path) -> None:
+    manager = JobManager(
+        FakeRunner(),
+        max_workers=1,
+        ttl_seconds=60,
+        max_text_bytes=1024,
+        root=tmp_path / "jobs",
+    )
+    job = manager.submit_text("Hallo Erika Musterfrau")
+    _wait(manager, job.id)
+    job.workspace = tmp_path / "documents"
+    job.workspace.mkdir()
+
+    with pytest.raises(RuntimeError, match="Unsicherer Jobpfad"):
+        manager.close()
+    assert job.workspace.exists()
+
+
 def test_restart_removes_ttl_old_job_root_of_hard_stopped_sidecar(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -534,6 +887,27 @@ def test_restart_removes_ttl_old_job_root_of_hard_stopped_sidecar(
         assert manager.root.parent == tmp_path
     finally:
         manager.close()
+
+
+def test_restart_keeps_only_the_open_file_of_a_hard_stopped_sidecar(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The next try comes only after another idle time: the root has just been changed."""
+
+    orphan = tmp_path / "presidio-sidecar-jobs-999999-verwaist"
+    sources = [orphan / name / "source.txt" for name in ("a", "b", "c")]
+    for source in sources:
+        source.parent.mkdir(parents=True)
+        source.write_text("personenbezogener Klartext", encoding="utf-8")
+    old = time.time() - 120
+    os.utime(orphan, (old, old))
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    with sources[1].open("rb"):
+        manager = JobManager(FakeRunner(), max_workers=1, ttl_seconds=60, max_text_bytes=1024)
+        manager.close()
+        kept = [sources[1]] if os.name == "nt" else []
+        assert [source for source in sources if source.exists()] == kept
 
 
 def test_busy_from_submit_to_job_end(tmp_path: Path) -> None:

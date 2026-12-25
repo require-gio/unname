@@ -24,7 +24,8 @@ from queue import Empty, Queue
 
 import pytest
 
-READY_TIMEOUT_S = 30
+#: Covers a whole start. A slow PC that is busy needs most of a minute for the imports.
+READY_TIMEOUT_S = 120
 EXIT_TIMEOUT_S = 15
 
 
@@ -173,7 +174,7 @@ def test_binding_to_non_loopback_is_denied() -> None:
         [sys.executable, "-m", "presidio_sidecar", "--host", "0.0.0.0"],
         capture_output=True,
         text=True,
-        timeout=EXIT_TIMEOUT_S,
+        timeout=READY_TIMEOUT_S,
     )
     assert result.returncode == 2
     assert result.stdout == "", "Bei einem Fehlstart darf keine Handshake-Zeile erscheinen"

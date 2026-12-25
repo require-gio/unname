@@ -60,8 +60,8 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 | Extraction | `extraction/` (PDF, DOCX, XLSX, CSV, text, images), `extraction/ocr.py` (Tesseract), `extraction/ocr_vision.py` (Apple Vision helper), `docx_preview.py`, `grid_model.py` |
 | Detection | `detection/` (pipeline, GLiNER ONNX, spaCy, suspicion, second opinion), `deterministic_recognizers.py`, `analysis.py`, `base_profile.py`, `profiles.py`, `templates.py`, `vocabulary.py`, `registry.py` (name lists) |
 | Masking | `masking.py`, `catalog.py`, `processing.py`, `assessments.py`, `residual_risk.py` |
-| Vault | `vault.py` (HMAC secret, translation table), `vault_backup.py`, `restore.py`, `restored_files.py` |
-| Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py` |
+| Vault | `vault.py` (HMAC secret, translation table), `windows_permissions.py` (who may open its files), `vault_backup.py`, `restore.py`, `restored_files.py` |
+| Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py`, `busy_files.py` (files that Windows locks while they are open) |
 | Layout | `layout.py`, `rendering.py`, `placement.py`, `paged_docx.py`, `office_engine.py` |
 | Saving | `saving.py`, `exporting.py`, `protected_pdf.py`, `pdf_content.py`, `pdf_picture.py`, `audit.py` |
 | Hidden text in saved copies | `hidden_text.py` (comparison with the review), `pdf_hidden.py` (around the pages), `pdf_unseen.py` (on the pages), `pdf_jpeg.py` (notes in pictures), `docx_hidden.py`, `xlsx_hidden.py` |

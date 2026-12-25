@@ -127,8 +127,9 @@ Whatever these checks find should be fixed and covered by a test.
 ## Code work
 
 - **Windows sidecar as a onedir folder**, like macOS: the onefile binary unpacks
-  itself on every start (a minute on a slow laptop) and leaves 469 MB behind
-  each time the shell ends it hard – on every restart and every quit.
+  itself on every start (17 s until it is ready on a slow laptop) and leaves
+  196 MB behind each time the shell ends it hard – on every restart and every
+  quit.
 - **Windows clipboard**: restored text goes to the plain clipboard there, so
   Clipboard History (Win+V) and cloud sync keep the real names; mark it as
   excluded from both and clear it after 120 s as on the Mac.

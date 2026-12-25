@@ -597,6 +597,12 @@ class PhaseOneServices:
                         hook=hook,
                         error_type=type(error).__name__,
                     ),
+                    on_cleanup_delayed=lambda error: self.diagnostics.record(
+                        "jobs_cleanup",
+                        "Ein Arbeitsordner wird spaeter geloescht; eine Datei ist noch geoeffnet.",
+                        severity="warning",
+                        error_type=type(error).__name__,
+                    ),
                 )
                 self._install_loader(self._jobs)
             return self._jobs

@@ -21,7 +21,6 @@ import os
 import re
 import sqlite3
 import stat
-import subprocess
 import tempfile
 import threading
 import unicodedata
@@ -642,6 +641,8 @@ class _EncryptedSqliteMapping:
         self._connection = sqlite3.connect(":memory:", check_same_thread=False)
         self._connection.execute("PRAGMA foreign_keys = ON")
         self._lock = threading.RLock()
+        # The file as it was loaded last, and how many rows had changed by then.
+        self._in_memory: tuple[bytes, int] | None = None
 
         if self.path.exists():
             with _exclusive_file_lock(self._lock_path):
@@ -1033,6 +1034,10 @@ class _EncryptedSqliteMapping:
 
     def _load(self) -> None:
         payload = _read_private_file(self.path)
+        if self._in_memory == (payload, self._connection.total_changes):
+            # Each invented name asks the vault several times. Decrypting a large vault again
+            # and again would take most of that time.
+            return
         minimum_size = len(DATABASE_HEADER) + NONCE_SIZE + 16
         if len(payload) < minimum_size or not payload.startswith(DATABASE_HEADER):
             raise VaultCryptoError("Unbekanntes oder unvollstaendiges Tresorformat.")
@@ -1048,7 +1053,9 @@ class _EncryptedSqliteMapping:
             raise VaultCryptoError(
                 "Tresor-Zuordnung konnte nicht authentifiziert werden."
             ) from error
+        self._in_memory = None
         _adopt_database(self._connection, serialized)
+        self._in_memory = (payload, self._connection.total_changes)
 
     def _refresh_from_disk(self) -> None:
         if self.path.exists():
@@ -1278,7 +1285,6 @@ def _exclusive_file_lock(path: Path):
         if os.name == "nt":
             import msvcrt
 
-            _secure_windows_path(path, directory=False)
             os.lseek(descriptor, 0, os.SEEK_SET)
             msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
         else:
@@ -1306,34 +1312,11 @@ def _secure_windows_path(path: Path, *, directory: bool) -> None:
 
     if os.name != "nt":
         return
+    from .windows_permissions import allow_only_current_user
+
     try:
-        identity = subprocess.run(
-            ["whoami", "/user", "/fo", "csv", "/nh"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-        # Output: "DOMAIN\\user","S-1-5-..." — the SID is language-neutral.
-        match = re.search(r'"(S-\d+(?:-\d+)+)"', identity)
-        if match is None:
-            raise ValueError("SID fehlt")
-        permission = "(OI)(CI)F" if directory else "F"
-        subprocess.run(
-            [
-                "icacls",
-                str(path),
-                "/inheritance:r",
-                "/grant:r",
-                f"*{match.group(1)}:{permission}",
-                "/q",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        allow_only_current_user(path, directory=directory)
+    except OSError as error:
         raise VaultCryptoError(
             "Private Windows-Dateirechte konnten nicht gesetzt oder geprüft werden."
         ) from error

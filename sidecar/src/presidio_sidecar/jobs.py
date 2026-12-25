@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from .audit import AuditDecision
+from .busy_files import retry_while_busy
 from .detection import DetectionResult, DuplicateReviewCapacityError, Finding
 from .extraction import (
     EmptyDocumentError,
@@ -298,6 +299,7 @@ class JobManager:
         max_loaded_bytes: int | None = DEFAULT_MAX_LOADED_BYTES,
         eviction_grace_seconds: float = DEFAULT_EVICTION_GRACE_SECONDS,
         on_hook_failed: Callable[[str, Exception], None] | None = None,
+        on_cleanup_delayed: Callable[[Exception], None] | None = None,
     ) -> None:
         if max_workers < 1:
             raise ValueError("max_workers muss mindestens 1 sein")
@@ -319,6 +321,7 @@ class JobManager:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._on_failed = on_failed
         self._on_hook_failed = on_hook_failed
+        self._on_cleanup_delayed = on_cleanup_delayed
         self._owns_root = root is None
         if root is None:
             temp_parent = Path(tempfile.gettempdir())
@@ -344,7 +347,8 @@ class JobManager:
         #: cheap.
         self._active_jobs = 0
         self._jobs: dict[str, JobRecord] = {}
-        self._cleanup_retries: set[Path] = set()
+        #: Folders that an open file kept from being deleted, and whether that was reported.
+        self._cleanup_retries: dict[Path, bool] = {}
         self._lock = threading.RLock()
         self._stop_janitor = threading.Event()
         self._janitor: threading.Thread | None = None
@@ -451,8 +455,7 @@ class JobManager:
             job_id = job_id or secrets.token_hex(16)
             if job_id in self._jobs:
                 raise ValueError("Die Job-ID ist bereits vergeben.")
-            workspace = self.root / job_id
-            workspace.mkdir(mode=0o700)
+            workspace = self._new_workspace(job_id)
             text_path = workspace / "input.txt"
             cleaned_name = safe_filename(filename)
             suffix = Path(cleaned_name).suffix.casefold() or ".bin"
@@ -466,7 +469,7 @@ class JobManager:
             except OSError:
                 # Ensure a partially written document does not remain as an
                 # unregistered plaintext folder.
-                self._delete_workspace(workspace)
+                self._discard([workspace])
                 raise
             now = self._clock()
             record = JobRecord(
@@ -529,10 +532,7 @@ class JobManager:
                         "Der Analyse-Worker ist nicht mehr gesund; Neustart erforderlich."
                     )
                 self._start_janitor()
-                workspace = self.root / spec.id
-                # A workspace from a previous load is treated as cache.
-                self._delete_workspace(workspace)
-                workspace.mkdir(mode=0o700)
+                workspace = self._new_workspace(spec.id)
             suffix = Path(safe_filename(spec.filename)).suffix.casefold() or ".bin"
             source_path = workspace / f"source{suffix}"
             try:
@@ -540,7 +540,7 @@ class JobManager:
                     spec.write_source(source_path)
                     _restrict_permissions(source_path, 0o600)
             except BaseException:
-                self._delete_workspace(workspace)
+                self._discard([workspace])
                 raise
             now = self._clock()
             record = JobRecord(
@@ -588,7 +588,7 @@ class JobManager:
                         record.phases[phase] = PhaseStatus.FAILED
             with self._lock:
                 if self._closed:
-                    self._delete_workspace(workspace)
+                    self._discard([workspace])
                     raise RuntimeError("Der JobManager wurde bereits geschlossen.")
                 self._jobs[spec.id] = record
                 if pending:
@@ -631,7 +631,7 @@ class JobManager:
                         raise JobNotReadyError("Die Datei wird gerade verwendet.")
                     previous.cancelled = True
                     previous.hooks_disabled = True
-                    self.delete(job_id)
+                    self._discard([self._delete_loaded(job_id)])
                     return self.restore(prepare(previous))
             return self.restore(prepare(None))
 
@@ -688,9 +688,13 @@ class JobManager:
         with record.lock:
             if record.source_path.is_file() or record.status is not JobStatus.COMPLETED:
                 return
-            self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with self._lock:
+                # Nobody would delete the folder of a job that was removed meanwhile.
+                if self._jobs.get(record.id) is not record:
+                    return
+                self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+                record.workspace.mkdir(mode=0o700, exist_ok=True)
             _restrict_permissions(self.root, 0o700)
-            record.workspace.mkdir(mode=0o700, exist_ok=True)
             _restrict_permissions(record.workspace, 0o700)
             writer(record.source_path)
             _restrict_permissions(record.source_path, 0o600)
@@ -825,8 +829,7 @@ class JobManager:
         # Only direct staging folders created by this manager.
         if staging.parent != self.root or not staging.name.startswith(STAGING_PREFIX):
             raise RuntimeError("Unsicherer Bereitstellungspfad; Loeschung verweigert.")
-        if staging.exists():
-            shutil.rmtree(staging, onexc=_ignore_missing_during_rmtree)
+        self._discard([staging], wait=True)
 
     def jobs_for_entry(self, entry_id: str) -> tuple[JobRecord, ...]:
         with self._lock:
@@ -873,8 +876,7 @@ class JobManager:
                 for record in removed:
                     del self._jobs[record.id]
         self._announce_removed(record.id for record in removed)
-        for record in removed:
-            self._delete_workspace(record.workspace)
+        self._discard((record.workspace for record in removed), wait=True)
         return len(removed)
 
     def cancel(self, job_id: str) -> None:
@@ -886,9 +888,10 @@ class JobManager:
         """
 
         with self._load_lock:
-            self._cancel_loaded(job_id)
+            workspace = self._cancel_loaded(job_id)
+        self._discard([workspace], wait=True)
 
-    def _cancel_loaded(self, job_id: str) -> None:
+    def _cancel_loaded(self, job_id: str) -> Path:
         candidate = self._loaded(job_id)
         with candidate.lock, self._lock:
             record = self._jobs.get(job_id)
@@ -908,20 +911,20 @@ class JobManager:
                 del self._jobs[job_id]
         if not running:
             # Completed jobs follow the normal path, including lease checks.
-            self.delete(job_id)
-            return
+            return self._delete_loaded(job_id)
         # "Abgebrochen" remains: after a restart the file stays that way.
         self._fire(record, "on_cancelled", allow_cancelled=True)
         self._announce_removed((record.id,))
-        self._delete_workspace(record.workspace)
+        return record.workspace
 
     def delete(self, job_id: str) -> None:
         """Remove a completed job from memory (entry state stays)."""
 
         with self._load_lock:
-            self._delete_loaded(job_id)
+            workspace = self._delete_loaded(job_id)
+        self._discard([workspace], wait=True)
 
-    def _delete_loaded(self, job_id: str) -> None:
+    def _delete_loaded(self, job_id: str) -> Path:
         with self._lock:
             candidate = self._jobs.get(job_id)
             if candidate is None:
@@ -939,7 +942,7 @@ class JobManager:
                 raise JobNotReadyError("Der Job wird gerade verarbeitet oder exportiert.")
             del self._jobs[job_id]
         self._announce_removed((record.id,))
-        self._delete_workspace(record.workspace)
+        return record.workspace
 
     @contextmanager
     def lease(self, job_id: str):
@@ -966,7 +969,7 @@ class JobManager:
                 record.active_leases = max(0, record.active_leases - 1)
 
     def cleanup_expired(self, now: datetime | None = None) -> int:
-        # Old workspace must be removed before re-loading the same ID.
+        # What the old job kept in memory must be released before re-loading the same ID.
         with self._load_lock:
             return self._cleanup_expired(now)
 
@@ -1015,13 +1018,7 @@ class JobManager:
         for record in timed_out:
             self._fire(record, "on_failed", "timeout", allow_cancelled=True)
         self._announce_removed(record.id for record in (*expired, *timed_out))
-        for record in (*expired, *timed_out):
-            try:
-                self._delete_workspace(record.workspace)
-            except OSError:
-                with self._lock:
-                    self._cleanup_retries.add(record.workspace)
-                raise
+        self._discard(record.workspace for record in (*expired, *timed_out))
         if timed_out and self._on_failed is not None:
             self._on_failed(TimeoutError(self._unhealthy_reason))
         return removed + len(timed_out)
@@ -1058,10 +1055,30 @@ class JobManager:
             with record.lock:
                 record.cancelled = True
         self._announce_removed(removed_ids)
-        for workspace in workspaces:
-            self._delete_workspace(workspace)
-        if self._owns_root and self.root.exists():
-            shutil.rmtree(self.root)
+        self._delete_at_close(workspaces)
+
+    def _delete_at_close(self, workspaces: list[Path]) -> None:
+        """Delete every file as soon as it is no longer open.
+
+        Windows does not delete an open file. A worker has its input open only while
+        it reads it, not during inference, so a hanging model delays nothing here. A
+        file that stays open must cost neither the other files nor the rest of the
+        shutdown: it is reported and left to ``_scavenge_orphan_roots`` of a later
+        start.
+        """
+
+        def delete() -> None:
+            # The manager's own root also holds the staging folders.
+            if self._owns_root:
+                _delete_free_files(self.root)
+            else:
+                self._delete_workspaces(workspaces)
+
+        try:
+            retry_while_busy(delete)
+        except OSError as error:
+            if self._on_cleanup_delayed is not None:
+                self._on_cleanup_delayed(error)
 
     def _run(self, record: JobRecord) -> None:
         if record.background:
@@ -1233,12 +1250,7 @@ class JobManager:
                 finally:
                     record.lock.release()
         self._announce_removed(record.id for record in evicted)
-        for record in evicted:
-            try:
-                self._delete_workspace(record.workspace)
-            except OSError:
-                with self._lock:
-                    self._cleanup_retries.add(record.workspace)
+        self._discard(record.workspace for record in evicted)
         return len(evicted)
 
     def on_removed(self, listener: Callable[[str], None]) -> None:
@@ -1296,20 +1308,64 @@ class JobManager:
                 if self._on_failed is not None:
                     self._on_failed(error)
 
+    def _new_workspace(self, job_id: str) -> Path:
+        # Never the folder of an earlier load: the janitor may still have to delete that one.
+        workspace = self.root / f"{job_id}-{secrets.token_hex(4)}"
+        workspace.mkdir(mode=0o700)
+        return workspace
+
+    def _discard(self, workspaces: Iterable[Path], *, wait: bool = False) -> None:
+        """Delete folders that are no longer needed, at the latest once their files are free.
+
+        Windows does not delete an open file. An error would help nobody: the job has already
+        left the memory, so nobody would ask for the deletion again. Instead, the janitor goes
+        on trying. ``wait`` is for requests that promise a deletion, and only without holding a
+        lock: mostly a worker is just reading its input, and the file is free a moment later.
+        """
+
+        folders = tuple(workspaces)
+        try:
+            if wait:
+                retry_while_busy(lambda: self._delete_workspaces(folders))
+            else:
+                self._delete_workspaces(folders)
+        except OSError:
+            with self._lock:
+                self._cleanup_retries.update(dict.fromkeys(folders, False))
+
+    def _delete_workspaces(self, workspaces: Iterable[Path]) -> None:
+        """Try all of them, and only then raise the first refusal."""
+
+        refused: OSError | None = None
+        for workspace in workspaces:
+            try:
+                self._delete_workspace(workspace)
+            except OSError as error:
+                refused = refused or error
+        if refused is not None:
+            raise refused
+
     def _delete_workspace(self, workspace: Path) -> None:
         # Only direct children created by this manager may be removed recursively.
         if workspace.parent != self.root or not workspace.name:
             raise RuntimeError("Unsicherer Jobpfad; Loeschung verweigert.")
-        if workspace.exists():
-            shutil.rmtree(workspace, onexc=_ignore_missing_during_rmtree)
+        _delete_free_files(workspace)
 
     def _retry_workspace_cleanup(self) -> None:
         with self._lock:
-            pending = tuple(self._cleanup_retries)
-        for workspace in pending:
-            self._delete_workspace(workspace)
-            with self._lock:
-                self._cleanup_retries.discard(workspace)
+            pending = tuple(self._cleanup_retries.items())
+        for workspace, reported in pending:
+            try:
+                self._delete_workspace(workspace)
+            except OSError as error:
+                # This runs on every access to a job, so one message per folder has to do.
+                with self._lock:
+                    self._cleanup_retries[workspace] = True
+                if not reported and self._on_cleanup_delayed is not None:
+                    self._on_cleanup_delayed(error)
+            else:
+                with self._lock:
+                    self._cleanup_retries.pop(workspace, None)
 
     def _scavenge_orphan_roots(self) -> int:
         """Remove TTL-old job roots from abruptly terminated sidecar processes."""
@@ -1333,7 +1389,7 @@ class JobManager:
             if candidate.parent != parent or not candidate.name.startswith(JOB_ROOT_PREFIX):
                 continue
             try:
-                shutil.rmtree(candidate)
+                _delete_free_files(candidate)
             except OSError:
                 continue
             else:
@@ -1409,16 +1465,19 @@ def _restrict_permissions(path: Path, mode: int) -> None:
         path.chmod(mode)
 
 
-def _ignore_missing_during_rmtree(
-    _function: Callable[..., object],
-    _path: str,
-    error: BaseException,
-) -> None:
-    """A worker may have already safely removed its file concurrently."""
+def _delete_free_files(folder: Path) -> None:
+    """Delete everything in it that nobody has open, and only then raise the first refusal."""
 
-    if isinstance(error, FileNotFoundError):
-        return
-    raise error
+    refused: list[BaseException] = []
+
+    def go_on(_function: Callable[..., object], _path: str, error: BaseException) -> None:
+        # A worker may have already safely removed its file concurrently.
+        if not isinstance(error, FileNotFoundError):
+            refused.append(error)
+
+    shutil.rmtree(folder, onexc=go_on)
+    if refused:
+        raise refused[0]
 
 
 def _job_root_pid(name: str) -> int | None:

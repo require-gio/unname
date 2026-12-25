@@ -9,6 +9,7 @@ import stat
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import wait
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -423,12 +424,21 @@ def _entry_with_files(api: Harness, files: dict[str, str]) -> tuple[str, list[st
 
 
 def _wait_ready(api: Harness, entry_id: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 5
+    """Wait until every file is done and its worker has written the draft.
+
+    A worker reports a file as done before it writes the draft. A test that reads
+    the draft or restarts the sidecar must not depend on which of them is faster.
+    """
+
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         progress = api.client.get(f"/entries/{entry_id}/progress", headers=AUTH)
         assert progress.status_code == 200, progress.text
         body = progress.json()
         if body["done"] == body["total"]:
+            jobs = api.services.jobs().jobs_for_entry(entry_id)
+            workers = [job.future for job in jobs if job.future is not None]
+            assert not wait(workers, timeout=30).not_done, "Worker wurde nicht fertig."
             return body
         time.sleep(0.01)
     raise AssertionError("Eintrag wurde nicht fertig.")

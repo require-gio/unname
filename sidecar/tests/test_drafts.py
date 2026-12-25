@@ -415,6 +415,53 @@ def test_write_abort_leaves_no_valid_state(tmp_path: Path, monkeypatch: pytest.M
         drafts.read_manifest(OTHER_FILE)
 
 
+@pytest.mark.usefixtures("late_close")
+def test_a_draft_that_is_being_read_can_be_replaced_and_deleted(tmp_path: Path) -> None:
+    """Windows refuses both for an open file, and the result of a detection was lost."""
+
+    store = _store(tmp_path)
+    drafts = store.open(ENTRY, store.create_key(ENTRY))
+    drafts.write_manifest(FILE, _manifest())
+    manifest = store.root / ENTRY / FILE / "manifest.enc"
+
+    def while_reading(change: Callable[[], object]) -> None:
+        reader = manifest.open("rb")
+        end_of_reading = threading.Timer(0.2, reader.close)
+        end_of_reading.start()
+        try:
+            change()
+        finally:
+            end_of_reading.join()
+
+    while_reading(lambda: drafts.update_manifest(FILE, state="detected"))
+    assert drafts.read_manifest(FILE).state == "detected"
+    while_reading(lambda: store.delete_entry(ENTRY))
+    assert not store.has_entry(ENTRY)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Nur Windows sperrt geoeffnete Dateien")
+@pytest.mark.usefixtures("late_close")
+def test_a_draft_that_another_program_locks_is_read_a_moment_later(tmp_path: Path) -> None:
+    """A virus scanner must not turn a file into one that is no longer available."""
+
+    import _winapi
+
+    store = _store(tmp_path)
+    drafts = store.open(ENTRY, store.create_key(ENTRY))
+    drafts.write_manifest(FILE, _manifest())
+    manifest = store.root / ENTRY / FILE / "manifest.enc"
+    not_shared = 0
+    lock = _winapi.CreateFile(
+        str(manifest), _winapi.GENERIC_READ, not_shared, 0, _winapi.OPEN_EXISTING, 0, 0
+    )
+    unlock = threading.Timer(0.2, _winapi.CloseHandle, (lock,))
+    unlock.start()
+    try:
+        assert drafts.read_manifest(FILE) == _manifest()
+    finally:
+        unlock.join()
+
+
 def test_tombstone_blocks_late_writers(tmp_path: Path) -> None:
     store = _store(tmp_path)
     drafts = store.open(ENTRY, store.create_key(ENTRY))
@@ -757,7 +804,8 @@ def test_idle_time_and_cap_free_memory(tmp_path: Path) -> None:
             manager.get(job_id)
         # At most two are loaded; the longest idle one was evicted.
         assert [manager.is_loaded(job_id) for job_id in ids] == [False, True, True]
-        assert not (tmp_path / "jobs" / ids[0]).exists()
+        assert not _job_folders(tmp_path, ids[0])
+        assert len(_job_folders(tmp_path, ids[1])) == 1
         # And it returns on the next access.
         assert manager.get(ids[0]).status is JobStatus.COMPLETED
         assert sum(manager.is_loaded(job_id) for job_id in ids) == 2
@@ -768,6 +816,10 @@ def test_idle_time_and_cap_free_memory(tmp_path: Path) -> None:
 # -- Delete -------------------------------------------------------------------
 
 
+def _job_folders(root: Path, job_id: str) -> list[Path]:
+    return list((root / "jobs").glob(f"{job_id}*"))
+
+
 def _assert_gone(api: Harness, entry_id: str, job_ids: list[str]) -> None:
     services = api.services
     assert not (services.drafts().root / entry_id).exists()
@@ -776,7 +828,7 @@ def _assert_gone(api: Harness, entry_id: str, job_ids: list[str]) -> None:
     for job_id in job_ids:
         assert not services.jobs().is_loaded(job_id)
         assert services.job_memory().get(job_id, "probe") is None
-        assert not (api.tmp_path / "jobs" / job_id).exists()
+        assert not _job_folders(api.tmp_path, job_id)
         assert api.client.get(f"/jobs/{job_id}/findings", headers=AUTH).status_code == 404
 
 
@@ -815,6 +867,28 @@ def test_deletion_leaves_no_entry_behind(tmp_path: Path, way: str) -> None:
             assert (api.services.drafts().root / keep_id).is_dir()
             kept = api.client.get(f"/entries/{keep_id}", headers=AUTH).json()
             assert kept["files"][0]["status"] == "review"
+
+
+def test_entry_is_deleted_although_one_of_its_files_is_open(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Windows does not delete an open file, and the whole deletion was given up."""
+
+    # As if the time that a request waits for the file had already passed.
+    monkeypatch.setattr("presidio_sidecar.jobs.retry_while_busy", lambda action: action())
+    with running(tmp_path) as api:
+        entry_id, job_ids = _submit(api, [("a.txt", DOCUMENT.encode()), ("b.txt", b"Hans Meier")])
+        _wait_ready(api, entry_id)
+        jobs = api.services.jobs()
+        with jobs.get(job_ids[0]).source_path.open("rb"):
+            response = api.client.delete(f"/entries/{entry_id}", headers=AUTH)
+            assert response.status_code == 204
+            assert api.client.get(f"/entries/{entry_id}", headers=AUTH).status_code == 404
+            assert not _job_folders(tmp_path, job_ids[1])
+
+        jobs.cleanup_expired()
+        _assert_gone(api, entry_id, job_ids)
 
 
 class BlockingOcr(RecordingOcr):
