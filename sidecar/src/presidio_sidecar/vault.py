@@ -25,7 +25,7 @@ import subprocess
 import tempfile
 import threading
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -249,6 +249,7 @@ class TokenVault:
         *,
         reserved: dict[str, str] | None = None,
         clashes: Callable[[str], bool] | None = None,
+        agreed: Mapping[str, str] | None = None,
         language: str = "de",
     ) -> PendingMapping:
         """Choose a surrogate name without persisting it.
@@ -265,6 +266,10 @@ class TokenVault:
         Readers could not tell it from a value that was overlooked. It is a
         preference: if no free value turns up, a clashing surrogate is better than
         none. A stored surrogate is returned even if it clashes with this document.
+
+        ``agreed`` maps tokens to the surrogates that the files of an entry already show.
+        They are treated like stored ones, unless another value has got the surrogate
+        meanwhile.
         """
 
         pending = self.prepare_token(entity_type, value)
@@ -274,6 +279,16 @@ class TokenVault:
             existing = mapping.surrogate_for_token(pending.token) if mapping is not None else None
             if existing is not None:
                 return _with_surrogate(pending, existing)
+
+            def free(surrogate: str) -> bool:
+                return taken.get(surrogate, pending.token) == pending.token and (
+                    mapping is None or mapping.surrogate_available(surrogate, token=pending.token)
+                )
+
+            shared = agreed.get(pending.token) if agreed is not None else None
+            if shared is not None and free(shared):
+                taken[shared] = pending.token
+                return _with_surrogate(pending, shared)
             for attempt in range(100):
                 surrogate = self._generate_surrogate(
                     pending.entity_type, pending.token, attempt, value, language
@@ -282,9 +297,7 @@ class TokenVault:
                     continue
                 if _keeps_original(surrogate, pending.entity_type, value):
                     continue
-                if taken.get(surrogate, pending.token) != pending.token:
-                    continue
-                if mapping is None or mapping.surrogate_available(surrogate, token=pending.token):
+                if free(surrogate):
                     taken[surrogate] = pending.token
                     return _with_surrogate(pending, surrogate)
         raise VaultCollisionError("Es konnte kein eindeutiger Deckname erzeugt werden.")

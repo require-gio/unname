@@ -32,6 +32,7 @@ from .detection.pipeline import (
     iter_value_occurrences,
     without_findings,
 )
+from .entry_surrogates import NOT_SHARED, Originals, SharedSurrogates
 from .redactions import NO_REDACTIONS, RedactionPlan
 from .residual_risk import (
     ResidualRiskAnalyzer,
@@ -45,9 +46,7 @@ from .vault import (
     TokenVault,
     canonical_rank,
     normalize_entity_type,
-    normalize_value,
     shows_original,
-    telling_parts,
 )
 
 
@@ -727,26 +726,28 @@ class _SelectedFinding:
     repetition: Repetition
 
 
-def _compact(value: str) -> str:
-    return "".join(normalize_value(value).split())
-
-
 class _Staging:
     """Collects mappings from a dry-run, ensuring each token appears only once."""
 
-    def __init__(self, originals: Iterable[tuple[str, str]] = ()) -> None:
+    def __init__(
+        self,
+        originals: Iterable[tuple[str, str]] = (),
+        shared: SharedSurrogates = NOT_SHARED,
+    ) -> None:
         """``originals``: entity type and text of the findings in the document."""
 
         self._by_token: dict[str, PendingMapping] = {}
-        self.reserved_surrogates: dict[str, str] = {}
-        #: A single character would rule out almost every invented value.
-        self._originals = frozenset(
-            compact
-            for entity_type, value in originals
-            for part in telling_parts(entity_type, value)
-            if len(compact := _compact(part)) > 1
-        )
-        self._original_lengths = frozenset(map(len, self._originals))
+        self._originals = Originals(originals)
+        self._originals_in_entry = shared.originals
+        #: Token → surrogate that applies unless the vault has stored one.
+        self.agreed_surrogates = {
+            token: surrogate
+            for token, surrogate in shared.own.items()
+            if not self._originals.appear_in(surrogate)
+        } | dict(shared.fixed)
+        self.reserved_surrogates = {
+            surrogate: token for token, surrogate in self.agreed_surrogates.items()
+        }
 
     def add(self, pending: PendingMapping) -> str:
         known = self._by_token.get(pending.token)
@@ -771,16 +772,9 @@ class _Staging:
         return pending.token
 
     def clashes(self, surrogate: str) -> bool:
-        """Whether an invented value contains an original of the document."""
+        """Whether a new invented value contains an original of the document or its entry."""
 
-        # Look up the parts of the value instead of testing every original: a table
-        # can have tens of thousands of them.
-        compact = _compact(surrogate)
-        return any(
-            compact[start : start + length] in self._originals
-            for length in self._original_lengths
-            for start in range(len(compact) - length + 1)
-        )
+        return self._originals.appear_in(surrogate) or self._originals_in_entry.appear_in(surrogate)
 
     def add_surrogate(self, pending: PendingMapping) -> str:
         """Stage a surrogate and return the one that applies to this value.
@@ -793,11 +787,11 @@ class _Staging:
         token = self.add(pending)
         surrogate = self._by_token[token].surrogate
         assert surrogate is not None
-        # An invented date stored for an earlier document can be a real date in this
+        # An invented date chosen for another document can be a real date in this
         # one. Both would look the same here, so the code takes its place. The same goes
         # for a name that an earlier version stored although it contains the original.
         if shows_original(surrogate, pending.canonical) or (
-            pending.entity_type == "DATE_TIME" and self.clashes(surrogate)
+            pending.entity_type == "DATE_TIME" and self._originals.appear_in(surrogate)
         ):
             return token
         return surrogate
@@ -833,12 +827,14 @@ class TextProcessor:
         *,
         commit: bool = True,
         redactions: RedactionPlan = NO_REDACTIONS,
+        shared: SharedSurrogates = NOT_SHARED,
     ) -> ProcessingResult:
         """Compute the cleaned text.
 
         ``commit=False`` runs a dry-run (API v2): short codes and deck names are
         the same as for writing, but the mappings end up only in
-        ``ProcessingResult.pending_mappings``.
+        ``ProcessingResult.pending_mappings``. Only a dry-run takes ``shared`` into
+        account, the surrogates of the other files in the entry.
         """
 
         if not isinstance(text, str):
@@ -986,8 +982,11 @@ class TextProcessor:
             None
             if commit
             else _Staging(
-                (item.entity_type, text[item.finding.start : item.finding.end])
-                for item in (*selected, *dates)
+                (
+                    (item.entity_type, text[item.finding.start : item.finding.end])
+                    for item in (*selected, *dates)
+                ),
+                shared,
             )
         )
         plans = tuple(
@@ -1068,6 +1067,7 @@ class TextProcessor:
                     value,
                     reserved=staging.reserved_surrogates,
                     clashes=staging.clashes,
+                    agreed=staging.agreed_surrogates,
                     language=request.language_at(selected.finding.start),
                 )
                 return staging.add_surrogate(pending)
