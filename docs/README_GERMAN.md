@@ -6,7 +6,7 @@
 
 Aus `Bitte senden Sie die Rechnung an Sabine Hofer.` wird zum Beispiel `Bitte senden Sie die Rechnung an [Name].` Möchten Sie den Namen in einer Antwort wieder einsetzen, wählen Sie stattdessen einen Code.
 
-<!-- ![Ein Dokument in unname prüfen und eine maskierte Kopie speichern](unname-de.gif) -->
+![Ein Dokument in unname prüfen und eine maskierte Kopie speichern](unname-de.gif)
 
 ## unname installieren
 
