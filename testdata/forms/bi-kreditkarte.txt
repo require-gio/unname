@@ -1,0 +1,14 @@
+Abrechnung / Statement   Rechnungsdatum / Statement Date 04.09.2026
+Karteninhaber / Cardholder [[person|Vinzenz Auersperger]]
+Kartenprodukt / Card Product   Kartennummer / Card Number
+Ihr Kartenlimit / Your Spending Limit   EUR 3.000,00
+Verfügbarer Rahmen / Available Credit   EUR 2.214,60
+Alter Saldo / Previous Balance   EUR 512,08
+Ihre Zahlung / Your Payment   EUR -512,08
+Buchungsdatum / Posting Date   Transaktionsdatum / Transaction Date
+Ort / Place   Fremdwährung / Foreign Currency   Wechselkurs / Exchange Rate
+Bearbeitungsentgelt / Processing Fee   Bargeldbehebung / Cash Withdrawal
+Mindestbetrag / Minimum Payment   Fälligkeit / Due Date
+Umsätze Zusatzkarte / Supplementary Card Transactions [[person|Philippine Auersperger]]
+Karten-Hotline Tel. +43 1 555 04 00   Sperrnotruf rund um die Uhr
+Firmensitz [[location|Wien]]   Firmenbuchgericht Handelsgericht [[location|Wien]]

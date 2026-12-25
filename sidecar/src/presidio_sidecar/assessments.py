@@ -25,7 +25,11 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from .detection import DetectionResult, Finding
-from .detection.pipeline import EXACT_DUPLICATE_DETECTOR, _with_exact_duplicate_suspicions
+from .detection.pipeline import (
+    DUPLICATE_DETECTORS,
+    EXACT_DUPLICATE_DETECTOR,
+    _with_exact_duplicate_suspicions,
+)
 from .detection.second_opinion import (
     ASSESSED_TYPES,
     MAX_QUESTIONS,
@@ -43,6 +47,7 @@ from .detection.wordlists import normalize_term
 from .findings_view import detection_for_profile, question_ids
 from .processing import FindingKind, finding_id
 from .profiles import Profile
+from .value_matching import enclosing_word
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +91,7 @@ def term_check_for(
             for finding in chosen
         ]
         try:
-            # Individually: int8 quantization determines its scale over the
-            # entire batch. In a batch, the judgment on „Monat Juni"
-            # depends on what else is in the document (0.62 alone, 0.79 to
-            # 0.89 in a batch). A decision without a question must
-            # be reproducible; the number of such spots is small.
-            probabilities = model.probabilities(inputs, batch_size=1)
+            probabilities = model.probabilities(inputs)
         except SecondOpinionUnavailableError:
             return []
         return [
@@ -125,10 +125,14 @@ def with_assessments(
             identifier = finding_id(finding, kind=kind)
             if identifier not in questions or finding.entity_type not in ASSESSED_TYPES:
                 continue
+            start, end = finding.start, finding.end
+            if finding.detector == EXACT_DUPLICATE_DETECTOR:
+                # Only the whole word tells that the "Klaus" in "Klausel" is no name.
+                start, end = enclosing_word(text, start, end)
             if kind is FindingKind.SUSPICIOUS and (
                 finding.detector == NAME_SUSPICION_DETECTOR
                 or (
-                    finding.detector == EXACT_DUPLICATE_DETECTOR
+                    finding.detector in DUPLICATE_DETECTORS
                     and _repeats_only_capitalization(text[finding.start : finding.end], seeds)
                 )
             ):
@@ -138,8 +142,8 @@ def with_assessments(
                     identifier,
                     classifier_input(
                         text,
-                        finding.start,
-                        finding.end,
+                        start,
+                        end,
                         entity_type=finding.entity_type,
                         suspicion=kind is FindingKind.SUSPICIOUS,
                     ),
@@ -179,7 +183,7 @@ def with_assessments(
     # sub-spans must not produce a different category (e.g., "GE KOS" as a company,
     # while the complete source remains a name suspicion).
     original = tuple(
-        item for item in classified.suspicious if item.detector != EXACT_DUPLICATE_DETECTOR
+        item for item in classified.suspicious if item.detector not in DUPLICATE_DETECTORS
     )
     rebuilt = _with_exact_duplicate_suspicions(
         text, confirmed=classified.confirmed, suspicious=original
@@ -191,7 +195,7 @@ def with_assessments(
     # it; a reclassification must never reduce coverage.
     orphaned: list[Finding] = []
     for item in classified.suspicious:
-        if item.detector != EXACT_DUPLICATE_DETECTOR:
+        if item.detector not in DUPLICATE_DETECTORS:
             continue
         before = bisect_left(starts, item.end)
         if not before or occupied[before - 1].end <= item.start:
@@ -201,13 +205,23 @@ def with_assessments(
     retained_ids.update(
         finding_id(item, kind=FindingKind.CONFIRMED) for item in classified.confirmed
     )
-    return replace(
-        classified,
-        suspicious=rebuilt,
-        assessments={
-            key: value for key, value in classified.assessments.items() if key in retained_ids
-        },
-    )
+    retained = {key: value for key, value in classified.assessments.items() if key in retained_ids}
+    # A repetition can have another type than the AI would give it: that "Huberhof" is a
+    # place does not make the "Huber" in it one. The judgment still belongs to its place.
+    # If the question was about another type, the AI does not keep it on its own.
+    judged = {
+        (item.start, item.end): assessments.get(finding_id(item, kind=FindingKind.SUSPICIOUS))
+        for item in detection.suspicious
+        if item.detector in DUPLICATE_DETECTORS
+    }
+    for item in rebuilt:
+        own = judged.get((item.start, item.end))
+        if own is not None and item.detector in DUPLICATE_DETECTORS:
+            retained.setdefault(
+                finding_id(item, kind=FindingKind.SUSPICIOUS),
+                replace(own, decided=own.decided and own.suggestion == "accept"),
+            )
+    return replace(classified, suspicious=rebuilt, assessments=retained)
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,7 +236,7 @@ def _duplicate_seeds(text: str, detection: DetectionResult) -> _DuplicateSeeds:
     capitalization: list[str] = []
     evidenced: list[str] = []
     for finding in (*detection.confirmed, *detection.suspicious):
-        if finding.detector == EXACT_DUPLICATE_DETECTOR:
+        if finding.detector in DUPLICATE_DETECTORS:
             continue
         value = normalize_term(text[finding.start : finding.end])
         (capitalization if finding.detector == NAME_SUSPICION_DETECTOR else evidenced).append(value)

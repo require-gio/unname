@@ -22,6 +22,10 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Zurück / Rückübersetzen | restore | matches the `/restore/*` API |
 | Verlauf | history | |
 | Gespeichert | saved | |
+| Prüfung abgeschlossen | review complete | Shown after saving a review. |
+| Geprüfte Dateien | reviewed files | Includes files that needed no masking. |
+| Maskierte Kopie | masked copy | The file published by a save. |
+| Downloads-Ordner | Downloads folder | System folder for downloaded copies and ZIP archives. |
 | Erkennung | detection | |
 | personenbezogene Daten | personal data | PII stands for personally identifiable information. |
 | Befund | finding | |
@@ -30,6 +34,8 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Maskierung | masking | |
 | Deckname / erfundener Name | surrogate | UI: "invented names"; also invented numbers and IDs |
 | Einstellungen | settings | |
+| App-Update | app update | A new desktop app release on GitHub. |
+| Titelleiste | title bar | |
 | Einrichtung | setup | route `/einrichtung` → `/setup` |
 | Modelle | models | |
 | Namensliste / Stammdaten | name list / master data | dir `stammdaten/` → `master-data/` |
@@ -48,6 +54,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Lehrer / Schüler | teacher / student | |
 | Seitentreu | page-faithful | the API literal is `faithful` |
 | Seite / Fluss / Raster | page / flow / grid | |
+| Laufrichtung (einer Zeile) | turn | How far a line is turned clockwise on the page: 0, 90, 180 or 270 degrees |
 | Warteschlange | queue | |
 | Stand | state | |
 | Etikett / Beschriftung | label / caption | |
@@ -74,9 +81,23 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Führerscheinnummer | driver's license number | |
 | Ausgabe | output | |
 | Ordner | folder | |
-| Exportordner | export folder | The daily folder for saved copies. |
+| Exportordner | export folder | Contains the masked copies from one save. |
+| Textkopie | text copy | The masked text as a text file, if a file cannot be saved in its own format. |
+| Seite als Bild | picture page | A PDF page that was saved as a picture, because its text could not be edited without damage. |
+| geschwärzter Code | blackened code | A code in a scan or image that OCR could not read back. It becomes a black area if the user drew redactions there. |
+| weitere Stelle | further place | A place where only the check of the saved file finds a masked value. It is masked as well. |
 | Ersatz | replacement | What appears in place of a masked value. |
+| versteckter Text | hidden text | Text of a file that the review does not show, such as a bookmark, the values of a filter or text beyond the edge of a page. |
+| Lesezeichen | bookmark | In a PDF an entry in the outline, in a Word file a named place in the text. |
+| Wasserzeichen | watermark | A text in large letters behind the text of a Word page, such as "ENTWURF". |
+| Formatvorlage | style | A named look for paragraphs, tables or cells, such as "Heading 1". |
+| Ebene (PDF) | layer | A part of a page that a viewer can switch on and off. The text layer of a scan is something else. |
+| alte Textebene | old text layer | The invisible text that a scan already had before unname read it. |
 | Textmodus | text mode | |
+| Feldbezeichnung | field label | The name of a form field or table column ("Kundennummer"); its value stands after or below it. |
+| Wiederholung | repetition | A further place of a value that was recognized or marked elsewhere in the document. |
+| Rest einer Wiederholung | rest of a repetition | The part of a repetition that no other finding covers: "S" if only "Kronkraft" was recognized in "Kronkraft S". |
+| Wort einer Feldbezeichnung | label word | A word from `stopwords/*_label_words.txt`. A suspicion made up of label words alone is a field label. |
 | `pruefen.mjs` (run all checks) | `check.mjs` | *checking the repo*, not the review step |
 
 ## Terms added while renaming the frontend

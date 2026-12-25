@@ -61,7 +61,9 @@ function handId(type: string, section: Section): string {
  * The sidecar records it on every apply without content – finding IDs, offsets,
  * origin. This survives a reload and is the basis for “edit again”. Unknown
  * finding IDs are dropped because they belong to a previous detection and would
- * cause the next apply to fail.
+ * cause the next apply to fail. A corrected boundary whose finding is gone stays as
+ * a mark of its own, because its place would become readable otherwise. Marks behind
+ * the end of the text belong to an original that was replaced by a shorter one.
  *
  * Without a stored state the review starts with decisions already made by the
  * local AI (origin `ai-suggestion`), shown under “Resolved by local AI” and
@@ -70,7 +72,8 @@ function handId(type: string, section: Section): string {
  */
 export function fromSaved(
 	review: FileReview | null | undefined,
-	findings: readonly FindingOut[]
+	findings: readonly FindingOut[],
+	text: string
 ): ReviewState {
 	if (!review) return aiEntschieden(findings);
 	const known = new Set(findings.map((finding) => finding.id));
@@ -80,13 +83,15 @@ export function fromSaved(
 		decisions[entry.finding_id] = { action: entry.action, by: entry.by ?? 'user' };
 	}
 	const manual = (review.manual ?? [])
-		.filter((entry) => !entry.corrects_finding_id || known.has(entry.corrects_finding_id))
+		.filter((entry) => entry.end <= text.length)
 		.map((entry) => ({
 			id: handId(entry.entity_type, entry),
 			type: entry.entity_type,
 			start: entry.start,
 			end: entry.end,
-			...(entry.corrects_finding_id ? { corrected: entry.corrects_finding_id } : {})
+			...(entry.corrects_finding_id && known.has(entry.corrects_finding_id)
+				? { corrected: entry.corrects_finding_id }
+				: {})
 		}));
 	return { decisions, manual, redactions: review.redactions ?? [] };
 }
@@ -186,6 +191,44 @@ function used(
 
 function overlaps(a: Section, b: Section): boolean {
 	return a.start < b.end && b.start < a.end;
+}
+
+/** The first mark that ends after a position; `marks` are sorted and never overlap. */
+function markAfter(marks: readonly ManualEntry[], position: number): ManualEntry | undefined {
+	let low = 0;
+	let high = marks.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (marks[middle].end > position) high = middle;
+		else low = middle + 1;
+	}
+	return marks[low];
+}
+
+/**
+ * Findings at places that the user marked. “Detect again” can find what had been
+ * marked before, often with other boundaries.
+ *
+ * - `replaced`: the target of a boundary correction, or a finding inside a mark. The
+ *   sidecar masks the mark and ignores the finding.
+ * - `touched`: every finding that shares text with a mark.
+ */
+export function findingsAtMarks(
+	findings: readonly FindingOut[],
+	status: ReviewState
+): { replaced: ReadonlySet<string>; touched: ReadonlySet<string> } {
+	const replaced = new Set(status.manual.flatMap((entry) => entry.corrected ?? []));
+	const touched = new Set<string>();
+	if (status.manual.length === 0) return { replaced, touched };
+	const marks = [...status.manual].sort((a, b) => a.start - b.start);
+	for (const finding of findings) {
+		const mark = markAfter(marks, finding.start);
+		if (!mark || !overlaps(mark, finding)) continue;
+		touched.add(finding.id);
+		const inside = mark.start <= finding.start && finding.end <= mark.end;
+		if (inside && status.decisions[finding.id]?.action !== 'reject') replaced.add(finding.id);
+	}
+	return { replaced, touched };
 }
 
 function valid(section: Section): boolean {
@@ -328,19 +371,19 @@ export function categoryBy(finding: Pick<FindingOut, 'category' | 'type'>): stri
  *
  * Numbers include already decided questions so the list does not jump
  * when decisions are made. A question whose boundaries were corrected
- * is considered resolved.
+ * or whose place was marked by hand is considered resolved.
  */
 export function questions(
 	findings: readonly FindingOut[],
 	status: ReviewState,
 	categoryActive: (category: string) => boolean
 ): Question[] {
-	const corrected = new Set(status.manual.map((entry) => entry.corrected));
+	const { replaced } = findingsAtMarks(findings, status);
 	return findings
 		.filter(
 			(finding) =>
 				finding.question !== null &&
-				!corrected.has(finding.id) &&
+				!replaced.has(finding.id) &&
 				categoryActive(categoryBy(finding))
 		)
 		.sort((a, b) => a.start - b.start || b.end - a.end)

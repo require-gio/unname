@@ -9,9 +9,9 @@ original file; instead, it uses this copy:
   order defined by :func:`docx_units` – the same order from which the
   extraction derives the source text and the export derives its targets.
 - **Sanitized like the export:** No hyperlinks or external relationships
-  (no network access during rendering), no metadata, no field codes
-  (``_sanitize_docx_document``). The copy thus shows the structure that the
-  saved file also has.
+  (no network access during rendering), no metadata, no field codes, no
+  hidden text (``docx_hidden.py``). The copy thus shows the structure that
+  the saved file also has.
 
 The copy is created only in memory. If the file no longer matches the
 extraction (different units, different text), no copy is created; the view
@@ -29,6 +29,7 @@ from docx.oxml.ns import qn
 from lxml import etree
 
 from .extraction.docx_units import docx_units
+from .hidden_text import ReviewedText
 from .layout import LayoutError
 
 #: Prefix for the bookmarks; a leading ``_`` would make it a hidden bookmark in Word.
@@ -49,53 +50,25 @@ def build_docx_preview(source: Path | str, expected_texts: Sequence[str] | None 
 
     from docx import Document
 
-    from .exporting import (
-        ExportError,
-        ExportValidationError,
-        _docx_has_revision_markup,
-        _sanitize_docx_document,
-        _validate_supported_docx_content,
-    )
+    from .exporting import ExportError, docx_preview_bytes
 
+    reviewed = ReviewedText("\n".join(expected_texts or ()))
     try:
-        document = Document(Path(source))
-        _validate_supported_docx_content(document)
-        if _docx_has_revision_markup(document):
-            raise LayoutError("Die DOCX-Datei enthaelt Aenderungsverfolgung.")
+        copy = docx_preview_bytes(source, (), reviewed, expected_texts)
+        document = Document(BytesIO(copy))
         units = docx_units(document)
-    except (ExportError, ExportValidationError) as error:
+    except ExportError as error:
         raise LayoutError(str(error)) from error
-    except LayoutError:
-        raise
     except Exception as error:
         raise LayoutError("Die DOCX-Datei laesst sich nicht mehr oeffnen.") from error
-    if expected_texts is not None and [unit.text for unit in units] != list(expected_texts):
-        raise LayoutError("Die DOCX-Datei passt nicht zur Extraktion.")
 
-    first_id = _next_bookmark_id(document)
+    # The copy has no other bookmarks.
     for index, unit in enumerate(units):
-        _insert_anchor(unit.paragraph._p, anchor_name(index), first_id + index)  # noqa: SLF001
+        _insert_anchor(unit.paragraph._p, anchor_name(index), index)  # noqa: SLF001
 
-    _sanitize_docx_document(document)
     buffer = BytesIO()
     document.save(buffer)
     return buffer.getvalue()
-
-
-def _next_bookmark_id(document: object) -> int:
-    """First free bookmark ID across all parts (header, footer, body)."""
-
-    highest = -1
-    attribute = qn("w:id")
-    for part in document.part.package.parts:  # type: ignore[attr-defined]
-        root = getattr(part, "element", None)
-        if root is None:
-            continue
-        for element in root.iter(qn("w:bookmarkStart"), qn("w:bookmarkEnd")):
-            raw = element.get(attribute, "")
-            if raw.lstrip("-").isdigit():
-                highest = max(highest, int(raw))
-    return highest + 1
 
 
 def _insert_anchor(paragraph: etree._Element, name: str, bookmark_id: int) -> None:

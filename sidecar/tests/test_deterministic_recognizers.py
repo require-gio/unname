@@ -57,7 +57,7 @@ def test_phone_recognizer_uses_all_supported_countries_by_default() -> None:
     assert _matched_texts(recognizer, "DE +49 30 123456, AT +43 1 2345678")
 
 
-def test_phone_regions_filter_explicit_international_numbers() -> None:
+def test_phone_regions_apply_only_without_a_country_code() -> None:
     recognizer = _recognizer_for(
         create_deterministic_recognizers(phone_regions=("US",)),
         "PHONE_NUMBER",
@@ -65,8 +65,52 @@ def test_phone_regions_filter_explicit_international_numbers() -> None:
 
     assert _matched_texts(
         recognizer,
-        "+43 664 1234567 / +1 212-555-1234",
-    ) == ["+1 212-555-1234"]
+        "+43 664 1234567 / 0511 2024567 / +1 212-555-1234 / 212-555-1234",
+    ) == ["+43 664 1234567", "+1 212-555-1234", "212-555-1234"]
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "+420 601 000 142",
+        "+420601123456",
+        "00420 601 123 456",
+        "+41 (0)44 668 18 00",
+        "0041 44 668 18 00",
+        "+39 06 6982 0000",
+        "+44 (0)20 7946 0958",
+        "+33 1 23 45 67 89",
+        "+90 532 123 45 67",
+        "+800 1234 5678",
+    ],
+)
+def test_numbers_with_any_country_code_need_no_context(number: str) -> None:
+    recognizer = _recognizer_for(create_deterministic_recognizers(), "PHONE_NUMBER")
+    text = f"Petr Novák, {number}, Prag"
+
+    (result,) = recognizer.analyze(text, ["PHONE_NUMBER"])
+
+    assert text[result.start : result.end] == number
+    assert result.score >= 0.92
+
+
+def test_foreign_number_without_separators_stays_a_question() -> None:
+    """An article number can look the same; a phone label still settles it."""
+
+    recognizer = _recognizer_for(create_deterministic_recognizers(), "PHONE_NUMBER")
+
+    (foreign,) = recognizer.analyze("0041446681800", ["PHONE_NUMBER"])
+    (regional,) = recognizer.analyze("00491772830361", ["PHONE_NUMBER"])
+
+    assert foreign.score < 0.55
+    assert regional.score >= 0.92
+
+
+def test_invalid_country_codes_and_numbers_are_no_phone_numbers() -> None:
+    recognizer = _recognizer_for(create_deterministic_recognizers(), "PHONE_NUMBER")
+
+    for text in ("+999 123 456 789", "+420 123", "+20 1000000", "000041446681800"):
+        assert _matched_texts(recognizer, text) == []
 
 
 def test_cv_date_ranges_are_not_phone_numbers() -> None:

@@ -95,6 +95,8 @@ class FileOutput(_Model):
     format: str | None = None
     sha256: str | None = None
     size_bytes: int = Field(default=0, ge=0)
+    #: The copy is text, because it was not possible to save it in its own format.
+    saved_as_text: bool = False
     #: A picture or scan was saved as text: "Text from the image".
     from_scan: bool = False
     #: … because the OCR could not read back a drawn-in code.
@@ -102,6 +104,11 @@ class FileOutput(_Model):
     #: Scan-PDF, saved as PDF: overpainted, codes as text, invisible text layer from the
     #: OCR.
     scan_text_layer: bool = False
+    #: Pages of a PDF that became pictures, because their text could not be edited
+    #: without damage.
+    picture_pages: int = Field(default=0, ge=0)
+    #: Codes in a picture that became black bars, because the OCR could not read them back.
+    blackened_codes: int = Field(default=0, ge=0)
     label: ResultLabel | None = None
     contains_surrogates: bool = False
     protection_level: int = Field(default=1, ge=1, le=3)

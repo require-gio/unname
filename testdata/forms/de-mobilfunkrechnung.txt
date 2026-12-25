@@ -1,0 +1,14 @@
+Mobilfunkrechnung   Rechnungsdatum 03.10.2026   Kundenkonto 118 0042 77
+KUNDE [[person|MAIERHOFER]]
+Tarif Freiheit Plus   Mindestvertragsdauer 24 Monate
+Rufnummer 0664 555 01 88   Teilnehmer [[person|Jolanda Maierhofer]]
+Monatliche Fixkosten   24,90   Verbindungsentgelte Inland   0,00
+Verbindungsentgelte Ausland   3,12   Datenvolumen verbraucht 11,4 GB
+Zusatzpaket Roaming Schweiz   5,00
+Rabatt Treuebonus   -2,49
+Zwischensumme netto   25,44   Umsatzsteuer 20 %   5,09
+Offener Saldo   0,00   Zu zahlen bis 17.10.2026   30,53
+Einzelentgeltnachweis   Datum   Uhrzeit   Zielrufnummer   Dauer   Entgelt
+Rechnungseinspruch   Schlichtungsstelle Telekommunikation
+Vertragspartner Unternehmen   Kundenkennwort gesetzt
+SERVICETEAM [[person|LINDA GSCHWANDTNER]]

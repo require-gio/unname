@@ -8,12 +8,14 @@ import runpy
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
-from types import ModuleType
+from pathlib import Path, PurePath
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from presidio_sidecar.languages import PACKS
 from presidio_sidecar.resources import validate_bundled_assets
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -683,6 +685,180 @@ def test_pyinstaller_spec_builds_onefile_without_collect(
     assert "exclude_binaries" not in executable
     # onefile packs binaries and data into the executable itself.
     assert (str(native), "assets/tesseract") in captured["exe_args"][2]
+
+
+def _run_spec(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    datas: Sequence[str] = (),
+    binaries: Sequence[str] = (),
+    pure: Sequence[str] = (),
+) -> SimpleNamespace:
+    """Run the spec on what ``Analysis`` collected and return what reaches the package."""
+    import PyInstaller.utils.hooks
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "asset-manifest.json").write_text(
+        json.dumps({"schema": 1, "target": "aarch64-apple-darwin", "files": []}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PRESIDIO_SIDECAR_TARGET", "aarch64-apple-darwin")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_BINARY_NAME", "presidio-sidecar-test")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_LAYOUT", "onedir")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_EXECUTABLE_NAME", "presidio-sidecar")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_ASSETS", str(assets))
+    monkeypatch.delenv("PRESIDIO_ENTITLEMENTS_FILE", raising=False)
+    monkeypatch.setattr(PyInstaller.utils.hooks, "collect_all", lambda _package: ([], [], []))
+    monkeypatch.setattr(PyInstaller.utils.hooks, "collect_submodules", lambda _package: [])
+    monkeypatch.setattr(
+        PyInstaller.utils.hooks, "copy_metadata", lambda _distribution, recursive: []
+    )
+
+    class CollectedAnalysis:
+        def __init__(self, _scripts, **kwargs) -> None:  # noqa: ANN001
+            excluded.extend(kwargs["excludes"])
+            requested.extend(PurePath(destination) for _source, destination in kwargs["datas"])
+            self.scripts = []
+            self.datas = [(name, f"/source/{name}", "DATA") for name in datas]
+            self.binaries = [(name, f"/source/{name}", "BINARY") for name in binaries]
+            self.pure = collected_modules
+
+    collected_modules = [(name, f"/source/{name}", "PYMODULE") for name in pure]
+    excluded: list[str] = []
+    requested: list[PurePath] = []
+    packed: list[object] = []
+    collected: list[list[tuple[str, str, str]]] = []
+
+    def fake_collect(_executable, *lists, **_kwargs) -> None:  # noqa: ANN001
+        collected.extend(lists)
+
+    runpy.run_path(
+        str(SPEC_FILE),
+        init_globals={
+            "SPECPATH": str(REPOSITORY / "sidecar"),
+            "Analysis": CollectedAnalysis,
+            "PYZ": packed.append,
+            "EXE": lambda *_args, **_kwargs: object(),
+            "COLLECT": fake_collect,
+        },
+    )
+    # PyInstaller finds the compiled modules through the identity of this list.
+    assert packed == [collected_modules] and packed[0] is collected_modules
+    kept_binaries, kept_datas = ({entry[0] for entry in part} for part in collected)
+    return SimpleNamespace(
+        datas=kept_datas,
+        binaries=kept_binaries,
+        modules={entry[0] for entry in collected_modules},
+        excluded=excluded,
+        requested_folders=requested,
+    )
+
+
+@pytest.mark.parametrize("separator", ["/", "\\"])
+def test_package_leaves_out_data_the_sidecar_never_reads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    separator: str,
+) -> None:
+    needed = {
+        "pycountry/databases/iso3166-1.json",
+        "spacy/default_config.cfg",
+        # ``nlp_engine/../conf`` resolves only while the folder exists.
+        "presidio_analyzer/nlp_engine/__init__.py",
+        "presidio_analyzer/conf/default.yaml",
+        "faker/providers/__init__.py",
+        "faker/providers/address/__init__.py",
+        "faker/providers/lorem/la/__init__.py",
+        "assets/asset-manifest.json",
+    }
+    unused = {
+        "pycountry/locales/fr/LC_MESSAGES/iso3166-1.mo",
+        "spacy/lang/de/__init__.py",
+        "spacy/tokens/doc.pyx",
+        "faker/providers/address/fr_FR/__init__.py",
+    }
+
+    package = _run_spec(
+        tmp_path,
+        monkeypatch,
+        datas=[name.replace("/", separator) for name in sorted(needed | unused)],
+        pure=["faker.providers.address", "faker.providers.address.fr_FR", "spacy.lang.de"],
+    )
+
+    assert {name.replace(separator, "/") for name in package.datas} == needed
+    assert package.modules == {"faker.providers.address", "spacy.lang.de"}
+
+
+def test_package_keeps_every_locale_of_the_invented_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``de`` and ``en`` are shared bases of the country variants.
+    locales = {"de", "en"} | {pack.faker_locale for pack in PACKS.values()} | {"en_US"}
+    files = {f"faker/providers/address/{locale}/__init__.py" for locale in locales}
+    names = {f"faker.providers.address.{locale}" for locale in locales}
+
+    package = _run_spec(tmp_path, monkeypatch, datas=sorted(files), pure=sorted(names))
+
+    assert package.datas == files
+    assert package.modules == names
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_mac_package_drops_the_second_onnx_runtime_only_while_nothing_links_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    linked: bool,
+) -> None:
+    from PyInstaller.depend import bindepend
+
+    module = "onnxruntime/capi/onnxruntime_pybind11_state.so"
+    library = "onnxruntime/capi/libonnxruntime.1.28.0.dylib"
+    # The file names of the Windows and Linux wheels stay untouched.
+    others = {"onnxruntime/capi/onnxruntime.dll", "onnxruntime/capi/libonnxruntime.so.1.28.0"}
+
+    def imports(source: str) -> set[tuple[str, str | None]]:
+        needs_library = linked and source.endswith("pybind11_state.so")
+        return {("@rpath/libonnxruntime.1.28.0.dylib", None)} if needs_library else set()
+
+    monkeypatch.setattr(bindepend, "get_imports", imports)
+
+    package = _run_spec(tmp_path, monkeypatch, binaries=[module, library, *sorted(others)])
+
+    assert package.binaries == ({module, library} if linked else {module}) | others
+
+
+def test_package_has_the_folder_that_python_docx_goes_through(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """python-docx opens ``docx/parts/../templates``; macOS needs ``parts`` for that."""
+    package = _run_spec(tmp_path, monkeypatch)
+
+    assert PurePath("docx/parts") in package.requested_folders
+
+
+def test_sidecar_starts_without_the_modules_that_the_package_excludes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In the source tree such an import works; only the package would fail."""
+    program = (
+        "import sys\n"
+        # ``None`` makes the import fail, also for an installed module.
+        "sys.modules.update(dict.fromkeys(sys.argv[1:]))\n"
+        "import presidio_sidecar.__main__, presidio_sidecar.app"
+    )
+    excluded = _run_spec(tmp_path, monkeypatch).excluded
+    assert "phonenumbers.geodata" in excluded
+
+    started = subprocess.run(
+        [sys.executable, "-c", program, *excluded], capture_output=True, text=True, check=False
+    )
+
+    assert started.returncode == 0, started.stderr
 
 
 @pytest.mark.parametrize(

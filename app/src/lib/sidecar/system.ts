@@ -15,11 +15,12 @@ const MENU = 'menu://action';
 const OPENED = 'inputs://opened';
 
 /** Custom menu actions (`menu.rs`, `ACTIONS`). */
-export type MenuAction = 'settings' | 'open_files' | 'open_folder' | 'help';
+export type MenuAction = 'check_update' | 'settings' | 'open_files' | 'open_folder' | 'help';
 
 /** Menu bar texts in the app language (`MenuLabels`). */
 export interface MenuTexts {
 	about: string;
+	check_update: string;
 	settings: string;
 	services: string;
 	hide: string;
@@ -49,6 +50,7 @@ export interface MenuTexts {
 export function menuTexts(t: Translator): MenuTexts {
 	return {
 		about: t('menu.about'),
+		check_update: t('updates.check'),
 		settings: t('menu.settings'),
 		services: t('menu.services'),
 		hide: t('menu.hide'),

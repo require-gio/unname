@@ -5,6 +5,7 @@ import type { EntryView } from '../../src/lib/sidecar/api.gen.js';
 import {
 	APP_ORIGIN,
 	JOB,
+	SETTINGS,
 	WITHOUT_CONTENT,
 	Roh,
 	board,
@@ -1066,9 +1067,9 @@ const IRREVERSIBLE = {
 	anonymize: false
 };
 
-const DAILY_FOLDER =
-	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-03-09';
-const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt';
+const SAVE_FOLDER =
+	'/Users/test/Library/Application Support/org.unname.desktop/Exports/unname 2026-12-24/11-09-00';
+const CUSTOM_FOLDER = '/Users/test/Dokumente/Kunden/geschützt/unname 2026-12-24 11-09-00';
 
 function savedFile(file: File, method: 'reversible' | 'irreversible', directory = CUSTOM_FOLDER) {
 	// Scans and images keep their original format.
@@ -1102,7 +1103,8 @@ function savedEntry(method: 'reversible' | 'irreversible', directory = CUSTOM_FO
 		...ENTRY,
 		status: 'saved',
 		masking: method === 'reversible' ? JOB : IRREVERSIBLE,
-		saved_at: new Date().toISOString(),
+		created_at: '2026-12-24T09:37:00.000Z',
+		saved_at: '2026-12-24T10:09:00.000Z',
 		output_dir: directory,
 		irreversible_confirmed: method === 'irreversible',
 		files: FILES.map((file) => savedFile(file, method, directory))
@@ -1136,7 +1138,7 @@ function report(method: 'reversible' | 'irreversible') {
 async function saveHarness(
 	context: Parameters<typeof harness>[0],
 	method: 'reversible' | 'irreversible',
-	directory = DAILY_FOLDER
+	directory = SAVE_FOLDER
 ) {
 	const status = { saved: false };
 	const saved = savedEntry(method, directory);
@@ -1243,9 +1245,9 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	});
 
 	await expect(
-		page.getByRole('heading', { name: '3 Dateien gespeichert', level: 1 })
+		page.getByRole('heading', { name: 'Prüfung abgeschlossen', level: 1 })
 	).toBeVisible();
-	await expect(page.getByText(/Exports › unname 2026-03-09/)).toBeVisible();
+	await expect(page.getByText('Exports › unname 2026-12-24 › 11-09-00')).toBeVisible();
 	await expect(page.getByText(/Originale.*unverändert/)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Hilfe anzeigen' }).click();
 	const originals = page
@@ -1259,7 +1261,10 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 	await expect(list).toContainText('Rechnung_2026-0418_geschützt.pdf');
 	await expect(list).toContainText('Dauerhaft maskiert');
-	await expect(page.getByText('11 Stellen maskiert, 2 von Ihnen entschieden')).toBeVisible();
+	await expect(page.getByText(/3 Dateien .*gespeichert/)).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' })).toHaveCount(0);
+	await page.getByText('11 Stellen maskiert', { exact: true }).click();
+	await expect(page.getByText('2 von Ihnen entschieden', { exact: false })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Dauerhaft maskiert' })).toBeVisible();
 	await expect(
 		page.getByRole('heading', { name: 'Antwort einer KI zurückübersetzen' })
@@ -1277,7 +1282,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	await page.getByRole('button', { name: 'Ordner öffnen' }).click();
 	await expect
 		.poll(() => capture.commands.find((command) => command.command === 'reveal_export')?.args)
-		.toEqual({ path: DAILY_FOLDER });
+		.toEqual({ path: SAVE_FOLDER });
 
 	// The history marks the entry as completed; the label stays in the “Saved” view.
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText('3 Dateien');
@@ -1285,6 +1290,7 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 });
 
 test('reversible save to another folder, then restore a KI answer', async ({ context, page }) => {
+	await page.clock.setFixedTime(new Date('2026-12-24T10:10:00.000Z'));
 	const { capture, status } = await saveHarness(context, 'reversible', CUSTOM_FOLDER);
 	await open(page, '/entry/e-1/review');
 
@@ -1293,7 +1299,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1`);
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	expect(storageCall(capture)?.choose).toBe(true);
-	await expect(page.getByText('Dokumente › Kunden › geschützt')).toBeVisible();
+	await expect(page.getByText('Kunden › geschützt › unname 2026-12-24 11-09-00')).toBeVisible();
 	expect(storageCall(capture)?.request.confirm_irreversible).toBe(false);
 
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
@@ -1301,19 +1307,59 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect(list).not.toContainText('Text aus dem Bild');
 	await expect(list).toContainText('Pseudonymisiert');
 	// Board “Done” (saved, reversible), light and dark.
+	const filesTab = page.getByRole('tab', { name: 'Geprüfte Dateien' });
+	const restoreTab = page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' });
+	await expect(filesTab).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByRole('textbox', { name: 'Antwort der KI' })).toHaveCount(0);
+	await expect(page.getByText('3 Dateien heute um 11:09 gespeichert')).toBeVisible();
+	await page.mouse.move(1, 1);
 	await board(page, '4-saved');
+	const map = page.getByRole('region', { name: 'Antwort einer KI zurückübersetzen' });
+	await restoreTab.click();
+	await expect(map).toBeVisible();
+	await page.mouse.move(1, 1);
+	await board(page, '4-restore-reply');
+	await filesTab.click();
+	await list.getByRole('button', { name: /^Angebot_geschützt/ }).click();
+	await expect
+		.poll(() => capture.commands.find((c) => c.command === 'open_saved_file')?.args)
+		.toEqual({ entryId: 'e-1', exportId: null, fileId: 'j-2' });
+	await list.getByRole('button', { name: /^„Rechnung.*herunterladen/ }).click();
+	await expect(
+		page.getByText(/„Rechnung_geschützt.pdf“ im Downloads-Ordner gespeichert/)
+	).toBeVisible();
+	await page.getByRole('button', { name: 'Alle herunterladen' }).click();
+	await expect(
+		page.getByText(/„unname 2026-12-24.zip“ im Downloads-Ordner gespeichert/)
+	).toBeVisible();
+	expect(
+		capture.commands.filter((c) => c.command === 'download_saved_files').map((c) => c.args)
+	).toEqual([
+		{ entryId: 'e-1', exportId: null, fileId: 'j-1', tag: 'geschützt' },
+		{ entryId: 'e-1', exportId: null, fileId: null, tag: 'geschützt' }
+	]);
 	await list.getByRole('link', { name: 'Bearbeiten' }).nth(1).click();
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review?file=2`);
 	await page.goBack();
 
-	const map = page.getByRole('region', { name: 'Antwort einer KI zurückübersetzen' });
-	await expect(map).toContainText('Jetzt möglich');
+	await filesTab.press('ArrowRight');
+	await expect(restoreTab).toHaveAttribute('aria-selected', 'true');
+	await expect(list).toBeHidden();
+	await expect(map).toBeVisible();
 	await expect(map).toContainText('Oder eine Datei von der KI hierher ziehen');
+	await map.getByRole('button', { name: 'Beispiel anzeigen' }).click();
+	await expect(page.getByRole('dialog', { name: 'Beispiel anzeigen' })).toContainText(
+		'Sabine Hofer'
+	);
+	await page.keyboard.press('Escape');
 	const restore = map.getByRole('button', { name: 'Namen wiederherstellen' });
 	await expect(restore).toBeDisabled();
 	await map.getByRole('button', { name: 'Aus Zwischenablage einfügen' }).click();
 	await expect(map.getByLabel('Antwort der KI')).toHaveValue(/Josef Brandstetter/);
 	await map.getByLabel('Antwort der KI').fill('Liebe <<PERSON_ab12cd34>>, danke.');
+	await filesTab.click();
+	await restoreTab.click();
+	await expect(map.getByLabel('Antwort der KI')).toHaveValue('Liebe <<PERSON_ab12cd34>>, danke.');
 	await restore.click();
 
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/restore`);
@@ -1329,6 +1375,80 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	expect(page.url()).not.toContain('PERSON');
 });
 
+test('masked copies exclude unchanged rows and report changed files without resorting to originals', async ({
+	context,
+	page
+}) => {
+	const saved = {
+		...savedEntry('reversible'),
+		files: [
+			savedFile(INVOICE, 'reversible'),
+			{ ...entryFile(OFFER), output: { status: 'unchanged' }, output_path: null }
+		]
+	};
+	const { capture } = await harness(context, {
+		entries: () => [saved],
+		copyError: 'changed',
+		sidecar: (method, path) => (path === '/entries/e-1' && method === 'GET' ? saved : undefined)
+	});
+	await open(page, '/entry/e-1');
+	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
+	await expect(list.getByRole('listitem')).toHaveCount(2);
+	const unchanged = list.getByRole('listitem').nth(1);
+	await expect(unchanged).toContainText('Keine Stelle zu maskieren');
+	await expect(unchanged.getByRole('button')).toHaveCount(0);
+	const download = page.getByRole('button', { name: 'Herunterladen', exact: true });
+	await download.click();
+	await expect(page.getByText(/Die Kopie hat sich seit der Prüfung geändert/)).toBeVisible();
+	await expect(download).toBeEnabled();
+	expect(capture.commands.find((c) => c.command === 'download_saved_files')?.args).toEqual({
+		entryId: 'e-1',
+		exportId: null,
+		fileId: 'j-1',
+		tag: 'geschützt'
+	});
+});
+
+test('a missing copy stops Download all and a closed export gate blocks retries', async ({
+	context,
+	page
+}) => {
+	const saved = entryWithExports({ saved_revision: 7 });
+	const { capture } = await harness(context, {
+		entries: () => [saved],
+		copyError: 'unavailable',
+		sidecar(method, path) {
+			if (method === 'GET' && path === '/entries/e-1') return saved;
+			if (method === 'GET' && path === '/settings') {
+				return { ...SETTINGS, general: { ...SETTINGS.general, language: 'en' } };
+			}
+		}
+	});
+	await open(page, '/entry/e-1');
+	await expect(page.getByRole('tab', { name: 'Reviewed files' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
+	const all = page.getByRole('button', { name: 'Download all' });
+	await all.click();
+	await expect(page.getByText(/The saved copy is unavailable/)).toBeVisible();
+	expect(
+		capture.commands.filter((c) => c.command === 'download_saved_files').map((c) => c.args)
+	).toEqual([{ entryId: 'e-1', exportId: 'x-2', fileId: null, tag: 'protected' }]);
+	await page.evaluate(() => {
+		const runtime = window as unknown as { __EMIT__: (event: string, payload: unknown) => void };
+		runtime.__EMIT__('sidecar://status', {
+			status: { state: 'ready', port: 51234, pid: 4242, version: '0.1.0' },
+			can_upload: false,
+			can_export: false,
+			setup_required: false
+		});
+	});
+	await expect(all).toBeDisabled();
+	await expect(page.getByRole('button', { name: /^Download “Angebot/ })).toBeDisabled();
+	await expect(page.getByRole('button', { name: /^Angebot_geschützt/ })).toBeEnabled();
+});
+
 test('one saved file keeps its full name and a single edit action in a narrow window', async ({
 	context,
 	page
@@ -1338,7 +1458,13 @@ test('one saved file keeps its full name and a single edit action in a narrow wi
 		'Abrechnung_Kartennummer_1234_August_2026_mit_Einzelaufstellung_und_Anlagen_geschützt.pdf';
 	const saved = {
 		...savedEntry('reversible'),
-		files: [{ ...file, output: { ...file.output, name, redacted_areas: 1 } }]
+		files: [
+			{
+				...file,
+				output_path: `${CUSTOM_FOLDER}/${name}`,
+				output: { ...file.output, name, redacted_areas: 1 }
+			}
+		]
 	};
 	await harness(context, {
 		entries: () => [saved],
@@ -1348,7 +1474,10 @@ test('one saved file keeps its full name and a single edit action in a narrow wi
 	await open(page, '/entry/e-1');
 	await page.getByRole('button', { name: 'Seitenleiste ausklappen' }).click();
 
-	const result = page.getByRole('region', { name: 'Eine Datei gespeichert' });
+	const result = page.getByRole('region', { name: 'Prüfung abgeschlossen' });
+	await expect(result.getByText(/Eine Datei .*gespeichert/)).toBeVisible();
+	await expect(result.getByRole('button', { name: 'Herunterladen', exact: true })).toBeEnabled();
+	await expect(result.getByRole('button', { name: 'Alle herunterladen' })).toHaveCount(0);
 	await expect(result.getByRole('button', { name: 'Nochmal bearbeiten' })).toBeVisible();
 	await expect(result.getByRole('link', { name: 'Bearbeiten' })).toHaveCount(0);
 	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toBeVisible();
@@ -1366,7 +1495,7 @@ test('draft: after a restart “Edit again” opens without a dialog', async ({ 
 	status.saved = true;
 	await open(page, '/entry/e-1');
 	await expect(
-		page.getByRole('heading', { name: '3 Dateien gespeichert', level: 1 })
+		page.getByRole('heading', { name: 'Prüfung abgeschlossen', level: 1 })
 	).toBeVisible();
 
 	await page.getByRole('button', { name: 'Nochmal bearbeiten' }).click();
@@ -1786,17 +1915,21 @@ test('AS3: Saved view shows earlier saves with folder and report', async ({ cont
 	await open(page, '/entry/e-1');
 
 	await expect(
-		page.getByRole('heading', { name: '3 Dateien gespeichert', level: 1 })
+		page.getByRole('heading', { name: 'Prüfung abgeschlossen', level: 1 })
 	).toBeVisible();
 	await expect(page.getByRole('note')).toContainText('Seit dem Speichern geändert');
 	const earlier = page.getByRole('region', { name: 'Frühere Speicherungen' });
+	await expect(earlier).toBeHidden();
+	await page.getByText('Frühere Speicherungen', { exact: true }).click();
 	await expect(earlier.getByRole('listitem')).toHaveCount(1);
 	await expect(earlier).toContainText('09:00, Absolute Anonymisierung, 3 Dateien');
 	await expect(earlier).toContainText('Dokumente › Kunden › alt');
-	// The last save was reversible: restore remains.
-	await expect(
-		page.getByRole('region', { name: 'Antwort einer KI zurückübersetzen' })
-	).toBeVisible();
+	// The last save was reversible. Opening an output always uses that exact save.
+	await expect(page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' })).toBeVisible();
+	await page.getByRole('button', { name: /^Angebot_geschützt/ }).click();
+	await expect
+		.poll(() => capture.commands.find((c) => c.command === 'open_saved_file')?.args)
+		.toEqual({ entryId: 'e-1', exportId: 'x-2', fileId: 'j-2' });
 
 	await earlier.getByRole('button', { name: 'Ordner öffnen' }).click();
 	await expect
@@ -1829,7 +1962,7 @@ test('Save again goes straight through after switching to absolute anonymisation
 		entries: () => [saved],
 		save: {
 			entry: saved,
-			directory: '/Users/test/Dokumente/Kunden/geschützt',
+			directory: CUSTOM_FOLDER,
 			files: [],
 			unchanged: [],
 			committed_mappings: 0
@@ -1858,8 +1991,8 @@ test('Save again goes straight through after switching to absolute anonymisation
 		masking: { method: 'irreversible', anonymize: true },
 		confirm_irreversible: true
 	});
-	// After restart the folder dialog starts at the last saved directory.
-	expect(storageCall(capture)?.lastDirectory).toBe('/Users/test/Dokumente/Kunden/geschützt');
+	// The shell derives the picker parent from the previous publication.
+	expect(storageCall(capture)?.lastDirectory).toBe(CUSTOM_FOLDER);
 });
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {

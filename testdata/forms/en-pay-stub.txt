@@ -1,0 +1,15 @@
+Earnings Statement   Pay Period Ending 10/17/2026   Pay Date 10/23/2026
+Employer [[organization|Whitlock Paper Mills Inc]]
+Employee Name [[person|Rosalind Achterberg]]
+Employee Number 20418   Department Finishing   Pay Frequency Biweekly
+Filing Status Head of Household   Federal Allowances 2   State Allowances 1
+Regular Hours 80.00   Hourly Rate 27.50   Current Earnings 2,200.00
+Overtime Hours 4.00   Overtime Rate 41.25   Current Earnings 165.00
+Gross Pay   2,365.00   Year To Date   48,120.50
+Federal Income Tax   212.40   Social Security Tax   146.63   Medicare Tax   34.29
+State Income Tax   98.71   State Disability Insurance   0.00
+Pretax Deductions   Medical Insurance   88.00   Retirement Plan Contribution   118.25
+Employer Paid Benefits   Group Term Life   6.10
+Net Pay   1,666.72   Direct Deposit Checking
+Vacation Balance 41.50   Sick Leave Balance 22.00
+Payroll Administrator [[person|Thaddeus Kowalczuk]]

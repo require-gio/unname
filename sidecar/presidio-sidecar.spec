@@ -13,9 +13,16 @@ Sandbox, and ``onefile`` on Windows, where Tauri expects a single ``externalBin`
 
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules, copy_metadata
+from PyInstaller import isolated
+from PyInstaller.depend.bindepend import get_imports
+from PyInstaller.utils.hooks import (
+    collect_all,
+    collect_data_files,
+    collect_submodules,
+    copy_metadata,
+)
 
 
 SIDE_CAR_ROOT = Path(SPECPATH).resolve()
@@ -70,9 +77,6 @@ datas.append((str(MANIFEST_PATH), "assets"))
 COLLECTED_PACKAGES = (
     "faker",
     "presidio_analyzer",
-    "presidio_anonymizer",
-    "presidio_image_redactor",
-    "presidio_structured",
     "pycountry",
     "spacy",
     "tldextract",
@@ -83,12 +87,13 @@ for package in COLLECTED_PACKAGES:
     binaries.extend(package_binaries)
     hiddenimports.extend(package_hidden)
 
+# python-docx opens ``docx/parts/../templates``. On macOS that works only if ``parts``
+# exists as a folder; without it, every Word file that has no comments is refused.
+datas.extend(collect_data_files("docx", include_py_files=True, includes=["parts/__init__.py"]))
+
 for package in (
     "uvicorn",
     "presidio_analyzer",
-    "presidio_anonymizer",
-    "presidio_image_redactor",
-    "presidio_structured",
     "spacy.lang.de",
 ):
     hiddenimports.extend(collect_submodules(package))
@@ -97,17 +102,98 @@ for distribution in (
     "fastapi",
     "onnxruntime",
     "presidio-analyzer",
-    "presidio-anonymizer",
-    "presidio-image-redactor",
-    "presidio-structured",
     "spacy",
     "tokenizers",
     "uvicorn",
+    # Nothing reads these. They bring the license texts of cffi, Pillow and pytesseract.
+    "cryptography",
+    "pytesseract",
 ):
     try:
         datas.extend(copy_metadata(distribution, recursive=True))
     except Exception as error:
         raise SystemExit(f"Paketmetadaten fehlen fuer {distribution}: {error}") from error
+
+EXCLUDED_MODULES = [
+    "tkinter",
+    "pytest",
+    # Name detection uses ONNX without gliner, PyTorch
+    # and transformers. Explicitly exclude them so they do not
+    # end up in the package even if the build environment has the ``modellbau`` group.
+    "gliner",
+    "torch",
+    "transformers",
+    # pytesseract, tqdm, PyMuPDF and others import these if they are installed. An
+    # existing environment keeps packages that the lock no longer names.
+    "azure",
+    "fontTools",
+    "matplotlib",
+    "pandas",
+    # The sidecar only checks numbers. The names of places, carriers and time zones
+    # are most of phonenumbers.
+    "phonenumbers.carrier",
+    "phonenumbers.carrierdata",
+    "phonenumbers.geocoder",
+    "phonenumbers.geodata",
+    "phonenumbers.timezone",
+    "phonenumbers.tzdata",
+    # Tests that the packages install along with themselves.
+    "spacy.tests",
+    "thinc.tests",
+]
+
+
+@isolated.decorate
+def loaded_faker_modules():
+    """The provider modules Faker loads for every locale of the invented values."""
+    import sys
+
+    from faker import Faker
+
+    from presidio_sidecar.languages import SURROGATE_LOCALES
+
+    for locale in SURROGATE_LOCALES:
+        Faker(locale)
+    return [name for name in sys.modules if name.startswith("faker.providers")]
+
+
+FAKER_MODULES = frozenset(loaded_faker_modules())
+
+
+def is_unused_module(name):
+    # Faker brings some 80 locales and finds them at runtime by their folders, so an
+    # unused one has to go both as a module and as a file.
+    return name.startswith("faker.providers.") and name not in FAKER_MODULES
+
+
+def is_unused_file(destination):
+    # A Windows path understands the separators of both build platforms.
+    path = PureWindowsPath(destination)
+    # Country names in other languages; the sidecar reads only the ISO codes.
+    if path.parts[:2] == ("pycountry", "locales"):
+        return True
+    # Sources of modules that the package contains in compiled form. Presidio's have to
+    # stay: it opens ``nlp_engine/../conf``, which needs the folder to exist.
+    if path.parts[0] == "spacy" and path.suffix in {".py", ".pyi", ".pyx", ".pxd", ".hh", ".c"}:
+        return True
+    return is_unused_module(".".join(path.parent.parts))
+
+
+def unlinked_onnx_libraries(binaries):
+    """The second copy of the runtime in the macOS wheel of ONNX Runtime.
+
+    The Python module contains the whole runtime; the library next to it is meant for
+    programs in other languages. It stays as soon as a file of the package links it.
+    """
+    own = [entry for entry in binaries if PureWindowsPath(entry[0]).parts[0] == "onnxruntime"]
+    linked = {PurePosixPath(name).name for entry in own for name, _path in get_imports(entry[1])}
+    names = {PureWindowsPath(entry[0]).name: entry[0] for entry in own}
+    return {
+        destination
+        for name, destination in names.items()
+        if name.startswith("libonnxruntime.") and name.endswith(".dylib") and name not in linked
+    }
+
 
 target_arch = None
 if "apple-darwin" in TARGET:
@@ -124,13 +210,17 @@ analysis = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # Name detection uses ONNX without gliner, PyTorch
-    # and transformers. Explicitly exclude them so they do not
-    # end up in the package even if the build environment has the ``modellbau`` group.
-    excludes=["tkinter", "pytest", "gliner", "torch", "transformers"],
+    excludes=EXCLUDED_MODULES,
     noarchive=False,
     optimize=1,
 )
+# PyInstaller's own hooks add whole packages during ``Analysis``, so what the sidecar
+# never reads can only be dropped here. Change the lists in place: ``PYZ`` finds the
+# compiled modules through the identity of ``pure``.
+unlinked = unlinked_onnx_libraries(analysis.binaries)
+analysis.binaries[:] = [entry for entry in analysis.binaries if entry[0] not in unlinked]
+analysis.datas[:] = [entry for entry in analysis.datas if not is_unused_file(entry[0])]
+analysis.pure[:] = [entry for entry in analysis.pure if not is_unused_module(entry[0])]
 pyz = PYZ(analysis.pure)
 
 executable_options = dict(

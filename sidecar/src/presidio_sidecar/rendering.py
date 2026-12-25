@@ -137,6 +137,7 @@ def render_result_page_png(
     import fitz
 
     from .exporting import redact_pdf_page
+    from .pdf_content import in_points
 
     try:
         document = fitz.open(source_path)
@@ -151,6 +152,7 @@ def render_result_page_png(
         own = [item for item in redactions if item.page_index == page_index]
         boxes = [fitz.Rect(item.rect) for item in areas if item.page == page_index]
         if own or boxes:
+            page = in_points(page)
             redact_pdf_page(page, own, areas=boxes)
         pixmap = page.get_pixmap(
             matrix=fitz.Matrix(scale, scale),

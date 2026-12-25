@@ -246,13 +246,11 @@ def test_english_contract_from_vienna_detects_austrian_numbers() -> None:
 
 
 def test_us_phones_in_mixed_documents() -> None:
-    text = "Tel: +49 30 123456\nCell: 212-555-0142\nFax: +1 415 555 0199\nTel: +43 1 2345678"
-    expected = {"212-555-0142", "+1 415 555 0199"}
+    text = "Tel: +49 30 123456\nCell: 212-555-0142\nFax: +1 415 555 0199\nTel: 0511 2024567"
+    expected = {"212-555-0142", "+1 415 555 0199", "+49 30 123456"}
     for countries in (("US",), ("DE", "AT", "US")):
         phones = {v for k, v in _hits(text, countries=countries) if k == "PHONE_NUMBER"}
-        assert phones == (
-            expected if len(countries) == 1 else expected | {"+49 30 123456", "+43 1 2345678"}
-        )
+        assert phones == (expected if len(countries) == 1 else expected | {"0511 2024567"})
 
 
 def test_month_names_from_language_packs() -> None:

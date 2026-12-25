@@ -43,11 +43,40 @@ export const en: Record<MessageKey, Message> = {
 	'help.restore.view':
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
 	'help.saved.originals':
-		'Your originals stay unchanged. unname saves masked files as new copies. Choose “Open folder” to find them.',
+		'Your originals stay unchanged. Each save puts the masked copies in a new folder. Choose “Open folder” to go there.',
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
-	// sidebar and history
+	// Desktop updates
+	'updates.title': 'App updates',
+	'updates.version': 'Installed version {version}',
+	'updates.current': 'unname is up to date.',
+	'updates.available': 'Version {version} is available.',
+	'updates.check': 'Check for updates',
+	'updates.checking': 'Checking for updates…',
+	'updates.source': 'New versions are published on GitHub Releases.',
+	'updates.onLaunch': 'Check for updates on launch',
+	'updates.privacy':
+		'unname checks GitHub for the latest version. Your documents stay on this device. You choose when to download and install updates.',
+	'updates.download': 'Download update {version}',
+	'updates.downloading': 'Downloading update… {percent}%',
+	'updates.restart': 'Install and restart',
+	'updates.installing': 'Installing update…',
+	'updates.confirm': 'Restart unname?',
+	'updates.unsaved':
+		'Unsaved text and replies will be lost when unname restarts. Copy or save them first.',
+	'updates.external': 'Version {version} on GitHub',
+	'updates.releases': 'Open GitHub Releases',
+	'updates.openFailed': 'Could not open GitHub Releases.',
+	'updates.checkFailed': 'Could not check GitHub for the latest version. Try again later.',
+	'updates.verification': 'The update failed verification. The file was discarded.',
+	'updates.downloadFailed':
+		'The update could not be downloaded. Check your connection and free disk space.',
+	'updates.installFailed':
+		'Could not install the update. Try again or download the release from GitHub.',
+	'updates.busy': 'Wait for processing and downloads to finish before restarting.',
+
+	// Sidebar and history
 	'sidebar.collapse': 'Collapse sidebar',
 	'sidebar.expand': 'Expand sidebar',
 	'sidebar.new': 'New',
@@ -554,12 +583,9 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
-	'review.redaction.added': 'Redaction added.',
 	'review.redaction.remove': 'Remove redaction',
 	'review.redaction.remove.title': 'Remove redaction?',
 	'review.redaction.remove.text': 'The area will be visible again. Other masks will stay in place.',
-	'save.confirm.redactions': 'The selected areas will be permanently blacked out in the copy.',
-	'save.confirm.mixed': 'Only the remaining pseudonyms can be restored.',
 	'saved.redactions': {
 		one: 'one area permanently redacted',
 		other: '{n} areas permanently redacted'
@@ -705,19 +731,14 @@ export const en: Record<MessageKey, Message> = {
 	},
 
 	// saved
-	'save.dialog': 'Choose a folder for the protected files',
+	'save.dialog': 'Choose where to create a new folder for the protected files',
 	'save.other': 'Save to another folder …',
 	'save.running': 'Saving …',
 	'save.locked.running': 'Saving is possible as soon as detection has finished.',
 	'save.locked.nothing': 'There is no file to save yet.',
 	'save.locked.expired': 'Reload the expired originals first.',
 	'save.locked.unavailable': 'Choose the originals of the unreadable files first.',
-	'save.confirm.title': 'Save with redactions?',
-	'save.confirm.sequence.original': 'The originals stay unchanged.',
-	'save.confirm.go': 'Save with redactions',
 	'save.error': 'Saving did not work. Nothing was saved.',
-	'save.error.pdf':
-		'The protected copy of »{name}« didn’t pass the PDF check. No files were exported. Your edits are still available.',
 	'save.error.export': '»{name}« could not be saved safely. Nothing was saved.',
 	'save.error.target': 'The target folder could not be written to. Please choose another folder.',
 	'save.error.expired': 'Some originals are no longer loaded. Please reload them first.',
@@ -732,7 +753,31 @@ export const en: Record<MessageKey, Message> = {
 
 	// saved (Board “4 · Saved”)
 	'saved.title': { zero: 'Nothing to save', one: 'One file saved', other: '{n} files saved' },
-	'saved.in': 'in',
+	'saved.complete': 'Review complete',
+	'saved.today': '{files} saved today at {time}',
+	'saved.on': '{files} saved on {day} at {time}',
+	'saved.filesTab': 'Reviewed files',
+	'saved.restoreTab': 'Restore AI reply',
+	'saved.in': 'Saved in',
+	'saved.openFile': 'Open the masked copy of “{name}” in the default viewer',
+	'saved.download': 'Download',
+	'saved.downloadFile': 'Download “{name}” to Downloads',
+	'saved.downloadAll': 'Download all',
+	'saved.downloadZip': 'Save all masked copies to Downloads as a ZIP',
+	'saved.downloaded': 'Saved “{name}” to Downloads.',
+	'saved.downloadError': 'Could not save to Downloads. Check permissions and available space.',
+	'saved.openError': 'Could not open the file in the default viewer.',
+	'saved.unavailable':
+		'The saved copy is unavailable. Check its location or save the review again.',
+	'saved.fileChanged': 'The copy has changed since review. Save the reviewed version again.',
+	'saved.pages': { one: '1 page', other: '{n} pages' },
+	'saved.sheets': { one: '1 sheet', other: '{n} sheets' },
+	'saved.codes': { one: 'One spot masked with codes', other: '{n} spots masked with codes' },
+	'saved.withCodes': 'Pseudonymised with codes',
+	'saved.details': 'Masking details',
+	'saved.downloadHelp':
+		'Choose Download to save a copy to Downloads. You can also download multiple files together as a ZIP.',
+	'saved.fileHelp': 'Click a filename to open the masked copy in the default viewer.',
 	'saved.again': 'Edit again',
 	'saved.openFolder': 'Open folder',
 	'saved.folderError': 'The folder could not be opened.',
@@ -740,7 +785,13 @@ export const en: Record<MessageKey, Message> = {
 	'saved.unchanged': 'Nothing to mask – no copy needed',
 	'saved.fromImage': 'Text from the image',
 	'saved.fallback': 'Saved as text – code in the image not reliably readable',
+	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
+	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.blackenedCodes': {
+		one: 'one unreadable code redacted',
+		other: '{n} unreadable codes redacted'
+	},
 	'saved.byYou': { one: 'one decided by you', other: '{n} decided by you' },
 	'saved.byAi': { one: 'one resolved by the local AI', other: '{n} resolved by the local AI' },
 	'saved.inDoubt': { one: 'one masked when in doubt', other: '{n} masked when in doubt' },
@@ -763,13 +814,15 @@ export const en: Record<MessageKey, Message> = {
 		'The original has changed since it was first loaded. Your decisions only still apply where the spots stayed the same.',
 	'saved.sinceSaving': 'Changed since saving',
 	'saved.sinceSaving.text':
-		'The files in the target folder show the saved version. “Save again” creates a new copy and keeps the earlier one.',
+		'The files in the folder show the saved version. “Save again” puts the new copies in a separate folder and keeps the earlier files.',
 	'saved.earlier': 'Earlier saves',
 	'saved.report.short': 'Review report',
 	'saved.openFolder.short': 'Open folder',
-	'saved.last': 'last {time}',
-	'returnPath.eyebrow': 'Now possible',
-	'returnPath.title': 'Translate an AI reply back',
+	'returnPath.description':
+		'Paste a reply containing codes or invented names from your masked files. unname replaces them with their original values.',
+	'returnPath.example': 'Show example',
+	'returnPath.exampleReply': 'Please send the invoice to {name}.',
+	'returnPath.title': 'Restore names in an AI reply',
 	'returnPath.input': 'Reply from the AI',
 	'returnPath.placeholder': 'Paste the reply from the AI here …',
 	'returnPath.insert': 'Paste from clipboard',
@@ -911,7 +964,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// settings dialog
 	'settings.general': 'General',
-	'settings.general.description': 'Language and appearance of the app.',
+	'settings.general.description': 'Language, appearance and app updates.',
 	'settings.masking': 'Masking',
 	'settings.masking.description':
 		'Default for everything new – can be changed any time in the preview.',
@@ -1019,7 +1072,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.languages.missing':
 		'Pack missing – until it is here, another language model splits these paragraphs.',
 	'settings.languages.onlyFile':
-		'Downloading from the internet is switched off. You can install a model package under Models & storage.',
+		'Model downloads are switched off. You can install a model package under Models & storage.',
 	'settings.languages.countries': 'Countries for numbers and IDs',
 	'settings.languages.countries.text':
 		'Choose countries for phone numbers, tax IDs and bank details. You can check for US numbers even in a German invoice.',
@@ -1082,7 +1135,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.checksum': 'Every file is checked against its checksum – deviations are discarded.',
 	'setup.fromFile': 'No internet allowed? Install a model package from a file',
 	'setup.start': 'Download {size}',
-	'setup.onlyFile': 'Downloading from the internet is switched off',
+	'setup.onlyFile': 'Model downloads are switched off',
 	'setup.ready': 'The required detection models are installed.',
 	'setup.ready.starting': 'Detection is starting – just a moment.',
 	'setup.ready.background': 'The rest keeps downloading in the background.',
@@ -1096,7 +1149,7 @@ export const en: Record<MessageKey, Message> = {
 	'setup.toTheSelection': 'Back to selection',
 	'setup.whatWasLoaded': 'What exactly is loaded',
 	'setup.network':
-		'Afterwards the network connection is locked again. New models only arrive when you ask for them.',
+		'You can work offline after setup. New models only arrive when you ask for them.',
 
 	'models.ner': 'Name recognition',
 	'models.ner.text':
@@ -1146,7 +1199,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.source.local': 'development environment',
 	'models.source.system': 'built into the system',
 	'models.network':
-		'The app only opens a network connection while you start a download – and only to this source. Only models are downloaded; their checksums are fixed in the signed app. If a file differs, it is discarded.',
+		'For model downloads, the app connects only to this source when you request it. Model checksums are fixed in the signed app. If a file differs, it is discarded.',
 	'models.checksums.notice':
 		'Fixed revision and SHA-256 per file are part of the signed app. ONNX and model data only – no pickle, no executable formats.',
 	'models.checksums.on': 'Show list of checksums',
@@ -1179,7 +1232,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.error.general': 'That did not work just now.',
 	'models.error.busy': 'A download or check is already running.',
 	'models.error.onlyFile':
-		'Downloading from the internet is switched off. Choose a source or install a model package.',
+		'Model downloads are switched off. Choose a source or install a model package.',
 	'models.error.server':
 		'The server address is invalid. Only https:// without credentials is allowed.',
 	'models.error.host': 'The source redirected to a server that is not allowed. Nothing was loaded.',

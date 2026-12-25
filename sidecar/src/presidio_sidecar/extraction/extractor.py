@@ -8,12 +8,17 @@ import re
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
 from io import BytesIO, StringIO
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Any, Final
 
-from .docx_units import docx_has_notes, docx_story_containers, docx_units
+from .docx_units import (
+    docx_has_notes,
+    docx_has_revision_markup,
+    docx_story_containers,
+    docx_units,
+    open_docx,
+)
 from .models import (
     BoundingBox,
     CoordinateSpace,
@@ -22,7 +27,6 @@ from .models import (
     ExtractionMethod,
     OcrMode,
     SegmentKind,
-    StructuredPayload,
     TextSegment,
 )
 from .ocr import (
@@ -33,6 +37,10 @@ from .ocr import (
     default_ocr_backend,
     ocr_engine_name,
 )
+from .reading_order import ocr_turn, words_in_reading_order
+
+if TYPE_CHECKING:
+    from ..pdf_text import PdfWord
 
 
 class ExtractionError(RuntimeError):
@@ -211,8 +219,8 @@ class DocumentExtractor:
             ocr_languages,
             allow_empty=mode is OcrMode.NEVER,
         )
-        if structured_data not in {None, "direct", "presidio_structured"}:
-            raise ExtractionError("structured_data muss direct oder presidio_structured sein.")
+        if structured_data not in {None, "direct", "strict"}:
+            raise ExtractionError("structured_data muss direct oder strict sein.")
 
         if document_format in _DIRECT_FORMATS:
             return self._extract_direct(
@@ -249,15 +257,11 @@ class DocumentExtractor:
         if not text:
             raise EmptyDocumentError("Das Dokument enthaelt keinen Text.")
 
-        structured = None
         if document_format is DocumentFormat.CSV:
             dialect = _csv_dialect(text)
-            segments = _csv_segments(text, dialect)
-            structured = structured_payload(
-                text, document_format, structured_data=structured_data, dialect=dialect
-            )
-            if not segments:
-                segments = _document_segment(text, source_name)
+            if structured_data == "strict":
+                _require_csv_table(text, dialect)
+            segments = _csv_segments(text, dialect) or _document_segment(text, source_name)
         else:
             segments = _document_segment(text, source_name)
 
@@ -267,7 +271,6 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.DIRECT,
             segments=segments,
-            structured=structured,
         )
 
     def _extract_pdf(
@@ -359,6 +362,7 @@ class DocumentExtractor:
                     x_scale=page.rect.width / width,
                     y_scale=page.rect.height / height,
                     derotation_matrix=page.derotation_matrix,
+                    rotation=page.rotation,
                 )
 
             if not assembler.has_text:
@@ -395,10 +399,7 @@ class DocumentExtractor:
     def _extract_docx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)
         try:
-            from docx import Document
-            from docx.document import Document as DocumentObject
-
-            document: DocumentObject = Document(BytesIO(payload))
+            document = open_docx(BytesIO(payload))
             if _docx_has_unsupported_package_parts(document):
                 raise ExtractionError(
                     "DOCX-eingebettete oder benutzerdefinierte Inhalte werden "
@@ -413,7 +414,7 @@ class DocumentExtractor:
                 raise ExtractionError(
                     "DOCX-Inhaltssteuerelemente werden aus Sicherheitsgruenden nicht unterstuetzt."
                 )
-            if _docx_has_revision_markup(document):
+            if docx_has_revision_markup(document):
                 raise ExtractionError(
                     "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
                 )
@@ -421,13 +422,9 @@ class DocumentExtractor:
                 raise ExtractionError(
                     "DOCX-Kommentare werden aus Sicherheitsgruenden nicht unterstuetzt."
                 )
-            story_containers = docx_story_containers(document)
-            if document.element.xpath(".//*[local-name()='txbxContent']") or any(
-                container._element.xpath(  # noqa: SLF001 - OOXML-Sicherheitspruefung.
-                    ".//*[local-name()='txbxContent']"
-                )
-                for _, container in story_containers
-            ):
+            # The second one is text in a drawing that comes from another program.
+            text_in_shapes = ".//w:txbxContent | .//a:t"
+            if any(part.element.xpath(text_in_shapes) for part in _docx_stories(document)):
                 raise ExtractionError("DOCX-Textfelder werden noch nicht sicher unterstuetzt.")
             units = docx_units(document)
         except ExtractionError:
@@ -467,6 +464,8 @@ class DocumentExtractor:
         try:
             from openpyxl import load_workbook
 
+            from .xlsx_cells import xlsx_cell_text
+
             workbook = load_workbook(
                 BytesIO(payload),
                 read_only=True,
@@ -488,8 +487,11 @@ class DocumentExtractor:
                     kind=SegmentKind.XLSX_SHEET_TITLE,
                     source_ref=f"sheet:{sheet_index}",
                 )
+                # Some programs write a range that is too small. The export would save the
+                # cells outside of it, but nobody would have seen them in the review.
+                worksheet.reset_dimensions()
                 for row in worksheet.iter_rows():
-                    values = [_spreadsheet_value(cell.value) for cell in row]
+                    values = [xlsx_cell_text(cell.value) for cell in row]
                     nonempty = [index for index, value in enumerate(values) if value]
                     if not nonempty:
                         continue
@@ -786,72 +788,39 @@ def _csv_segments(text: str, dialect: csv.Dialect) -> tuple[TextSegment, ...]:
     return tuple(segments)
 
 
-def structured_payload(
-    text: str,
-    document_format: DocumentFormat,
-    *,
-    structured_data: str | None,
-    dialect: csv.Dialect | None = None,
-) -> StructuredPayload | None:
-    """The structured view of read text (CSV), otherwise ``None``.
+def _require_csv_table(text: str, dialect: csv.Dialect) -> None:
+    """Refuse a CSV file whose cells cannot be assigned to columns reliably.
 
-    It depends only on the text: the draft does not save it, but
-    rebuilds it upon loading (Plan Draft 3.2). It does not touch the segment offsets.
+    ``_csv_segments`` splits any text into cells. After an unclosed quote, or a separator
+    that should have been quoted, the cells land in the wrong column, and the review would
+    show another table than the file contains. Nothing later notices that, so the file is
+    refused on import.
+
+    Rows may be shorter than the header, but not wider. Two usual shapes are wider and fine:
+    row labels without a heading of their own, and their headings in a line below the header.
     """
 
-    if document_format is not DocumentFormat.CSV or structured_data == "direct":
-        return None
-    structured = _presidio_csv_payload(text, dialect or _csv_dialect(text))
-    if structured_data == "presidio_structured" and structured is None:
-        raise ExtractionError("CSV konnte nicht sicher mit presidio-structured gelesen werden.")
-    return structured
-
-
-def _presidio_csv_payload(
-    text: str,
-    dialect: csv.Dialect,
-) -> StructuredPayload | None:
-    """Generates the native Pandas view of ``presidio-structured``.
-
-    Errors in the optional structured view must not prevent
-    offset-preserving raw text analysis.
-    """
-
+    rows = csv.reader(StringIO(text), dialect, strict=True)
+    # Blank lines are not rows.
+    widths = (len(row) for row in rows if len(row) > 1 or "".join(row).strip())
     try:
-        from presidio_structured import CsvReader
-
-        kwargs: dict[str, object] = {
-            "sep": dialect.delimiter,
-            "doublequote": dialect.doublequote,
-            "escapechar": dialect.escapechar,
-            "skipinitialspace": dialect.skipinitialspace,
-            "dtype": str,
-            "keep_default_na": False,
-            "engine": "python",
-        }
-        if dialect.quotechar:
-            kwargs["quotechar"] = dialect.quotechar
-        frame = CsvReader().read(path=StringIO(text), **kwargs)
-    except Exception:
-        return None
-    return StructuredPayload(
-        backend="presidio_structured.pandas",
-        data=frame,
-        columns=tuple(str(column) for column in frame.columns),
-    )
+        header, first, second = (next(widths, 0) for _ in range(3))
+        limit = second if second == header + first else max(header, first)
+        is_table = header > 0 and second <= limit and all(width <= limit for width in widths)
+    except csv.Error as error:
+        raise ExtractionError("Die CSV-Datei ist keine eindeutige Tabelle.") from error
+    if not is_table:
+        raise ExtractionError("Die CSV-Datei ist keine eindeutige Tabelle.")
 
 
-def _pdf_words(page: object) -> tuple[tuple[object, ...], ...]:
-    words = page.get_text("words", sort=True)
-    return tuple(word for word in words if len(word) >= 8 and str(word[4]))
+def _pdf_words(page: object) -> tuple[PdfWord, ...]:
+    return tuple(word for word in words_in_reading_order(page) if word.text)
 
 
-def _pdf_text_layer_is_usable(
-    words: tuple[tuple[object, ...], ...],
-) -> bool:
+def _pdf_text_layer_is_usable(words: tuple[PdfWord, ...]) -> bool:
     """Ignore individual page numbers or useless OCR remnants in ``auto``."""
 
-    values = tuple(str(word[4]) for word in words)
+    values = tuple(word.text for word in words)
     lexical_words = sum(any(character.isalpha() for character in value) for value in values)
     letter_count = sum(character.isalpha() for value in values for character in value)
     return lexical_words >= 2 or letter_count >= 8
@@ -859,7 +828,7 @@ def _pdf_text_layer_is_usable(
 
 def _pdf_page_has_scan_raster(
     page: object,
-    words: tuple[tuple[object, ...], ...],
+    words: tuple[PdfWord, ...],
     *,
     max_image_pixels: int,
     ink_ratios: dict[int, float],
@@ -939,18 +908,13 @@ def _image_ink_ratio(document: object, xref: int, *, max_pixels: int) -> float:
 
 def _append_pdf_words(
     assembler: _TextAssembler,
-    words: tuple[tuple[object, ...], ...],
+    words: tuple[PdfWord, ...],
     page_index: int,
 ) -> None:
     previous_line: tuple[int, int] | None = None
     page_started = False
-    for raw in words:
-        x0, y0, x1, y1 = (float(raw[index]) for index in range(4))
-        value = str(raw[4])
-        block = int(raw[5])
-        line = int(raw[6])
-        word = int(raw[7])
-        line_id = (block, line)
+    for word in words:
+        line_id = (word.block, word.line)
         if not page_started:
             separator = "\f" if assembler.has_text else ""
             page_started = True
@@ -958,17 +922,17 @@ def _append_pdf_words(
             separator = " " if line_id == previous_line else "\n"
         previous_line = line_id
         assembler.segment(
-            value,
+            word.text,
             kind=SegmentKind.PDF_WORD,
-            source_ref=f"page:{page_index + 1}/block:{block}/line:{line}/word:{word}",
+            source_ref=(
+                f"page:{page_index + 1}/block:{word.block}/line:{word.line}/word:{word.number}"
+            ),
             separator=separator,
             bbox=_bounded_box(
-                x0,
-                y0,
-                x1,
-                y1,
+                *word.box,
                 page_index=page_index,
                 coordinate_space=CoordinateSpace.PDF_POINTS,
+                turn=word.turn,
             ),
         )
 
@@ -991,9 +955,11 @@ def _append_ocr_words(
     x_scale: float = 1.0,
     y_scale: float = 1.0,
     derotation_matrix: object | None = None,
+    rotation: int = 0,
 ) -> None:
     previous_line: tuple[int, int, int, int] | None = None
     page_started = False
+    turn = (ocr_turn(words, rotation) - rotation) % 360
     for word_index, word in enumerate(words, start=1):
         if not page_started:
             separator = "\f" if assembler.has_text else ""
@@ -1030,6 +996,7 @@ def _append_ocr_words(
                 *coordinates,
                 page_index=page_index,
                 coordinate_space=coordinate_space,
+                turn=turn,
             ),
             confidence=word.confidence,
         )
@@ -1078,6 +1045,7 @@ def _bounded_box(
     *,
     page_index: int,
     coordinate_space: CoordinateSpace,
+    turn: int = 0,
 ) -> BoundingBox:
     safe_x0 = max(0.0, x0)
     safe_y0 = max(0.0, y0)
@@ -1090,53 +1058,30 @@ def _bounded_box(
         y1=safe_y1,
         page_index=page_index,
         coordinate_space=coordinate_space,
+        turn=turn,
     )
 
 
-def _spreadsheet_value(value: object) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (datetime, date, time)):
-        return value.isoformat()
-    return str(value)
+def _docx_stories(document: Any) -> list[Any]:
+    """The parts with paragraphs: the document itself, its headers and footers."""
+
+    return [
+        document.part,
+        *(container.part for _name, container in docx_story_containers(document)),
+    ]
 
 
-def _docx_has_revision_markup(document: object) -> bool:
-    """Detect Word revision contents that python-docx deliberately hides."""
-
-    exact_names = {
-        "ins",
-        "del",
-        "delText",
-        "moveFrom",
-        "moveTo",
-        "moveFromRangeStart",
-        "moveFromRangeEnd",
-        "moveToRangeStart",
-        "moveToRangeEnd",
-        "customXmlInsRangeStart",
-        "customXmlInsRangeEnd",
-        "customXmlDelRangeStart",
-        "customXmlDelRangeEnd",
-        "cellIns",
-        "cellDel",
-        "cellMerge",
-        "conflictIns",
-        "conflictDel",
+#: Pictures and content of other files, as the end of their relation type. Not all programs put
+#: them into the usual folders.
+_DOCX_EMBEDDED: Final = frozenset(
+    {
+        *("image", "chart", "chartEx", "diagramData", "oleObject", "package", "control"),
+        "aFChunk",
     }
-    for part in document.part.package.parts:
-        root = getattr(part, "element", None)
-        if root is None:
-            continue
-        for element in root.iter():
-            tag = getattr(element, "tag", "")
-            local_name = tag.rpartition("}")[2] if isinstance(tag, str) else ""
-            if local_name in exact_names or local_name.endswith("PrChange"):
-                return True
-    return False
+)
 
 
-def _docx_has_unsupported_package_parts(document: object) -> bool:
+def _docx_has_unsupported_package_parts(document: Any) -> bool:
     unsupported_prefixes = (
         "word/media/",
         "word/embeddings/",
@@ -1147,6 +1092,10 @@ def _docx_has_unsupported_package_parts(document: object) -> bool:
     return any(
         str(part.partname).casefold().lstrip("/").startswith(unsupported_prefixes)
         for part in document.part.package.parts
+    ) or any(
+        str(relation.reltype).rpartition("/")[2] in _DOCX_EMBEDDED and not relation.is_external
+        for part in _docx_stories(document)
+        for relation in part.rels.values()
     )
 
 

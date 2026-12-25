@@ -19,6 +19,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
 from PIL import Image, ImageDraw
+from PIL.PngImagePlugin import PngInfo
 
 from presidio_sidecar.document_workflow import _pdf_font_size
 from presidio_sidecar.exporting import (
@@ -44,6 +45,7 @@ from presidio_sidecar.exporting import (
     verify_redacted_pdf,
 )
 from presidio_sidecar.extraction import OcrWord
+from presidio_sidecar.value_matching import Repetition, repetition_rule
 
 
 def _create_pdf(path: Path, lines: tuple[str, ...]) -> None:
@@ -339,6 +341,46 @@ def test_scan_pdf_allows_positioned_duplicate_on_other_page(
 
     assert result.verification.rendered_pages == 2
     assert destination.is_file()
+
+
+@pytest.mark.parametrize("leftover", ["", "Klaus", "Klaus Lindner"])
+def test_scan_may_show_a_masked_value_inside_an_inserted_name(
+    tmp_path: Path, leftover: str
+) -> None:
+    source = tmp_path / "scan.pdf"
+    destination = tmp_path / "export.pdf"
+    stream = BytesIO()
+    Image.new("RGB", (300, 100), "white").save(stream, format="PNG")
+    with fitz.open() as document:
+        page = document.new_page(width=300, height=100)
+        page.insert_image(page.rect, stream=stream.getvalue())
+        document.save(source)
+
+    class InsertedNameOcr:
+        def recognize(
+            self, image: Image.Image, *, languages: tuple[str, ...]
+        ) -> tuple[OcrWord, ...]:
+            read = [("Klaus", 20, 20), ("Lindner", 54, 20), ("Berg", 160, 20)]
+            read += [(word, 20 + 34 * n, 70) for n, word in enumerate(leftover.split())]
+            return tuple(OcrWord(text, x, y, 30, 12, (1, 1, y, x)) for text, x, y in read)
+
+    def export() -> None:
+        weber = PdfRedaction(
+            0, (15, 15, 120, 40), "Weber", replacement="Klaus Lindner", verify_source_text=False
+        )
+        klaus = PdfRedaction(
+            0, (155, 15, 250, 40), "Klaus", replacement="Berg", verify_source_text=False
+        )
+        export_redacted_pdf(
+            source, destination, (weber, klaus), ocr_backend=InsertedNameOcr(), ocr_dpi=72
+        )
+
+    if leftover:
+        with pytest.raises(PdfVerificationError, match="OCR-Text"):
+            export()
+    else:
+        export()
+    assert destination.exists() is not bool(leftover)
 
 
 def test_mixed_pdf_checks_scan_page_even_with_text_layer_redaction(
@@ -652,7 +694,7 @@ def test_single_digit_in_generated_code_does_not_hide_unmasked_duplicate(
     _create_pdf(source, ("7", other))
     with fitz.open(source) as document:
         box = tuple(document[0].search_for("7")[0])
-    item = PdfRedaction(0, box, "7", replacement="<<OTHER_7a777777>>", standalone_digit=True)
+    item = PdfRedaction(0, box, "7", replacement="<<OTHER_7a777777>>", repetition=Repetition.WORD)
     if other == "7":
         with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
             export_redacted_pdf(source, destination, [item])
@@ -670,9 +712,228 @@ def test_whole_number_search_does_not_relax_the_local_redaction_check(tmp_path: 
     _create_pdf(source, (f"{code} 17",))
     with fitz.open(source) as document:
         box = tuple(document[0].rect)
-    item = PdfRedaction(0, box, "7", replacement=code, standalone_digit=True)
+    item = PdfRedaction(0, box, "7", replacement=code, repetition=Repetition.WORD)
     with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
         verify_redacted_pdf(source, ("7",), positioned_redactions=(item,))
+
+
+@pytest.mark.parametrize(
+    ("value", "rule", "allowed", "forbidden"),
+    [
+        ("Ben", Repetition.WORD, "Wir haben Benutzer", "Hallo Ben"),
+        ("Ines", Repetition.WORD_START, "Preis eines Tickets", "am Inesweg"),
+        # "Per" also stands in the code itself.
+        ("Per", Repetition.WORD, "Personal", "Per kam"),
+    ],
+)
+def test_pdf_check_looks_for_values_like_the_repetition_search(
+    tmp_path: Path, value: str, rule: Repetition, allowed: str, forbidden: str
+) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+
+    def export(other: str) -> None:
+        _create_pdf(source, (f"Kunde: {value}", other))
+        with fitz.open(source) as document:
+            line = document[0].search_for("Kunde: ")[0]
+            box = next(box for box in document[0].search_for(value) if box.y0 < line.y1)
+        code = PdfRedaction(
+            0, tuple(box), value, replacement="<<PERSON_0123abcd>>", repetition=rule
+        )
+        export_redacted_pdf(source, destination, [code])
+
+    export(allowed)
+    with fitz.open(destination) as exported:
+        assert allowed in exported[0].get_text()
+        assert value not in exported[0].get_text().split()
+    destination.unlink()
+
+    with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
+        export(forbidden)
+    assert not destination.exists()
+
+
+def _word_boxes(source: Path) -> dict[str, tuple[float, float, float, float]]:
+    with fitz.open(source) as document:
+        return {word[4]: tuple(word[:4]) for word in document[0].get_text("words")}
+
+
+@pytest.mark.parametrize(
+    ("value", "inserted", "line"),
+    [
+        # Another document gave "Weber" this name before "Klaus" appeared in this one.
+        pytest.param("Klaus", "Klaus-Jürgen Lindner", "Niklaus", id="invented name"),
+        pytest.param("Firma", "[Firma]", "Projekt", id="placeholder"),
+        pytest.param("Jan", "Jan", "Januar", id="also part of a word"),
+    ],
+)
+def test_inserted_text_may_contain_a_masked_value(
+    tmp_path: Path, value: str, inserted: str, line: str
+) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    rule = repetition_rule(value, "PERSON", marked=True)
+
+    def export(*more: str) -> None:
+        _create_pdf(source, (line, "Weber", *more, value))
+        boxes = _word_boxes(source)
+        first = PdfRedaction(0, boxes[value], value, replacement="Berg", repetition=rule)
+        second = PdfRedaction(0, boxes["Weber"], "Weber", replacement=inserted)
+        export_redacted_pdf(source, destination, (first, second))
+
+    export()
+    with fitz.open(destination) as exported:
+        assert sorted(exported[0].get_text().split()) == sorted([line, *inserted.split(), "Berg"])
+    destination.unlink()
+
+    # One more than was inserted is left over from the source.
+    for leftover in (value, inserted):
+        with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
+            export(leftover)
+        assert not destination.exists()
+
+
+def test_inserted_texts_may_contain_each_other(tmp_path: Path) -> None:
+    # "Klaus" is also a town, so it can be invented for another one.
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Weber", "Hof", "Klaus"))
+    replacements = {"Weber": "Klaus Lindner", "Hof": "Klaus", "Klaus": "Berg"}
+    export_redacted_pdf(
+        source,
+        destination,
+        [
+            PdfRedaction(0, box, word, replacement=replacements[word])
+            for word, box in _word_boxes(source).items()
+        ],
+    )
+    with fitz.open(destination) as exported:
+        assert sorted(exported[0].get_text().split()) == ["Berg", "Klaus", "Klaus", "Lindner"]
+
+
+@pytest.mark.parametrize("inserted", ["on another page", "in a kept region"])
+def test_inserted_text_hides_no_leftover_of_the_same_words(tmp_path: Path, inserted: str) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    with fitz.open() as document:
+        page = document.new_page()
+        page.insert_text((72, 72), "Klaus", fontsize=12)
+        page.insert_text((72, 102), "Weber", fontsize=12)
+        if inserted == "on another page":
+            page = document.new_page()
+        page.insert_text((72, 132), "Klaus Lindner", fontsize=12)
+        document.save(source)
+        (value,) = document[0].search_for("Weber")
+        masked = document[0].search_for("Klaus")[0]
+    redactions = [
+        PdfRedaction(0, tuple(masked), "Klaus", replacement="Berg"),
+        PdfRedaction(0, tuple(value), "Weber", replacement="Klaus Lindner"),
+    ]
+    region = PdfRetainedText(0, tuple(value + (0, 0, 60, 0)), "Klaus")
+    with pytest.raises(PdfVerificationError, match="weiterhin extrahierbar"):
+        export_redacted_pdf(
+            source,
+            destination,
+            redactions,
+            retained_text=[region] if inserted == "in a kept region" else [],
+        )
+    assert not destination.exists()
+
+
+def test_kept_region_counts_everything_kept_in_its_words(tmp_path: Path) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Huber", "Maier", "Huber/Maier"))
+    boxes = _word_boxes(source)
+    redactions = [PdfRedaction(0, boxes[name], name) for name in ("Huber", "Maier")]
+
+    def kept(name: str, not_kept: str) -> PdfRetainedText:
+        box = boxes["Huber/Maier"]
+        return PdfRetainedText(0, box, name, words="Huber/Maier", not_kept=not_kept)
+
+    both = "\0\0\0\0\0/\0\0\0\0\0"
+    export_redacted_pdf(
+        source, destination, redactions, retained_text=[kept("Huber", both), kept("Maier", both)]
+    )
+    with fitz.open(destination) as exported:
+        assert exported[0].get_text().split() == ["Huber/Maier"]
+    destination.unlink()
+
+    # Nobody decided about "Maier" here.
+    with pytest.raises(PdfVerificationError, match="mehr sensiblen Text"):
+        export_redacted_pdf(
+            source, destination, redactions, retained_text=[kept("Huber", "\0\0\0\0\0/Maier")]
+        )
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize(
+    ("word", "inserted"),
+    [
+        # "Elektrohuber" is another name. It makes up for no second "Huber".
+        ("Huber-Elektrohuber-Huber", "Berg"),
+        # "Huber" was inserted, but in another line.
+        ("Huber/Huber", "Huber"),
+    ],
+)
+def test_kept_region_does_not_excuse_a_leftover_in_it(
+    tmp_path: Path, word: str, inserted: str
+) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Huber", "Weber", word))
+    boxes = _word_boxes(source)
+    redactions = [
+        PdfRedaction(0, boxes["Huber"], "Huber", repetition=Repetition.WORD_START),
+        PdfRedaction(0, boxes["Weber"], "Weber", replacement=inserted),
+    ]
+    region = PdfRetainedText(
+        0, boxes[word], "Huber", words=word, not_kept=word.replace("Huber", "\0" * 5, 1)
+    )
+    with pytest.raises(PdfVerificationError, match="mehr sensiblen Text"):
+        export_redacted_pdf(source, destination, redactions, retained_text=[region])
+    assert not destination.exists()
+
+
+def test_rest_of_a_repetition_is_checked_only_at_its_own_place(tmp_path: Path) -> None:
+    source = tmp_path / "original.pdf"
+    destination = tmp_path / "export.pdf"
+    _create_pdf(source, ("Kronkraft S", "Sehr geehrte Frau S"))
+    with fitz.open(source) as document:
+        name = document[0].search_for("Kronkraft")[0]
+        box = (name.x1 + 1, name.y0, name.x1 + 20, name.y1)
+    code = "<<PERSON_0123abcd>>"
+    rest = PdfRedaction(0, box, "S", replacement=code, repetition=Repetition.NOWHERE)
+
+    result = export_redacted_pdf(source, destination, [rest])
+
+    assert result.verification.verified_targets == 1
+    with fitz.open(destination) as exported:
+        text = exported[0].get_text()
+    assert code in text and "Kronkraft S" not in text
+    assert "Sehr geehrte Frau S" in text
+    # Its own place is still checked.
+    with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
+        verify_redacted_pdf(source, (), positioned_redactions=(rest,))
+
+
+@pytest.mark.parametrize("line", ["<<PERSON_0123abcd>>", "<<PERSON_0123abcd>> S"])
+def test_letters_of_the_inserted_code_are_not_taken_for_the_removed_value(
+    tmp_path: Path, line: str
+) -> None:
+    source = tmp_path / "export.pdf"
+    _create_pdf(source, (line,))
+    with fitz.open(source) as document:
+        box = tuple(document[0].rect)
+    rest = PdfRedaction(
+        0, box, "S", replacement="<<PERSON_0123abcd>>", repetition=Repetition.NOWHERE
+    )
+
+    if line == rest.replacement:
+        verify_redacted_pdf(source, (), positioned_redactions=(rest,))
+    else:
+        with pytest.raises(PdfVerificationError, match="Redaktionsbox"):
+            verify_redacted_pdf(source, (), positioned_redactions=(rest,))
 
 
 def test_pdf_export_keeps_words_across_a_rounding_boundary(tmp_path: Path) -> None:
@@ -1051,8 +1312,10 @@ def test_xlsx_replaces_cell_span_and_keeps_style_formula_and_table(
     assert sheet["B2"].fill.fgColor.rgb == "004472C4"
     assert sheet.column_dimensions["B"].width == 28
     assert sheet["C2"].value == "=LEN(B2)"
-    assert "Kundentabelle" in sheet.tables
-    assert sheet.tables["Kundentabelle"].ref == "A1:C2"
+    # No cell contains the name of the table, so nobody could see it in the review.
+    (table,) = sheet.tables.values()
+    assert (table.displayName, table.ref) == ("Table1", "A1:C2")
+    assert table.tableStyleInfo.name == "TableStyleMedium2"
     exported.close()
 
 
@@ -1178,6 +1441,21 @@ def test_image_export_blacks_out_bbox_in_new_pixels(
     assert max(channel[1] for channel in extrema) <= (24 if suffix == ".jpg" else 0)
     with Image.open(source) as original:
         assert original.convert("RGB").getpixel((30, 20))[0] > 100
+
+
+@pytest.mark.parametrize("suffix", [".png", ".jpg"])
+def test_the_notes_of_an_image_are_not_copied(tmp_path: Path, suffix: str) -> None:
+    source, destination = tmp_path / f"original{suffix}", tmp_path / f"export{suffix}"
+    notes = Image.Exif()
+    notes[0x010E] = "Hans Meier"
+    texts = PngInfo()
+    texts.add_text("Author", "Hans Meier")
+    options = {"pnginfo": texts} if suffix == ".png" else {"comment": "Hans Meier"}
+    Image.new("RGB", (80, 40), "white").save(source, exif=notes, **options)
+    assert source.read_bytes().count(b"Hans Meier") == 2
+
+    export_redacted_image(source, destination, (ImageRedaction((20, 10, 60, 30)),))
+    assert b"Hans Meier" not in destination.read_bytes()
 
 
 def test_export_target_always_new_and_original_never_allowed(tmp_path: Path) -> None:

@@ -47,7 +47,7 @@ def base_profile() -> Profile:
             "pipeline": {
                 "ocr": "auto",
                 "ocr_languages": ["deu", "eng"],
-                "structured_data": "presidio_structured",
+                "structured_data": "strict",
             },
             "execution": {
                 "mode": "balanced",

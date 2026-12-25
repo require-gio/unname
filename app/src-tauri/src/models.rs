@@ -5,8 +5,7 @@
 //! selected source – and verifies each file against `models.lock.json`. This
 //! manifest is part of the signed app via `include_str!`: anything not matching
 //! size and SHA-256 in it is not installed, and a mismatched file is discarded
-//! (Fail-Closed). Outside a download, there is no network traffic; the HTTP
-//! client lives only as long as the download.
+//! (Fail-Closed). The model HTTP client lives only as long as the download.
 //!
 //! Storage under `<app-data>/models`:
 //!
@@ -870,10 +869,14 @@ impl ModelStore {
         }
     }
 
+    pub fn busy(&self) -> bool {
+        self.task.lock().expect("Modell-Sperre vergiftet").is_some()
+    }
+
     pub fn overview(&self) -> ModelsOverview {
         let choice = self.choice();
         let policy = DownloadPolicy::for_choice(&self.manifest, &choice).ok();
-        let busy = self.task.lock().expect("Modell-Sperre vergiftet").is_some();
+        let busy = self.busy();
         let live = self.live.lock().expect("Modell-Sperre vergiftet").clone();
         let components = self
             .manifest
@@ -1251,7 +1254,7 @@ impl ModelStore {
 // ---------------------------------------------------------------- Files
 
 /// Fetches bytes either directly from the shell or via the download service.
-enum Fetcher {
+pub(crate) enum Fetcher {
     Direct(reqwest::Client),
     #[cfg(target_os = "macos")]
     Service {
@@ -1260,6 +1263,27 @@ enum Fetcher {
 }
 
 impl Fetcher {
+    /// Release downloads share the HTTPS redirect policy and the Mac download service.
+    /// The model source preference never supplies a URL or host for executable code.
+    pub(crate) async fn release(url: &str) -> Result<Body, ModelFailure> {
+        let policy = DownloadPolicy {
+            source: "release".into(),
+            hosts: [
+                "api.github.com",
+                "github.com",
+                "release-assets.githubusercontent.com",
+                "objects.githubusercontent.com",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            custom_base: None,
+            allow_http: false,
+        };
+        let url = check_url(url, &policy.hosts, false)?;
+        policy.fetcher()?.get(url, 0).await
+    }
+
     async fn get(&self, url: Url, offset: u64) -> Result<Body, ModelFailure> {
         match self {
             Self::Direct(client) => {
@@ -1282,14 +1306,14 @@ impl Fetcher {
     }
 }
 
-enum Body {
+pub(crate) enum Body {
     Direct(reqwest::Response),
     #[cfg(target_os = "macos")]
     Service(crate::download_service::Response),
 }
 
 impl Body {
-    fn status(&self) -> reqwest::StatusCode {
+    pub(crate) fn status(&self) -> reqwest::StatusCode {
         match self {
             Self::Direct(response) => response.status(),
             #[cfg(target_os = "macos")]
@@ -1298,7 +1322,7 @@ impl Body {
         }
     }
 
-    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, ModelFailure> {
+    pub(crate) async fn chunk(&mut self) -> Result<Option<Vec<u8>>, ModelFailure> {
         match self {
             Self::Direct(response) => Ok(response
                 .chunk()

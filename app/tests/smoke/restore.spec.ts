@@ -246,6 +246,14 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 test('File from AI: saved, preview, open, save as, delete', async ({ context, page }) => {
 	const { capture } = await restoreHarness(context);
 	await open(page, `/entry/${HERE}`);
+	await page.evaluate(() =>
+		(window as unknown as { __EMIT__: (name: string, payload: unknown) => void }).__EMIT__(
+			'inputs://dropped',
+			{ id: 'ignored', names: ['Entwurf.docx'], skipped: 0, truncated: false }
+		)
+	);
+	await page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' }).click();
+	expect(capture.commands.some((c) => c.command === 'restore_file')).toBe(false);
 	const map = page.getByRole('region', { name: 'Antwort einer KI zurückübersetzen' });
 	await expect(map).toContainText('Oder eine Datei von der KI hierher ziehen');
 

@@ -16,6 +16,7 @@ from presidio_sidecar.detection import (
     Finding,
     FindingSource,
 )
+from presidio_sidecar.extraction import DocumentExtractor, SegmentKind
 from presidio_sidecar.jobs import (
     JobManager,
     JobNotFoundError,
@@ -27,7 +28,7 @@ from presidio_sidecar.vault import TokenVault
 
 
 class FakeRunner:
-    def analyze(self, text: str, *, progress):  # noqa: ANN001, ANN201
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
         progress("master_data")
         progress("rules")
         progress("ner")
@@ -47,7 +48,7 @@ class FakeRunner:
 
 
 class BlockingRunner:
-    def analyze(self, text: str, *, progress):  # noqa: ANN001, ANN201
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
         progress("ner")
         time.sleep(0.1)
         return DetectionResult()
@@ -58,7 +59,7 @@ class LongBlockingRunner:
         self.started = Event()
         self.release = Event()
 
-    def analyze(self, text: str, *, progress):  # noqa: ANN001, ANN201
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
         del text
         progress("ner")
         self.started.set()
@@ -67,13 +68,13 @@ class LongBlockingRunner:
 
 
 class LeakyErrorRunner:
-    def analyze(self, text: str, *, progress):  # noqa: ANN001, ANN201
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
         progress("ner")
         raise ValueError(f"Fehler in vertraulichem Text: {text}")
 
 
 class DuplicateCapacityRunner:
-    def analyze(self, text: str, *, progress):  # noqa: ANN001, ANN201
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
         progress("suspicion")
         raise DuplicateReviewCapacityError(f"Zu viele Wiederholungen von {text}")
 
@@ -125,6 +126,37 @@ def test_job_reports_phases_and_result(tmp_path: Path) -> None:
         assert manager.get_result(job.id).confirmed[0].entity_type == "PERSON"
         assert manager.get_source_text(job.id) == "Hallo Erika Musterfrau"
         assert not job.text_path.exists()
+    finally:
+        manager.close()
+
+
+class LayoutRecordingRunner:
+    def __init__(self) -> None:
+        self.layout: tuple[object, ...] = ()
+
+    def analyze(self, text: str, *, progress, layout=()):  # noqa: ANN001, ANN201
+        del text, progress
+        self.layout = tuple(layout)
+        return DetectionResult()
+
+
+def test_job_hands_the_document_layout_to_the_analysis(tmp_path: Path) -> None:
+    runner = LayoutRecordingRunner()
+    manager = JobManager(runner, max_workers=1, ttl_seconds=60, max_text_bytes=1024, root=tmp_path)
+    try:
+        job = manager.submit_deferred(
+            b"Name;Kundennummer\nAnna Berger;40718265\n",
+            filename="kunden.csv",
+            extractor=lambda content, name: DocumentExtractor().extract_bytes(
+                content, filename=name
+            ),
+            profile_id="grundprofil",
+            entry_id="e",
+        )
+        assert _wait(manager, job.id)["status"] == JobStatus.COMPLETED
+        assert [getattr(segment, "kind", None) for segment in runner.layout] == [
+            SegmentKind.CSV_CELL
+        ] * 4
     finally:
         manager.close()
 

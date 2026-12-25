@@ -52,9 +52,39 @@ export const de = {
 	'help.restore.view':
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert. Weitere Antworten lassen sich jederzeit hier einfügen.',
 	'help.saved.originals':
-		'Die Originale bleiben unverändert. unname speichert maskierte Dateien als neue Kopien. Mit „Ordner öffnen“ finden Sie die Kopien.',
+		'Die Originale bleiben unverändert. Bei jedem Speichern legt unname einen eigenen Ordner für die maskierten Kopien an. Mit „Ordner öffnen“ gelangen Sie direkt dorthin.',
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
+
+	// Desktop updates
+	'updates.title': 'App-Updates',
+	'updates.version': 'Installierte Version {version}',
+	'updates.current': 'unname ist auf dem neuesten Stand.',
+	'updates.available': 'Version {version} ist verfügbar.',
+	'updates.check': 'Nach Updates suchen',
+	'updates.checking': 'Suche nach Updates …',
+	'updates.source': 'Neue Versionen finden Sie auf GitHub Releases.',
+	'updates.onLaunch': 'Beim Start nach Updates suchen',
+	'updates.privacy':
+		'unname fragt bei GitHub nach der neuesten Version. Ihre Dokumente bleiben auf diesem Gerät. Sie entscheiden, wann Sie das Update laden und installieren.',
+	'updates.download': 'Update {version} laden',
+	'updates.downloading': 'Update wird geladen … {percent} %',
+	'updates.restart': 'Installieren und neu starten',
+	'updates.installing': 'Update wird installiert …',
+	'updates.confirm': 'unname neu starten?',
+	'updates.unsaved':
+		'Beim Neustart gehen nicht gespeicherte Texte und Antworten verloren. Kopieren oder speichern Sie diese vorher.',
+	'updates.external': 'Version {version} auf GitHub',
+	'updates.releases': 'GitHub Releases öffnen',
+	'updates.openFailed': 'GitHub Releases konnte nicht geöffnet werden.',
+	'updates.checkFailed':
+		'Die neueste Version konnte nicht von GitHub abgerufen werden. Versuchen Sie es später erneut.',
+	'updates.verification': 'Die Prüfung des Updates ist fehlgeschlagen. Die Datei wurde verworfen.',
+	'updates.downloadFailed':
+		'Das Update konnte nicht geladen werden. Prüfen Sie die Verbindung und den freien Speicherplatz.',
+	'updates.installFailed':
+		'Das Update konnte nicht installiert werden. Versuchen Sie es erneut oder laden Sie die Version von GitHub.',
+	'updates.busy': 'Bitte warten Sie, bis die Verarbeitung und alle Downloads abgeschlossen sind.',
 
 	// Sidebar and history
 	'sidebar.collapse': 'Seitenleiste einklappen',
@@ -582,13 +612,10 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
-	'review.redaction.added': 'Schwärzung hinzugefügt.',
 	'review.redaction.remove': 'Schwärzung entfernen',
 	'review.redaction.remove.title': 'Schwärzung entfernen?',
 	'review.redaction.remove.text':
 		'Der Bereich wird wieder sichtbar. Andere Maskierungen bleiben bestehen.',
-	'save.confirm.redactions': 'Die markierten Bereiche werden in der Kopie dauerhaft geschwärzt.',
-	'save.confirm.mixed': 'Nur die übrigen Pseudonyme lassen sich zurückübersetzen.',
 	'saved.redactions': {
 		one: 'ein Bereich dauerhaft geschwärzt',
 		other: '{n} Bereiche dauerhaft geschwärzt'
@@ -741,19 +768,14 @@ export const de = {
 	},
 
 	// saved
-	'save.dialog': 'Ordner für die geschützten Dateien wählen',
+	'save.dialog': 'Speicherort für den neuen Ordner mit den geschützten Dateien wählen',
 	'save.other': 'In anderen Ordner speichern …',
 	'save.running': 'Wird gespeichert …',
 	'save.locked.running': 'Speichern geht, sobald die Erkennung fertig ist.',
 	'save.locked.nothing': 'Es gibt noch keine Datei zum Speichern.',
 	'save.locked.expired': 'Erst die abgelaufenen Originale neu einlesen.',
 	'save.locked.unavailable': 'Erst für die nicht mehr lesbaren Dateien das Original auswählen.',
-	'save.confirm.title': 'Mit Schwärzungen speichern?',
-	'save.confirm.sequence.original': 'Die Originale bleiben unverändert.',
-	'save.confirm.go': 'Mit Schwärzungen speichern',
 	'save.error': 'Speichern hat nicht geklappt. Es wurde nichts gespeichert.',
-	'save.error.pdf':
-		'Die geschützte Kopie von »{name}« hat die PDF-Prüfung nicht bestanden. Es wurde nichts exportiert. Ihre Änderungen bleiben erhalten.',
 	'save.error.export': '»{name}« ließ sich nicht sicher speichern. Es wurde nichts gespeichert.',
 	'save.error.target':
 		'In den Zielordner ließ sich nicht schreiben. Bitte einen anderen Ordner wählen.',
@@ -775,7 +797,34 @@ export const de = {
 		one: 'Eine Datei gespeichert',
 		other: '{n} Dateien gespeichert'
 	},
-	'saved.in': 'in',
+	'saved.complete': 'Prüfung abgeschlossen',
+	'saved.today': '{files} heute um {time} gespeichert',
+	'saved.on': '{files} am {day} um {time} gespeichert',
+	'saved.filesTab': 'Geprüfte Dateien',
+	'saved.restoreTab': 'KI-Antwort zurückübersetzen',
+	'saved.in': 'Gespeichert in',
+	'saved.openFile': 'Maskierte Kopie von „{name}“ im Standardprogramm öffnen',
+	'saved.download': 'Herunterladen',
+	'saved.downloadFile': '„{name}“ in den Downloads-Ordner herunterladen',
+	'saved.downloadAll': 'Alle herunterladen',
+	'saved.downloadZip': 'Alle maskierten Kopien als ZIP im Downloads-Ordner speichern',
+	'saved.downloaded': '„{name}“ im Downloads-Ordner gespeichert.',
+	'saved.downloadError':
+		'Speichern im Downloads-Ordner fehlgeschlagen. Prüfen Sie die Zugriffsrechte und den freien Speicherplatz.',
+	'saved.openError': 'Die Datei ließ sich nicht im Standardprogramm öffnen.',
+	'saved.unavailable':
+		'Die gespeicherte Kopie ist nicht verfügbar. Prüfen Sie den Speicherort oder speichern Sie erneut.',
+	'saved.fileChanged':
+		'Die Kopie hat sich seit der Prüfung geändert. Speichern Sie die geprüfte Fassung erneut.',
+	'saved.pages': { one: '1 Seite', other: '{n} Seiten' },
+	'saved.sheets': { one: '1 Blatt', other: '{n} Blätter' },
+	'saved.codes': { one: 'Eine Stelle mit Codes maskiert', other: '{n} Stellen mit Codes maskiert' },
+	'saved.withCodes': 'Mit Codes pseudonymisiert',
+	'saved.details': 'Details zur Maskierung',
+	'saved.downloadHelp':
+		'„Herunterladen“ speichert eine Kopie im Downloads-Ordner. Mehrere Dateien können Sie zusammen als ZIP herunterladen.',
+	'saved.fileHelp':
+		'Klicken Sie auf den Dateinamen, um die maskierte Kopie im Standardprogramm zu öffnen.',
 	'saved.again': 'Nochmal bearbeiten',
 	'saved.openFolder': 'Ordner öffnen',
 	'saved.folderError': 'Der Ordner ließ sich nicht öffnen.',
@@ -783,7 +832,16 @@ export const de = {
 	'saved.unchanged': 'Keine Stelle zu maskieren – keine Kopie nötig',
 	'saved.fromImage': 'Text aus dem Bild',
 	'saved.fallback': 'Als Text gespeichert – Code im Bild nicht sicher lesbar',
+	'saved.asText': 'Als Text gespeichert – im Originalformat nicht sicher möglich',
 	'saved.scanTextLayer': 'Scan übermalt, mit Textebene',
+	'saved.picturePages': {
+		one: 'Eine Seite als Bild gespeichert',
+		other: '{n} Seiten als Bild gespeichert'
+	},
+	'saved.blackenedCodes': {
+		one: 'ein nicht lesbarer Code geschwärzt',
+		other: '{n} nicht lesbare Codes geschwärzt'
+	},
 	'saved.byYou': { one: 'eine von Ihnen entschieden', other: '{n} von Ihnen entschieden' },
 	'saved.byAi': { one: 'eine von der lokalen KI geklärt', other: '{n} von der lokalen KI geklärt' },
 	'saved.inDoubt': { one: 'eine im Zweifel maskiert', other: '{n} im Zweifel maskiert' },
@@ -806,12 +864,14 @@ export const de = {
 		'Das Original hat sich seit dem ersten Einlesen geändert. Ihre Entscheidungen gelten nur noch, wo die Stellen gleich geblieben sind.',
 	'saved.sinceSaving': 'Seit dem Speichern geändert',
 	'saved.sinceSaving.text':
-		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern“ legt eine neue Kopie an. Die frühere bleibt erhalten.',
+		'Die Dateien im Zielordner zeigen den gespeicherten Stand. „Erneut speichern“ legt die neuen Kopien in einem eigenen Ordner ab. Die bisherigen Dateien bleiben erhalten.',
 	'saved.earlier': 'Frühere Speicherungen',
 	'saved.report.short': 'Prüfbericht',
 	'saved.openFolder.short': 'Ordner öffnen',
-	'saved.last': 'zuletzt {time}',
-	'returnPath.eyebrow': 'Jetzt möglich',
+	'returnPath.description':
+		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus den maskierten Dateien ein. unname setzt die ursprünglichen Angaben wieder ein.',
+	'returnPath.example': 'Beispiel anzeigen',
+	'returnPath.exampleReply': 'Bitte senden Sie die Rechnung an {name}.',
 	'returnPath.title': 'Antwort einer KI zurückübersetzen',
 	'returnPath.input': 'Antwort der KI',
 	'returnPath.placeholder': 'Antwort der KI hier einfügen …',
@@ -955,7 +1015,7 @@ export const de = {
 
 	// settings dialog ("Einstellungen")
 	'settings.general': 'Allgemein',
-	'settings.general.description': 'Sprache und Darstellung der App.',
+	'settings.general.description': 'Sprache, Darstellung und App-Updates.',
 	'settings.masking': 'Maskierung',
 	'settings.masking.description': 'Standard für alles Neue – in der Vorschau jederzeit umstellbar.',
 	'settings.languages': 'Dokumentsprachen',
@@ -1066,7 +1126,7 @@ export const de = {
 	'settings.languages.missing':
 		'Paket fehlt – bis es da ist, zerlegt ein anderes Sprachmodell diese Absätze.',
 	'settings.languages.onlyFile':
-		'Laden aus dem Internet ist abgeschaltet. Ein Modellpaket installieren Sie unter Modelle & Speicher.',
+		'Modell-Downloads sind abgeschaltet. Ein Modellpaket installieren Sie unter Modelle & Speicher.',
 	'settings.languages.countries': 'Länder für Nummern und Ausweise',
 	'settings.languages.countries.text':
 		'Wählen Sie Länder für Telefonnummern, Steuer-IDs und Bankdaten. So erkennen Sie US-Nummern auch in einer deutschen Rechnung.',
@@ -1128,7 +1188,7 @@ export const de = {
 	'setup.checksum': 'Jede Datei wird per Prüfsumme kontrolliert – Abweichungen werden verworfen.',
 	'setup.fromFile': 'Kein Internet erlaubt? Modellpaket aus Datei installieren',
 	'setup.start': '{size} herunterladen',
-	'setup.onlyFile': 'Laden aus dem Internet ist abgeschaltet',
+	'setup.onlyFile': 'Modell-Downloads sind abgeschaltet',
 	'setup.ready': 'Die benötigten Erkennungsmodelle sind installiert.',
 	'setup.ready.starting': 'Die Erkennung wird gestartet – einen Moment noch.',
 	'setup.ready.background': 'Der Rest lädt im Hintergrund weiter.',
@@ -1142,7 +1202,7 @@ export const de = {
 	'setup.toTheSelection': 'Zur Auswahl',
 	'setup.whatWasLoaded': 'Was genau geladen wird',
 	'setup.network':
-		'Danach ist die Netzverbindung wieder gesperrt. Neue Modelle gibt es nur, wenn Sie es auslösen.',
+		'Danach können Sie offline arbeiten. Neue Modelle gibt es nur, wenn Sie es auslösen.',
 
 	'models.ner': 'Namenserkennung',
 	'models.ner.text':
@@ -1192,7 +1252,7 @@ export const de = {
 	'models.source.local': 'Entwicklungsumgebung',
 	'models.source.system': 'im System enthalten',
 	'models.network':
-		'Die App öffnet eine Netzverbindung nur, während Sie einen Download starten – und nur zu dieser Quelle. Geladen werden ausschließlich Modelle; ihre Prüfsummen stehen fest in der signierten App. Weicht eine Datei ab, wird sie verworfen.',
+		'Für Modell-Downloads verbindet sich die App nur mit dieser Quelle und nur auf Ihren Wunsch. Die Prüfsummen der Modelle stehen in der signierten App. Weicht eine Datei ab, wird sie verworfen.',
 	'models.checksums.notice':
 		'Feste Revision und SHA-256 je Datei stehen in der signierten App. Nur ONNX und Modelldaten – kein Pickle, keine ausführbaren Formate.',
 	'models.checksums.on': 'Liste mit Prüfsummen anzeigen',
@@ -1225,7 +1285,7 @@ export const de = {
 	'models.error.general': 'Das hat gerade nicht geklappt.',
 	'models.error.busy': 'Es läuft bereits ein Download oder eine Prüfung.',
 	'models.error.onlyFile':
-		'Laden aus dem Internet ist abgeschaltet. Wählen Sie eine Quelle oder installieren Sie ein Modellpaket.',
+		'Modell-Downloads sind abgeschaltet. Wählen Sie eine Quelle oder installieren Sie ein Modellpaket.',
 	'models.error.server':
 		'Die Adresse des Servers ist ungültig. Erlaubt ist nur https:// ohne Zugangsdaten.',
 	'models.error.host':

@@ -220,9 +220,12 @@ export interface FileOutput {
 	format?: string | null;
 	sha256?: string | null;
 	size_bytes?: number;
+	saved_as_text?: boolean;
 	from_scan?: boolean;
 	readback_failed?: boolean;
 	scan_text_layer?: boolean;
+	picture_pages?: number;
+	blackened_codes?: number;
 	label?: ('reversible' | 'irreversible' | 'anonymous') | null;
 	contains_surrogates?: boolean;
 	protection_level?: number;
@@ -806,7 +809,7 @@ export interface AppliedFindingOut {
 	category: string | null;
 	source: string;
 	mode: string;
-	reversibility: 'none' | 'vault' | 'key';
+	reversibility: 'none' | 'vault';
 	original_start: number;
 	original_end: number;
 	output_start: number;

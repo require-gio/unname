@@ -12,9 +12,9 @@
 //!    the entry considered saved. If a step fails, the shell reverts what it
 //!    published in this run — a batch lands entirely or not at all.
 //!
-//! The default is a daily folder in local app data. Access to an input file
-//! doesn't imply permission to write in its parent, especially on macOS.
-//! A folder chosen in the system dialog takes precedence for that entry.
+//! Each publication gets a fresh folder under the local day's exports or a
+//! parent chosen in the system dialog. Only the parent is remembered for
+//! future saves. Input access does not imply write access to its parent.
 //!
 //! The shell knows the original paths only in memory: they often contain names
 //! ("Angebot_Hofer.docx") and therefore must not be stored unencrypted on disk.
@@ -25,7 +25,7 @@ use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
-use chrono::{Local, NaiveDate};
+use chrono::{Local, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -38,6 +38,8 @@ use crate::inputs::{self, Part};
 use crate::platform_security::{SecurityScopedBookmarks, SidecarRuntimeDirectories};
 use crate::sidecar::{SidecarConnection, SidecarState};
 
+pub mod copies;
+
 /// The shell remembers this many entries; older ones fall out.
 const MAX_ENTRIES: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
@@ -49,7 +51,7 @@ const MAX_DUPLICATES: u32 = 999;
 /// Information shown to the UI when a save fails.
 ///
 /// `code` comes from the sidecar (`irreversible_confirmation_required`,
-/// `files_expired`, `pdf_check_failed` …) or from the shell (`not_ready`,
+/// `files_expired`, `export_failed` …) or from the shell (`not_ready`,
 /// `target`, `publish`). The UI translates the code; `message` is only for the
 /// diagnostic log.
 #[derive(Debug, Serialize, PartialEq)]
@@ -172,10 +174,9 @@ pub struct SaveOptions {
     pub last_directory: Option<PathBuf>,
 }
 
-/// Where to write. `bookmark` is the key of a release confirmed in the dialog,
-/// which is released again after writing.
+/// The parent is either the app's Exports directory or a user-selected folder.
 struct Target {
-    directory: PathBuf,
+    parent: PathBuf,
     bookmark: Option<PathBuf>,
 }
 
@@ -224,23 +225,83 @@ pub async fn save(
     result.map(Some)
 }
 
-fn daily_folder(app_data: &Path, date: NaiveDate) -> io::Result<PathBuf> {
-    fs::create_dir_all(app_data)?;
-    let exports = app_data.join("Exports");
-    let folder = exports.join(format!("unname {date}"));
-    // A link in either position must not silently redirect future exports.
-    for path in [&exports, &folder] {
-        match fs::create_dir(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                if !fs::symlink_metadata(path)?.is_dir() {
-                    return Err(error);
-                }
+fn ensure_directory(path: &Path) -> io::Result<()> {
+    match fs::create_dir(path) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            // Neither Exports nor the day folder may redirect writes via a link.
+            if fs::symlink_metadata(path)?.is_dir() {
+                Ok(())
+            } else {
+                Err(error)
             }
-            Err(error) => return Err(error),
         }
+        result => result,
     }
-    Ok(folder)
+}
+
+const CUSTOM_FOLDER: &str = "unname %Y-%m-%d %H-%M-%S";
+const SAVE_TIME: &str = "%H-%M-%S";
+
+impl Target {
+    fn managed(app_data: &Path) -> io::Result<Self> {
+        fs::create_dir_all(app_data)?;
+        let parent = app_data.join("Exports");
+        ensure_directory(&parent)?;
+        Ok(Self {
+            parent,
+            bookmark: None,
+        })
+    }
+
+    fn output_folder(&self, now: NaiveDateTime, has_files: bool) -> io::Result<PathBuf> {
+        // The sidecar still records a destination for an unchanged review.
+        // Don't create an empty save folder when no copies were produced.
+        if !has_files {
+            return Ok(self.parent.clone());
+        }
+        let (parent, name) = if self.bookmark.is_some() {
+            (self.parent.clone(), now.format(CUSTOM_FOLDER).to_string())
+        } else {
+            let day = self.parent.join(format!("unname {}", now.date()));
+            ensure_directory(&day)?;
+            (day, now.format(SAVE_TIME).to_string())
+        };
+        // Reserve the entire folder atomically, even for concurrent saves or
+        // when the local clock repeats an hour. Never reuse an existing folder.
+        for n in 1..=MAX_DUPLICATES {
+            let folder = parent.join(numbered(&name, n));
+            match fs::create_dir(&folder) {
+                Ok(()) => return Ok(folder),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(io::Error::from(io::ErrorKind::AlreadyExists))
+    }
+}
+
+/// A new picker should start beside a previous save, not inside it. Older
+/// exports used the selected directory itself and must keep that location.
+fn save_parent(folder: &Path) -> Option<&Path> {
+    let parent = folder.parent()?;
+    let name = folder.file_name()?.to_str()?;
+    let base = name
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" ("))
+        .filter(|(_, n)| {
+            n.parse::<u32>()
+                .is_ok_and(|n| (2..=MAX_DUPLICATES).contains(&n))
+        })
+        .map_or(name, |(base, _)| base);
+    if NaiveDateTime::parse_from_str(base, CUSTOM_FOLDER).is_ok()
+        || (parent.parent()?.ends_with("Exports")
+            && parent.file_name()?.to_str()?.starts_with("unname ")
+            && NaiveTime::parse_from_str(base, SAVE_TIME).is_ok())
+    {
+        Some(parent)
+    } else {
+        None
+    }
 }
 
 async fn resolve_target(
@@ -256,31 +317,27 @@ async fn resolve_target(
             if let Ok(directory) = bookmarks.restore(key) {
                 if directory.is_dir() {
                     return Ok(Some(Target {
-                        directory,
+                        parent: directory,
                         bookmark: selected,
                     }));
                 }
                 let _ = bookmarks.release(key);
             }
         } else if let Ok(root) = app.path().app_local_data_dir() {
-            match daily_folder(&root, Local::now().date_naive()) {
-                Ok(directory) => {
-                    return Ok(Some(Target {
-                        directory,
-                        bookmark: None,
-                    }))
-                }
+            match Target::managed(&root) {
+                Ok(target) => return Ok(Some(target)),
                 Err(error) => log::warn!("Exportordner nicht verfügbar: {error}"),
             }
         }
     }
-    let start = selected.or_else(|| {
+    let start = selected.as_deref().or_else(|| {
         options
             .last_directory
-            .clone()
+            .as_deref()
             .filter(|directory| directory.is_absolute())
+            .map(|folder| save_parent(folder).unwrap_or(folder))
     });
-    let Some(chosen) = pick_directory(app, &options.dialog_title, start.as_deref()).await? else {
+    let Some(chosen) = pick_directory(app, &options.dialog_title, start).await? else {
         return Ok(None);
     };
     bookmarks
@@ -291,7 +348,7 @@ async fn resolve_target(
         .restore(&chosen)
         .map_err(|error| SaveFailure::new("target", error))?;
     Ok(Some(Target {
-        directory,
+        parent: directory,
         bookmark: Some(chosen),
     }))
 }
@@ -335,21 +392,21 @@ async fn save_into(
     let staging = StagedSave::from_response(&saved, directories.job_temp())
         .map_err(|error| SaveFailure::new("staging", error))?;
 
+    let directory = target
+        .output_folder(Local::now().naive_local(), !staging.files.is_empty())
+        .map_err(|error| {
+            staging.remove(directories.job_temp());
+            SaveFailure::new("target", error.to_string())
+        })?;
     let mut published: Vec<(String, PathBuf)> = Vec::new();
     let outcome = async {
         for file in &staging.files {
-            let path = publish_unique(
-                &file.path,
-                &target.directory,
-                &file.name,
-                &file.sha256,
-                file.size,
-            )
-            .map_err(|error| SaveFailure {
-                code: "publish".to_string(),
-                message: error,
-                file_id: Some(file.file_id.clone()),
-            })?;
+            let path = publish_unique(&file.path, &directory, &file.name, &file.sha256, file.size)
+                .map_err(|error| SaveFailure {
+                    code: "publish".to_string(),
+                    message: error,
+                    file_id: Some(file.file_id.clone()),
+                })?;
             // Without a tag the copy is still saved; the error names neither
             // path nor name.
             if let Err(error) = finder::set_tag(&path, tag) {
@@ -362,13 +419,13 @@ async fn save_into(
             }
             published.push((file.file_id.clone(), path));
         }
-        sync_directory(&target.directory).map_err(|error| SaveFailure::new("publish", error))?;
+        sync_directory(&directory).map_err(|error| SaveFailure::new("publish", error))?;
         post_json(
             &client,
             connection,
             &format!("/entries/{entry_id}/outputs"),
             &json!({
-                "directory": target.directory.to_string_lossy(),
+                "directory": directory.to_string_lossy(),
                 "files": published
                     .iter()
                     .map(|(file_id, path)| json!({
@@ -386,7 +443,7 @@ async fn save_into(
     match outcome {
         Ok(entry) => Ok(json!({
             "entry": entry,
-            "directory": target.directory.to_string_lossy(),
+            "directory": directory.to_string_lossy(),
             "files": published
                 .iter()
                 .map(|(file_id, path)| json!({
@@ -399,7 +456,7 @@ async fn save_into(
             "committed_mappings": saved.get("committed_mappings").cloned().unwrap_or(json!(0)),
             // The folder is synchronized; masked is allowed, the UI only
             // comments on it.
-            "cloud": finder::is_cloud_location(&target.directory),
+            "cloud": finder::is_cloud_location(&directory),
         })),
         Err(error) => {
             // All or nothing: what this run published goes away again. The
@@ -408,6 +465,12 @@ async fn save_into(
             for (_, path) in &published {
                 if let Err(remove) = fs::remove_file(path) {
                     log::warn!("Teilweise gespeicherte Datei blieb liegen: {remove}");
+                }
+            }
+            // A user or sync service may have added another file during the save.
+            if !staging.files.is_empty() {
+                if let Err(remove) = fs::remove_dir(&directory) {
+                    log::warn!("Exportordner blieb liegen: {remove}");
                 }
             }
             Err(error)
@@ -431,6 +494,10 @@ async fn post_json(
         .send()
         .await
         .map_err(|error| SaveFailure::new("not_ready", format!("nicht erreichbar: {error}")))?;
+    read_response(response).await
+}
+
+async fn read_response(response: reqwest::Response) -> Result<Value, SaveFailure> {
     let status = response.status();
     if response.content_length().unwrap_or(0) > MAX_RESPONSE_BYTES as u64 {
         return Err(SaveFailure::new("save_failed", "unerwartet große Antwort"));
@@ -649,6 +716,14 @@ fn publish_unique(
     if sha256_file(temporary.path())? != expected_hash {
         return Err("SHA-256 der Kopie im Zielordner stimmt nicht.".to_string());
     }
+    persist_unique(temporary, directory, name)
+}
+
+fn persist_unique(
+    mut temporary: tempfile::NamedTempFile,
+    directory: &Path,
+    name: &str,
+) -> Result<PathBuf, String> {
     for number in 1..=MAX_DUPLICATES {
         let candidate = directory.join(numbered(name, number));
         match temporary.persist_noclobber(&candidate) {
@@ -888,7 +963,10 @@ mod tests {
     #[test]
     fn same_name_copies_are_numbered_not_overwritten() {
         let root = tempfile::tempdir().expect("tempdir");
-        let target = daily_folder(root.path(), Local::now().date_naive()).expect("target");
+        let target = Target::managed(root.path())
+            .unwrap()
+            .output_folder(Local::now().naive_local(), true)
+            .expect("target");
         fs::write(target.join("Rechnung_geschützt.pdf"), b"alt").expect("existing");
         let (staged, response) = stage(root.path(), "j1", "Rechnung_geschützt.pdf", b"neu");
         let save = StagedSave::from_response(&response, root.path()).expect("staging");
@@ -971,17 +1049,155 @@ mod tests {
     }
 
     #[test]
-    fn exports_share_a_local_day_without_needing_an_original_path() {
+    fn saves_share_the_day_but_never_their_files() {
         let root = tempfile::tempdir().expect("tempdir");
-        let app_data = root.path().join("app-data");
-        let day = NaiveDate::from_ymd_opt(2026, 3, 9).unwrap();
-        let first = daily_folder(&app_data, day).unwrap();
-        assert_eq!(first, app_data.join("Exports").join("unname 2026-03-09"));
-        assert!(first.is_dir());
-        assert_eq!(daily_folder(&app_data, day).unwrap(), first);
-        let next = daily_folder(&app_data, day.succ_opt().unwrap()).unwrap();
-        assert_ne!(first, next);
-        assert!(first.is_dir() && next.is_dir());
+        let target = Target::managed(root.path()).unwrap();
+        let now: NaiveDateTime = "2026-03-09T16:23:40".parse().unwrap();
+        let day = root.path().join("Exports").join("unname 2026-03-09");
+        fs::create_dir(&day).unwrap();
+        fs::write(day.join("legacy.txt"), b"legacy").unwrap();
+        let first = target.output_folder(now, true).unwrap();
+        assert_eq!(first, day.join("16-23-40"));
+        fs::write(first.join("a.txt"), b"first").unwrap();
+        fs::write(first.join("b.txt"), b"second").unwrap();
+
+        let again = target.output_folder(now, true).unwrap();
+        assert_eq!(again, day.join("16-23-40 (2)"));
+        assert_eq!(save_parent(&again), Some(day.as_path()));
+        assert_eq!(save_parent(&day), None);
+        assert_eq!(fs::read_dir(&again).unwrap().count(), 0);
+        fs::write(again.join("a.txt"), b"another").unwrap();
+        assert_eq!(fs::read(first.join("a.txt")).unwrap(), b"first");
+        assert_eq!(fs::read(day.join("legacy.txt")).unwrap(), b"legacy");
+        let next = target
+            .output_folder(now + chrono::Days::new(1), true)
+            .unwrap();
+        assert_eq!(
+            next,
+            target.parent.join("unname 2026-03-10").join("16-23-40")
+        );
+    }
+
+    #[test]
+    fn selected_folder_is_a_parent_even_on_repeated_saves() {
+        let root = tempfile::tempdir().unwrap();
+        let target = Target {
+            parent: root.path().to_owned(),
+            bookmark: Some(root.path().to_owned()),
+        };
+        let now: NaiveDateTime = "2026-03-09T16:23:40".parse().unwrap();
+        assert_eq!(target.output_folder(now, false).unwrap(), root.path());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
+        let first = target.output_folder(now, true).unwrap();
+        let second = target.output_folder(now, true).unwrap();
+        assert_eq!(first, root.path().join("unname 2026-03-09 16-23-40"));
+        assert_eq!(second, root.path().join("unname 2026-03-09 16-23-40 (2)"));
+        assert_eq!(save_parent(&first), Some(root.path()));
+        assert_eq!(save_parent(&second), Some(root.path()));
+        assert_eq!(save_parent(&root.path().join("Kunden")), None);
+        assert_eq!(fs::read_dir(&first).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn concurrent_saves_reserve_distinct_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let target = Target::managed(root.path()).unwrap();
+        let now = Local::now().naive_local();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| target.output_folder(now, true).unwrap());
+            let second = scope.spawn(|| target.output_folder(now, true).unwrap());
+            assert_ne!(first.join().unwrap(), second.join().unwrap());
+        });
+    }
+
+    #[test]
+    fn a_batch_reports_its_own_folder_and_a_failed_repeat_leaves_it_intact() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        // Stand in for the two local sidecar responses. Capture the paths the
+        // shell submits for history before accepting or rejecting the save.
+        fn respond(listener: &TcpListener, status: u16, body: Value) -> Value {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut length = 0;
+            for line in reader.by_ref().lines() {
+                let line = line.unwrap();
+                if line.is_empty() {
+                    break;
+                }
+                if let Some(size) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = size.trim().parse().unwrap();
+                }
+            }
+            let mut request = vec![0; length];
+            reader.read_exact(&mut request).unwrap();
+            let body = body.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            serde_json::from_slice(&request).unwrap()
+        }
+
+        let root = tempfile::tempdir().unwrap();
+        let dirs = SidecarRuntimeDirectories::prepare(root.path(), root.path()).unwrap();
+        let target = Target::managed(root.path()).unwrap();
+        let run = |status| {
+            let (_, mut staged) = stage(dirs.job_temp(), "j1", "a.txt", b"one");
+            let (_, second) = stage(dirs.job_temp(), "j2", "b.txt", b"two");
+            staged["staged"]
+                .as_array_mut()
+                .unwrap()
+                .push(second["staged"][0].clone());
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let connection =
+                SidecarConnection::tcp(listener.local_addr().unwrap().port(), "test".into())
+                    .unwrap();
+            let server = std::thread::spawn(move || {
+                respond(&listener, 200, staged);
+                let reply = if status == 200 {
+                    json!({"id": "e1"})
+                } else {
+                    json!({"detail": {"code": "history_rejected"}})
+                };
+                respond(&listener, status, reply)
+            });
+            let result = tauri::async_runtime::block_on(save_into(
+                &connection,
+                &dirs,
+                &DiagnosticsLog::new(),
+                "e1",
+                &json!({}),
+                &target,
+                "protected",
+            ));
+            assert_eq!(result.is_ok(), status == 200);
+            if let Err(error) = &result {
+                assert_eq!(error.code, "history_rejected");
+            }
+            let history = server.join().unwrap();
+            if let Ok(saved) = result {
+                assert_eq!(saved["directory"], history["directory"]);
+            }
+            let directory = PathBuf::from(history["directory"].as_str().unwrap());
+            assert_eq!(
+                history["files"],
+                json!([
+                    {"file_id": "j1", "path": directory.join("a.txt")},
+                    {"file_id": "j2", "path": directory.join("b.txt")}
+                ])
+            );
+            directory
+        };
+        let first = run(200);
+        let failed = run(409);
+        assert_ne!(first, failed);
+        assert!(!failed.exists());
+        assert_eq!(fs::read(first.join("a.txt")).unwrap(), b"one");
+        assert_eq!(fs::read(first.join("b.txt")).unwrap(), b"two");
     }
 
     #[cfg(unix)]
@@ -990,7 +1206,19 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         std::os::unix::fs::symlink(outside.path(), root.path().join("Exports")).unwrap();
-        assert!(daily_folder(root.path(), Local::now().date_naive()).is_err());
+        assert!(Target::managed(root.path()).is_err());
+        let target = Target::managed(&root.path().join("data")).unwrap();
+        let now: NaiveDateTime = "2026-03-09T16:23:40".parse().unwrap();
+        let day = target.parent.join("unname 2026-03-09");
+        std::os::unix::fs::symlink(outside.path(), &day).unwrap();
+        assert!(target.output_folder(now, true).is_err());
+        fs::remove_file(&day).unwrap();
+        fs::create_dir(&day).unwrap();
+        std::os::unix::fs::symlink(outside.path(), day.join("16-23-40")).unwrap();
+        assert_eq!(
+            target.output_folder(now, true).unwrap(),
+            day.join("16-23-40 (2)")
+        );
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
     }
 
@@ -1007,16 +1235,16 @@ mod tests {
     fn sidecar_rejection_keeps_code_and_file() {
         let body = serde_json::to_vec(&json!({
             "detail": {
-                "code": "pdf_check_failed",
-                "message": "Entfernter Text ist weiterhin extrahierbar.",
+                "code": "export_failed",
+                "message": "Text-Export konnte nicht nachgeprueft werden.",
                 "file_id": "j1"
             }
         }))
         .expect("json");
 
-        let failure = rejection(&body, reqwest::StatusCode::SERVICE_UNAVAILABLE);
+        let failure = rejection(&body, reqwest::StatusCode::UNPROCESSABLE_ENTITY);
 
-        assert_eq!(failure.code, "pdf_check_failed");
+        assert_eq!(failure.code, "export_failed");
         assert_eq!(failure.file_id.as_deref(), Some("j1"));
         let plain = rejection(b"<html>", reqwest::StatusCode::BAD_GATEWAY);
         assert_eq!(plain.code, "save_failed");

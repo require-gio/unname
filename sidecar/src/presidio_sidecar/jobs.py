@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
@@ -36,6 +36,7 @@ from .extraction import (
     ExtractedDocument,
     ExtractionError,
     OcrUnavailableError,
+    TextSegment,
     UnsupportedDocumentError,
 )
 from .processing import ProcessingRequest, ProcessingResult
@@ -108,6 +109,7 @@ class AnalysisRunner(Protocol):
         text: str,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult: ...
 
 
@@ -1097,9 +1099,12 @@ class JobManager:
                 if record.cancelled:
                     return
             runner = record.analysis_runner or self.runner
+            document = record.extracted_document
             result = runner.analyze(
                 text,
                 progress=_JobProgress(self, record),
+                # Word boxes and table cells show values below their labels.
+                layout=document.segments if document is not None else (),
             )
             with record.lock:
                 if record.cancelled:

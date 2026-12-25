@@ -21,6 +21,7 @@ from presidio_sidecar.processing import (
     ReviewDecision,
     TextProcessor,
     UnknownEntityTypeError,
+    UnresolvedPolicy,
     finding_id,
 )
 from presidio_sidecar.residual_risk import ResidualRiskAnalyzer
@@ -183,14 +184,12 @@ def test_unknown_finding_type_fails_closed_before_any_output(
     [
         (ProcessingMode.TOKEN_DETERMINISTIC, Reversibility.VAULT, False),
         (ProcessingMode.SURROGATE, Reversibility.VAULT, False),
-        (ProcessingMode.ENCRYPT, Reversibility.KEY, False),
-        (ProcessingMode.HASH, Reversibility.NONE, False),
         (ProcessingMode.PLACEHOLDER, Reversibility.NONE, True),
         (ProcessingMode.MASK, Reversibility.NONE, True),
         (ProcessingMode.REMOVE, Reversibility.NONE, True),
     ],
 )
-def test_all_seven_modes_provide_operator_and_reversibility_facts(
+def test_all_five_modes_provide_operator_and_reversibility_facts(
     processor: TextProcessor,
     mode: ProcessingMode,
     expected_reversibility: Reversibility,
@@ -213,11 +212,6 @@ def test_all_seven_modes_provide_operator_and_reversibility_facts(
     elif mode is ProcessingMode.SURROGATE:
         assert replacement != text
         assert processor.vault.deanonymize_surrogates(replacement).text == text
-    elif mode is ProcessingMode.ENCRYPT:
-        assert re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", replacement)
-        assert processor.decrypt_encrypted_value(replacement) == text
-    elif mode is ProcessingMode.HASH:
-        assert re.fullmatch(r"[0-9a-f]{64}", replacement)
     elif mode is ProcessingMode.PLACEHOLDER:
         assert replacement == "[Name]"
     elif mode is ProcessingMode.MASK:
@@ -234,29 +228,6 @@ def test_all_seven_modes_provide_operator_and_reversibility_facts(
     notices = result.report.as_dict()["notices"]
     if mode is ProcessingMode.SURROGATE:
         assert "enthält Decknamen" in notices
-    if mode is ProcessingMode.HASH:
-        assert any("Pseudonymisierung" in notice for notice in notices)
-
-
-def test_hash_is_stable_but_remains_pseudonymization(
-    processor: TextProcessor,
-) -> None:
-    first_text = "Hans  Meier"
-    second_text = "HANS MEIER"
-    first = processor.apply(
-        first_text,
-        DetectionResult(confirmed=(_finding(first_text, first_text, "PERSON"),)),
-        ProcessingRequest(mode=ProcessingMode.HASH),
-    )
-    second = processor.apply(
-        second_text,
-        DetectionResult(confirmed=(_finding(second_text, second_text, "PERSON"),)),
-        ProcessingRequest(mode=ProcessingMode.HASH),
-    )
-
-    assert first.text == second.text
-    assert first.facts.has_nonreturning_pseudonyms is True
-    assert first.facts.only_anonymization_eligible_modes is False
 
 
 def test_token_without_reversible_vault_stores_no_mapping(
@@ -277,6 +248,9 @@ def test_token_without_reversible_vault_stores_no_mapping(
 
         assert result.facts.has_reversible_changes is False
         assert result.facts.has_nonreturning_pseudonyms is True
+        assert result.facts.only_anonymization_eligible_modes is False
+        notices = result.report.as_dict()["notices"]
+        assert any("Pseudonymisierung" in notice for notice in notices)
         assert not vault.mapping_path.exists()
     finally:
         vault.close()
@@ -409,6 +383,63 @@ def test_reject_and_unknown_review_id_are_handled_unambiguously(
                 decisions=(ReviewDecision("f_unbekannt", ReviewAction.ACCEPT),),
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("selected", "kept", "expected"),
+    [
+        # Recognized as a person, as a company, and a third time only by the search.
+        ({"PERSON"}, (), "[Name] | Weber | [Name] | Optiflow"),
+        ({"PERSON", "ORGANIZATION"}, (), "[Name] | [Firma] | [Name] | [Firma]"),
+        ({"ORGANIZATION"}, (), "Weber | [Firma] | [Firma] | [Firma]"),
+        # The decision of the user and a value that is masked nowhere stay as they are.
+        ({"ORGANIZATION"}, (2,), "Weber | [Firma] | Weber | [Firma]"),
+        ({"ORGANIZATION"}, (1,), "Weber | Weber | Weber | [Firma]"),
+        (set(), (), "Weber | Weber | Weber | Optiflow"),
+    ],
+)
+def test_repetition_is_masked_wherever_its_value_is(
+    processor: TextProcessor, selected: set[str], kept: tuple[int, ...], expected: str
+) -> None:
+    text = "Weber | Weber | Weber | Optiflow"
+    person, company = (
+        Finding(entity_type, start, start + 5, 0.9, FindingSource.NER, text="Weber")
+        for start, entity_type in ((0, "PERSON"), (8, "ORGANIZATION"))
+    )
+    other = _finding(text, "Optiflow", "ORGANIZATION")
+    repetition = Finding(
+        "PERSON", 16, 21, 0.35, FindingSource.SUSPICION, text="Weber", detector="exact_duplicate"
+    )
+    identifiers = (
+        finding_id(person, kind=FindingKind.CONFIRMED),
+        finding_id(company, kind=FindingKind.CONFIRMED),
+        finding_id(repetition, kind=FindingKind.SUSPICIOUS),
+        finding_id(other, kind=FindingKind.CONFIRMED),
+    )
+
+    result = processor.apply(
+        text,
+        DetectionResult(confirmed=(person, company, other), suspicious=(repetition,)),
+        ProcessingRequest(
+            mode=ProcessingMode.PLACEHOLDER,
+            overrides=ProtectionOverrides(
+                keep_plain=frozenset({"PERSON", "ORGANIZATION"} - selected),
+                force_handle=frozenset(selected),
+            ),
+            decisions=tuple(
+                ReviewDecision(identifiers[index], ReviewAction.REJECT) for index in kept
+            ),
+            unresolved=UnresolvedPolicy.MASK,
+        ),
+    )
+
+    assert result.text == expected
+    # What the review shows for a place is what has been applied to it.
+    assert {item.finding_id: item.entity_type for item in result.applied_findings} == {
+        identifier: {"[Name]": "PERSON", "[Firma]": "ORGANIZATION"}[shown]
+        for identifier, shown in zip(identifiers, expected.split(" | "), strict=True)
+        if shown.startswith("[")
+    }
 
 
 def test_finding_id_is_stable_and_contains_no_plain_value() -> None:

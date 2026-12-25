@@ -27,10 +27,9 @@ tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["time", "sync"] }
-# Plain HTTP only to loopback for the sidecar. TLS (rustls with built‑in Mozilla roots,
-# no system certificates) is needed just for the model download in `models.rs`:
-# only on user click, only to hosts of the selected source, only HTTPS.
-# Otherwise the shell does not communicate with the network.
+# External HTTPS is restricted to model transfers and GitHub release checks/downloads.
+ring = "0.17"
+semver = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # Language models are distributed as a Wheel (ZIP); the same package is used for devices without
 # internet. Only files listed in the manifest are extracted.
@@ -54,6 +53,7 @@ objc2-foundation = { version = "0.3.2", features = [
     "NSFileCoordinator",
     "NSFileManager",
     "NSFilePresenter",
+    "NSPathUtilities",
     "NSObject",
     "NSProcessInfo",
     "NSString",

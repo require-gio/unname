@@ -39,7 +39,7 @@ from .resources import BundledAssetError, initialize_runtime, ocr_missing_reason
 #: created anew for each analysis so that countries and terms from the
 #: settings take effect immediately. That amounted to about 25 lines per
 #: document.
-QUIET_LOGGERS = ("presidio-analyzer", "presidio-anonymizer")
+QUIET_LOGGERS = ("presidio-analyzer",)
 
 
 def configure_logging() -> None:

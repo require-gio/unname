@@ -149,6 +149,12 @@ def docx_unit_segments(document: ExtractedDocument) -> list[Any]:
     return [segment for segment in document.segments if segment.kind in _DOCX_UNIT_KINDS]
 
 
+def docx_unit_texts(document: ExtractedDocument) -> list[str]:
+    """The texts of the paragraphs as the review shows them."""
+
+    return [document.text[item.start : item.end] for item in docx_unit_segments(document)]
+
+
 def _flow_layout(job_id: str, document: ExtractedDocument) -> dict[str, Any]:
     from .docx_preview import anchor_name
 
@@ -450,5 +456,6 @@ __all__ = [
     "Utf16Offsets",
     "build_layout",
     "docx_unit_segments",
+    "docx_unit_texts",
     "page_scales",
 ]

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tabs } from 'bits-ui';
 	import HistoryBackLink from '#lib/features/history/HistoryBackLink.svelte';
 	import { isTauri } from '@tauri-apps/api/core';
 	import { goto } from '$app/navigation';
@@ -9,14 +10,11 @@
 	import {
 		reportFileName,
 		savedNum,
-		savedLines,
 		methodText,
 		folderShort,
-		lastFolder,
 		returnPath,
 		sinceTheSaveChanged,
 		savings,
-		summary,
 		type Saving
 	} from '#lib/saved/saved.js';
 	import { fetchEntryReport } from '#lib/sidecar/api-v2.js';
@@ -25,54 +23,52 @@
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { saveTextFile } from '#lib/sidecar/save.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
-	import { t } from '#lib/state/i18n.svelte.js';
+	import { i18n, t } from '#lib/state/i18n.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
-	import FileRow from '#lib/ui/FileRow.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
-	import MaskLabel from '#lib/ui/MaskLabel.svelte';
 	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import RestoreCard from './RestoreCard.svelte';
 	import { openSavedFolder } from './open-folder.js';
+	import SavedFiles from './SavedFiles.svelte';
 
-	/**
-	 * Board “4 · Saved”: shows where the entry was stored, the files with
-	 * labels, the decision made, and the “Save report” action. Below that
-	 * are the available actions: restore (if reversible) or an explanation
-	 * why restoration is not possible.
-	 *
-	 * “Edit again” jumps straight to the review step. The draft keeps the
-	 * original, extraction and detection data across restarts. Only legacy
-	 * items or unreadable copies need the original re-imported; the shell
-	 * handles that first.
-	 *
-	 * A saved entry is a draft with exports. The latest save appears at the
-	 * top, earlier saves follow—each with its folder and report. If work has
-	 * continued since the last save, a notice indicates that.
-	 */
 	let { entry }: { entry: Entry } = $props();
 
 	const view = entryViewModel;
 	const all = $derived(savings(entry));
 	const last = $derived(all[0] ?? null);
 	const earlier = $derived(all.slice(1));
-	const lines = $derived(last ? savedLines(last, t, entry) : []);
-	const editByFile = $derived(lines.length > 1 || (entry.files?.length ?? 0) > 1);
 	const num = $derived(last ? savedNum(last) : 0);
-	const [total, ...decisions] = $derived(last ? summary(last, t) : []);
-	const weg = $derived(returnPath(entry));
-	const folder = $derived(lastFolder(entry));
+	const mode = $derived(returnPath(entry));
 	const changed = $derived(sinceTheSaveChanged(entry));
+	const count = $derived(t('saved.title', { n: num }));
+	const savedAt = $derived.by(() => {
+		if (!last?.time || !num) return count;
+		const date = new Date(last.time);
+		if (!Number.isFinite(date.valueOf())) return count;
+		const locale = i18n.language === 'de' ? 'de-AT' : 'en-GB';
+		const files = t('historyList.files', { n: num });
+		const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+		if (date.toDateString() === new Date().toDateString()) return t('saved.today', { files, time });
+		const day = date.toLocaleDateString(locale, {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric'
+		});
+		return t('saved.on', { files, day, time });
+	});
 	let reportRunning = $state<string | null>(null);
-	let bearbeitet = $state(false);
-	let zieht = $state(false);
-
-	const reviewTarget = (number?: number) =>
-		`${resolve('/(app)/entry/[id]/review', { id: entry.id })}${number ? `?file=${number}` : ''}`;
+	let editing = $state(false);
+	let dragging = $state(false);
+	let tab = $state('files');
+	let answer = $state('');
+	const tabClass =
+		'inline-flex items-center gap-2 -mb-px border-b-2 border-transparent px-1 py-3.5 text-lead font-semibold text-muted hover:text-ink aria-selected:text-link aria-selected:border-link @max-[28rem]:text-label';
+	const reviewTarget = $derived(resolve('/(app)/entry/[id]/review', { id: entry.id }));
 
 	async function editAgain(): Promise<void> {
-		if (bearbeitet) return;
-		bearbeitet = true;
+		if (editing) return;
+		editing = true;
 		try {
 			if (view.filesNeedingOriginal.length > 0) {
 				const result = await view.reimportOriginals(t('saved.dialog.originals'));
@@ -86,11 +82,11 @@
 					}
 				}
 			}
-			await goto(reviewTarget());
+			await goto(reviewTarget);
 		} catch {
 			toast.error(t('saved.newImportError'));
 		} finally {
-			bearbeitet = false;
+			editing = false;
 		}
 	}
 
@@ -124,12 +120,13 @@
 
 	const backTarget = $derived(resolve('/(app)/entry/[id]/restore', { id: entry.id }));
 
-	function restore(answer: string): void {
-		void goto(backTarget, { state: { answer } });
+	function restore(reply: string): void {
+		void goto(backTarget, { state: { answer: reply } });
 	}
 
-	/** A KI file – selected or dropped onto the window. */
+	/** File selected in the dialog or dropped onto the window. */
 	function restoreFile(file: Selection): void {
+		if (mode !== 'restore' || tab !== 'restore' || !sidecarGate.mayUpload) return;
 		void goto(backTarget, { state: { file } });
 	}
 
@@ -142,195 +139,178 @@
 		}
 	}
 
-	// In reversible mode the card also accepts a KI file dropped onto the window.
+	// File drops on the reviewed files tab must never initiate a restoration.
 	$effect(() => {
-		if (weg !== 'restore' || !isTauri()) return;
-		const abmelden = listenDropzone({
-			ziehen: (active) => (zieht = active),
+		if (mode !== 'restore' || tab !== 'restore' || !sidecarGate.mayUpload || !isTauri()) return;
+		const unlisten = listenDropzone({
+			ziehen: (active) => (dragging = active),
 			abgelegt: restoreFile
 		});
-		return () => void abmelden.then((ab) => ab());
+		return () => {
+			dragging = false;
+			void unlisten.then((stop) => stop());
+		};
 	});
 </script>
 
-<div class="mx-auto flex max-w-[960px] flex-col gap-5 px-8 pt-16 pb-10">
-	<HistoryBackLink class="-mb-2" />
-	<Card as="section" radius="xl" gap="none" class="@container" aria-labelledby="saved-title">
-		<header class="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-			<div class="flex min-w-0 flex-[1_1_19rem] items-center gap-3">
-				<span
-					aria-hidden="true"
-					class="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-green-1 text-green-ink"
-				>
-					<Icon name="haken" size={21} strokeWidth={2.5} />
-				</span>
-				<div class="flex min-w-0 flex-col gap-1">
-					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-						<h1 id="saved-title" class="text-heading font-semibold tracking-[-0.015em]">
-							{t('saved.title', { n: num })}
-						</h1>
-						{#if last?.time && earlier.length > 0}
-							<time datetime={last.time} class="text-meta text-subtle">
-								{t('saved.last', { time: timePoint(new Date(last.time)) })}
-							</time>
-						{/if}
-					</div>
-					{#if folder}
-						<span class="truncate text-label text-muted" title={folder}>
-							{t('saved.in')}
-							{folderShort(folder)}
-						</span>
-					{/if}
-				</div>
-			</div>
-			<div
-				class="flex flex-wrap gap-2 @max-[50rem]:flex-col"
-				{@attach coachmark(1, 'help.saved.originals')}
-			>
-				<Button size="sm" busy={bearbeitet || view.rereads} onclick={editAgain}>
-					{t('saved.again')}
-				</Button>
-				{#if folder}
-					<Button variant="primary" size="sm" icon="folder" onclick={() => openSavedFolder(folder)}>
-						{t('saved.openFolder')}
-					</Button>
-				{/if}
-			</div>
-		</header>
-
-		{#if changed}
-			<p
-				role="note"
-				class="mx-6 mb-4 flex items-start gap-2 rounded-md border border-amber-line bg-amber-1 px-4 py-3 text-label text-amber-ink"
-			>
-				<Icon name="info" size={15} class="mt-0.5 shrink-0" />
-				<span
-					><span class="block font-semibold">{t('saved.sinceSaving')}</span>
-					{t('saved.sinceSaving.text')}</span
-				>
-			</p>
-		{/if}
-
-		<ul aria-label={t('saved.list')} class="mx-6 flex flex-col border-t border-line">
-			{#each lines as line (line.id)}
-				<FileRow
-					name={line.name}
-					meta={line.meta}
-					wrapName
-					class="gap-x-4 gap-y-2 px-1 py-3.5 last:border-0"
-				>
-					{#snippet right()}
-						<div
-							class="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden @max-2xl:ml-12 @max-2xl:basis-full"
-						>
-							{#if line.label}
-								<MaskLabel
-									label={line.label}
-									inventedNames={line.inventedNames}
-									class="self-center"
-								/>
-							{/if}
-							{#if line.number > 0 && editByFile}
-								<Button href={reviewTarget(line.number)} variant="link" size="sm">
-									{t('common.edit')}
-								</Button>
-							{/if}
-						</div>
-					{/snippet}
-				</FileRow>
-			{/each}
-		</ul>
-
-		<footer
-			class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-b-xl border-t border-line bg-surface-2 px-6 py-3.5"
+{#snippet files()}
+	{#if changed}
+		<p
+			role="note"
+			class="mb-4 flex items-start gap-2 rounded-md border border-amber-line bg-amber-1 px-4 py-3 text-label text-amber-ink"
 		>
-			<p class="min-w-0 flex-[1_1_18rem] text-label text-pretty text-muted">
-				<span class="font-medium text-ink-2">{total}</span>{#if decisions.length}, {decisions.join(
-						', '
-					)}{/if}
-			</p>
-			<Button
-				variant="link"
-				size="sm"
-				icon="save"
-				busy={reportRunning === reportKey(last)}
-				disabled={!sidecarGate.mayRead}
-				onclick={() => saveReport()}
+			<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+			<span
+				><span class="block font-semibold">{t('saved.sinceSaving')}</span>
+				{t('saved.sinceSaving.text')}</span
 			>
-				{t('saved.report')}
-			</Button>
-		</footer>
-	</Card>
+		</p>
+	{/if}
+	{#if last}
+		<SavedFiles
+			{entry}
+			saving={last}
+			reportBusy={reportRunning === reportKey(last)}
+			onreport={() => saveReport()}
+			showHelp={tab === 'files'}
+		/>
+	{/if}
 
 	{#if earlier.length > 0}
-		<Card as="section" radius="xl" gap="lg" aria-labelledby="saved-earlier">
-			<h2 id="saved-earlier" class="text-title font-semibold">
-				{t('saved.earlier')}
-			</h2>
-			<ul class="flex flex-col border-t border-line-soft">
-				{#each earlier as saving (saving.id)}
-					<li
-						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line-soft py-3 last:border-b-0"
-					>
-						<div class="flex min-w-0 flex-col gap-0.5">
-							<span class="text-ui text-ink">{savingMeta(saving)}</span>
-							{#if saving.folder}
-								<span class="truncate font-mono text-caption text-muted" title={saving.folder}
-									>{folderShort(saving.folder)}</span
-								>
-							{/if}
-						</div>
-						<div class="flex flex-wrap gap-2">
-							{#if saving.folder}
+		<details class="group mt-5 short:mt-3">
+			<summary
+				id="saved-earlier"
+				class="inline-flex cursor-pointer list-none items-center gap-2 rounded-sm py-1.5 font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden"
+			>
+				<Icon name="history" size={17} />{t('saved.earlier')}<Icon
+					name="aufklappen"
+					size={14}
+					class="group-open:rotate-180"
+				/>
+			</summary>
+			<section aria-labelledby="saved-earlier">
+				<ul class="flex flex-col border-t border-line-soft">
+					{#each earlier as saving (saving.id)}
+						<li
+							class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line-soft py-3 last:border-b-0"
+						>
+							<div class="flex min-w-0 flex-col gap-0.5">
+								<span class="text-ui text-ink">{savingMeta(saving)}</span>
+								{#if saving.folder}
+									<span class="truncate font-mono text-caption text-muted" title={saving.folder}
+										>{folderShort(saving.folder)}</span
+									>
+								{/if}
+							</div>
+							<div class="flex flex-wrap gap-2">
+								{#if saving.folder}
+									<Button
+										variant="link"
+										size="sm"
+										icon="folder"
+										onclick={() => openSavedFolder(saving.folder)}
+									>
+										{t('saved.openFolder.short')}
+									</Button>
+								{/if}
 								<Button
 									variant="link"
 									size="sm"
-									icon="folder"
-									onclick={() => openSavedFolder(saving.folder)}
+									busy={reportRunning === reportKey(saving)}
+									disabled={!sidecarGate.mayRead}
+									onclick={() => saveReport(saving)}
 								>
-									{t('saved.openFolder.short')}
+									{t('saved.report.short')}
 								</Button>
-							{/if}
-							<Button
-								variant="link"
-								size="sm"
-								busy={reportRunning === reportKey(saving)}
-								disabled={!sidecarGate.mayRead}
-								onclick={() => saveReport(saving)}
-							>
-								{t('saved.report.short')}
-							</Button>
-						</div>
-					</li>
-				{/each}
-			</ul>
-		</Card>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		</details>
 	{/if}
+{/snippet}
 
-	{#if weg === 'restore'}
-		<RestoreCard
-			locked={!sidecarGate.mayRead}
-			fileLocked={!sidecarGate.mayUpload}
-			{zieht}
-			onrestore={restore}
-			onpickfile={selectFile}
-		/>
+<section
+	aria-labelledby="saved-title"
+	class="@container mx-auto max-w-[976px] px-8 pt-11 pb-10 short:pt-6"
+>
+	<HistoryBackLink fallback class="min-h-6 text-ui text-muted hover:text-ink" />
+	<header class="mt-5.5 mb-6 flex items-center gap-4 short:my-4">
+		<span
+			aria-hidden="true"
+			class="inline-flex size-12.5 shrink-0 items-center justify-center rounded-full border border-green-2 bg-green-1 text-green-ink"
+		>
+			<Icon name="haken" size={27} strokeWidth={2.5} />
+		</span>
+		<div class="min-w-0">
+			<h1
+				id="saved-title"
+				class="text-[30px] leading-tight font-semibold tracking-[-0.03em] @max-[35rem]:text-heading"
+			>
+				{t('saved.complete')}
+			</h1>
+			<p class="mt-1 text-muted">
+				{#if last?.time}<time datetime={last.time}>{savedAt}</time>{:else}{count}{/if}
+			</p>
+		</div>
+		<div class="ml-auto" {@attach coachmark(1, 'help.saved.originals')}>
+			<Button
+				size="sm"
+				icon="rename"
+				class="h-8.5 border-line bg-transparent text-ui text-ink-2"
+				busy={editing || view.rereads}
+				onclick={editAgain}
+			>
+				{t('saved.again')}
+			</Button>
+		</div>
+	</header>
+
+	{#if mode === 'restore'}
+		<Tabs.Root bind:value={tab}>
+			<Tabs.List
+				aria-label={t('saved.complete')}
+				class="mb-6 flex gap-7 border-b border-line @max-[32rem]:gap-3 short:mb-4.5"
+			>
+				<Tabs.Trigger value="files" class={tabClass}
+					><Icon name="files" size={18} />{t('saved.filesTab')}</Tabs.Trigger
+				>
+				<Tabs.Trigger value="restore" class={tabClass}
+					><Icon name="restoreReply" size={18} />{t('saved.restoreTab')}</Tabs.Trigger
+				>
+			</Tabs.List>
+			<Tabs.Content value="files">{@render files()}</Tabs.Content>
+			<Tabs.Content value="restore">
+				{#if tab === 'restore'}
+					<RestoreCard
+						bind:answer
+						locked={!sidecarGate.mayRead}
+						fileLocked={!sidecarGate.mayUpload}
+						{dragging}
+						onrestore={restore}
+						onpickfile={selectFile}
+					/>
+				{/if}
+			</Tabs.Content>
+		</Tabs.Root>
 	{:else}
-		<Card as="section" radius="xl" gap="lg" class="flex-row gap-3.5" aria-labelledby="final">
+		{@render files()}
+		<Card as="section" radius="xl" gap="lg" class="mt-5 flex-row gap-3.5" aria-labelledby="final">
 			<span
 				aria-hidden="true"
 				class="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-chip text-muted"
 			>
-				<Icon name={weg === 'level3' ? 'lockFull' : 'lock'} size={17} />
+				<Icon name={mode === 'level3' ? 'lockFull' : 'lock'} size={17} />
 			</span>
 			<div class="flex flex-col gap-1">
 				<h2 id="final" class="text-title font-semibold">
-					{t(weg === 'level3' ? 'final.level3.title' : 'final.irreversible.title')}
+					{t(mode === 'level3' ? 'final.level3.title' : 'final.irreversible.title')}
 				</h2>
 				<p class="text-pretty text-muted">
-					{t(weg === 'level3' ? 'final.level3.text' : 'final.irreversible.text')}
+					{t(mode === 'level3' ? 'final.level3.text' : 'final.irreversible.text')}
 				</p>
 			</div>
 		</Card>
 	{/if}
-</div>
+</section>

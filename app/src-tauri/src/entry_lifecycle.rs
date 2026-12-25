@@ -16,11 +16,15 @@ enum Request {
 struct Guard {
     ready: bool,
     allowed: bool,
+    installing: bool,
     pending: Option<Request>,
 }
 
 impl Guard {
     fn begin(&mut self, request: Request) -> Option<bool> {
+        if self.installing {
+            return Some(false);
+        }
         if !self.ready || self.allowed {
             return None;
         }
@@ -41,6 +45,25 @@ impl Guard {
 
 #[derive(Default)]
 pub struct EntryLifecycle(Mutex<Guard>);
+
+impl EntryLifecycle {
+    /// While swapping the app bundle, neither closing the last window nor quitting
+    /// should race the installer. The UI has already flushed the active entry.
+    pub fn start_install(&self) -> bool {
+        let mut guard = self.0.lock().expect("entry lifecycle lock");
+        if guard.pending.is_some() || guard.allowed || guard.installing {
+            return false;
+        }
+        guard.installing = true;
+        true
+    }
+
+    pub fn finish_install(&self, success: bool) {
+        let mut guard = self.0.lock().expect("entry lifecycle lock");
+        guard.installing = false;
+        guard.allowed = success;
+    }
+}
 
 fn begin(app: &AppHandle, request: Request) -> bool {
     let state = app.state::<EntryLifecycle>();
@@ -100,6 +123,23 @@ pub fn finish_entry_flush(app: AppHandle, success: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_install_resumes_the_normal_close_guard() {
+        let state = EntryLifecycle::default();
+        state.0.lock().unwrap().ready = true;
+        assert!(state.start_install());
+        assert_eq!(
+            state.0.lock().unwrap().begin(Request::Exit(None)),
+            Some(false)
+        );
+        state.finish_install(false);
+        assert_eq!(
+            state.0.lock().unwrap().begin(Request::Exit(None)),
+            Some(true)
+        );
+        assert!(!state.start_install());
+    }
 
     #[test]
     fn exit_waits_for_flush_and_overrides_a_pending_window_close() {

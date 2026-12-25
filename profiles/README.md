@@ -70,10 +70,10 @@ Phone regions, entity-specific thresholds and the profile-bound suspicion word
 list are applied per job. Unsupported execution variants are rejected in a
 controlled way instead of silently falling back to global defaults.
 
-For CSV, `structured_data: presidio_structured` uses the local
-`presidio-structured` reader for a tabular view. The actual hit pipeline also
-works on the offset-faithful raw text, so review spans and format-faithful
-export point exactly back at the source file.
+For CSV, `structured_data: strict` refuses a file on import if its cells cannot be
+assigned to columns reliably, for example after an unclosed quote. `direct` skips
+this check. Detection always works on the offset-faithful raw text, so review
+spans and format-faithful export point exactly back at the source file.
 
 ## Usage in the sidecar
 
@@ -102,7 +102,7 @@ questions are masked on save ("when in doubt, mask", spec 9.3).
 
 - `mode.default` must be contained in `mode.allowed`.
 - With `user_selectable: false`, `allowed` may only contain the default mode.
-- Policies accept only the seven processing modes or `inherit`.
+- Policies accept only the five processing modes or `inherit`.
 - `vault.reversible` and `vault.persist_mapping` are set together.
 - Profiles with PDF input must enable `export.pdf_render_check`.
 - `export.preserve_original` is always `true`.

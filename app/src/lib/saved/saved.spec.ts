@@ -7,10 +7,10 @@ import {
 	needingOriginal,
 	outputNotices,
 	reportFileName,
-	confirmationKey,
 	labelFrom,
 	savedNum,
 	savedLines,
+	lastFolder,
 	lastSaving,
 	methodText,
 	folderShort,
@@ -94,18 +94,38 @@ describe('Saved view', () => {
 
 	it('shows protected copies with label and the file without a copy', () => {
 		const lines = savedLines(saved, t);
-		expect(lines.map((line) => [line.name, line.meta, line.label, line.number])).toEqual([
-			['Rechnung_geschützt.pdf', '13 Stellen maskiert', 'reversible', 1],
+		expect(
+			lines.map((line) => [line.name, line.masked, line.meta, line.label, line.number])
+		).toEqual([
+			['Rechnung_geschützt.pdf', 13, '', 'reversible', 1],
 			[
 				'Vollmacht_Scan_geschützt.txt',
-				'6 Stellen maskiert, Als Text gespeichert – Code im Bild nicht sicher lesbar',
+				6,
+				'Als Text gespeichert – Code im Bild nicht sicher lesbar',
 				'reversible',
 				2
 			],
-			['Notiz.txt', 'Keine Stelle zu maskieren – keine Kopie nötig', null, 3]
+			['Notiz.txt', 0, 'Keine Stelle zu maskieren – keine Kopie nötig', null, 3]
 		]);
 		expect(lines[1].inventedNames).toBe(true);
 		expect(savedNum(saved)).toBe(2);
+	});
+
+	it('only enables masked outputs with a recorded path and verification data', () => {
+		const checked = output({ sha256: 'b'.repeat(64), size_bytes: 42 });
+		const path = { output_path: 'C:\\Exports\\Rechnung_geschützt (3).pdf', pages: 2 };
+		const lines = savedLines(
+			entry([
+				file('a', 'Rechnung.pdf', checked, path),
+				file('b', 'Rechnung.pdf', checked),
+				file('c', 'Rechnung.pdf', output(), path),
+				file('d', 'Notiz.txt', { ...checked, status: 'unchanged' }, path)
+			]),
+			t
+		);
+		expect(lines.map((line) => line.canAccess)).toEqual([true, false, false, false]);
+		expect(lines[0]).toMatchObject({ name: 'Rechnung_geschützt (3).pdf', pages: 2 });
+		expect(lines[3]).toMatchObject({ name: 'Notiz.txt', label: null });
 	});
 
 	it('aggregates positions and decisions by origin', () => {
@@ -229,7 +249,7 @@ describe('Export history (draft AS3)', () => {
 						name: 'Rechnung.pdf',
 						format: 'pdf',
 						path: '/Daten/neu/Rechnung_geschützt (2).pdf',
-						output: output({ name: 'Rechnung_geschützt (2).pdf', masked: 9 })
+						output: output({ masked: 9, sha256: 'a'.repeat(64), size_bytes: 123 })
 					}
 				]
 			}
@@ -242,7 +262,8 @@ describe('Export history (draft AS3)', () => {
 		expect(last.folder).toBe('/Daten/neu');
 		expect(savedLines(last, t, history)[0]).toMatchObject({
 			number: 1,
-			name: 'Rechnung_geschützt (2).pdf'
+			name: 'Rechnung_geschützt (2).pdf',
+			canAccess: true
 		});
 		expect(summary(savings(history)[1], t)[0]).toBe('20 Stellen maskiert');
 		expect(savedNum(history)).toBe(1);
@@ -253,6 +274,23 @@ describe('Export history (draft AS3)', () => {
 		expect(savings(alt)).toHaveLength(1);
 		expect(savings(alt)[0]).toMatchObject({ id: null, folder: alt.output_dir });
 		expect(savings(entry([file('j-1', 'a.pdf', null)]))).toEqual([]);
+	});
+
+	it('never offers an unrelated parent when no masked copies were saved', () => {
+		const unchanged = output({ status: 'unchanged', name: null, masked: 0 });
+		const legacy = entry([file('j-1', 'a.pdf', unchanged)]);
+		expect(lastFolder(legacy)).toBeNull();
+		expect(lastSaving(legacy).folder).toBeNull();
+		const last = history.exports![1];
+		const current = {
+			...history,
+			exports: [
+				history.exports![0],
+				{ ...last, files: [{ ...last.files![0], output: unchanged, path: null }] }
+			]
+		};
+		expect(lastFolder(current)).toBeNull();
+		expect(savings(current).map((save) => save.folder)).toEqual([null, '/Daten/alt']);
 	});
 
 	it('provides restore while a save was reversible', () => {
@@ -267,11 +305,7 @@ describe('Export history (draft AS3)', () => {
 		expect(sinceTheSaveChanged({ draft_revision: 4, saved_revision: null })).toBe(false);
 	});
 
-	it('ties confirmation to method and style like the sidecar', () => {
-		expect(confirmationKey(anonymous)).toBe('irreversible:placeholder:anonymous');
-		expect(confirmationKey({ ...anonymous, style: 'mask', anonymize: false })).toBe(
-			'irreversible:mask:-'
-		);
+	it('describes the masking method and style of each export', () => {
 		expect(methodText(anonymous, t)).toBe('Absolute Anonymisierung');
 		expect(methodText(pseudonym, t)).toBe('Pseudonymisierung (Erfundene Namen)');
 	});
@@ -362,5 +396,22 @@ describe('entry report', () => {
 		// Older entries only have the legacy label "Text from image".
 		expect(outputNotices(output({ from_scan: true }), t)).toEqual(['Text aus dem Bild']);
 		expect(outputNotices(output(), t)).toEqual([]);
+	});
+
+	it('says when a file could not be edited in its own format', () => {
+		expect(outputNotices(output({ saved_as_text: true }), t)).toEqual([
+			'Als Text gespeichert – im Originalformat nicht sicher möglich'
+		]);
+		// The reason is more precise if OCR could not read a code.
+		expect(outputNotices(output({ saved_as_text: true, readback_failed: true }), t)).toEqual([
+			'Als Text gespeichert – Code im Bild nicht sicher lesbar'
+		]);
+		expect(outputNotices(output({ picture_pages: 1 }), t)).toEqual([
+			'Eine Seite als Bild gespeichert'
+		]);
+		expect(outputNotices(output({ picture_pages: 3, blackened_codes: 2 }), t)).toEqual([
+			'3 Seiten als Bild gespeichert',
+			'2 nicht lesbare Codes geschwärzt'
+		]);
 	});
 });

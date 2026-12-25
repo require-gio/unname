@@ -61,6 +61,16 @@ jobs:
         with:
           node-version: 24
 
+      - name: Validate update verification key before building
+        if: github.event_name == 'push'
+        env:
+          UNNAME_UPDATE_PUBLIC_KEY: ${{ vars.UNNAME_UPDATE_PUBLIC_KEY }}
+        run: |
+          if ! [[ "$UNNAME_UPDATE_PUBLIC_KEY" =~ ^[a-zA-Z0-9+/]{43}=$ ]]; then
+            echo "::error::Set the UNNAME_UPDATE_PUBLIC_KEY repository variable (docs/releasing.md)."
+            exit 1
+          fi
+
       - name: Find the merged release PR
         id: pr
         if: github.event_name == 'push'
@@ -117,6 +127,7 @@ jobs:
     timeout-minutes: 120
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      UNNAME_UPDATE_PUBLIC_KEY: ${{ vars.UNNAME_UPDATE_PUBLIC_KEY }}
       # Release packages carry no models (first-run setup downloads them), so they
       # use their own trust entries: macOS needs none, Windows only Tesseract.
       PRESIDIO_ASSET_TRUST_LOCK: ${{ github.workspace }}/sidecar/packaging/bundle-inputs.lock.json
@@ -245,6 +256,17 @@ jobs:
           echo "app=$app_bundle/Contents/MacOS/unname" >> "$GITHUB_OUTPUT"
           echo "sidecar=$sidecar" >> "$GITHUB_OUTPUT"
 
+      - name: Archive the tested Mac bundle for in-app updates
+        if: matrix.os == 'macos'
+        run: |
+          app="${{ steps.dmg.outputs.app }}"
+          bundle="${app%/Contents/MacOS/unname}"
+          helper="$bundle/Contents/XPCServices/org.unname.desktop.install.xpc/Contents"
+          test -x "$helper/MacOS/unname-install"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UpdatePublicKey' "$helper/Info.plist")" = "$UNNAME_UPDATE_PUBLIC_KEY"
+          codesign --verify --deep --strict "$bundle"
+          ditto -c -k --keepParent "$bundle" "dist/unname-$VERSION-macos-arm64.zip"
+
       - name: Run the app from the DMG
         if: matrix.os == 'macos'
         timeout-minutes: 10
@@ -338,6 +360,16 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Sign update packages
+        env:
+          UNNAME_UPDATE_PRIVATE_KEY: ${{ secrets.UNNAME_UPDATE_PRIVATE_KEY }}
+          UNNAME_UPDATE_PUBLIC_KEY: ${{ vars.UNNAME_UPDATE_PUBLIC_KEY }}
+        run: node scripts/release/sign-updates.mjs
 
       - name: Write checksums
         working-directory: dist

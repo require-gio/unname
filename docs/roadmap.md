@@ -28,7 +28,7 @@ for each is under `external_check` in
 
 | Criterion | What is to do |
 |---|---|
-| **A-12** network capture | Start a signed package with an empty network cache and capture all non-loopback interfaces before starting (`sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1" -w run.pcapng`). Run 1: drop documents, review, save, restore an AI answer, open settings, quit. Run 2: also download a language pack. Then analyze which processes talk to which targets and file the result under `acceptance/`. |
+| **A-12** network capture | Start a signed package with an empty network cache and capture all non-loopback interfaces before starting (`sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1" -w run.pcapng`). Run 1: drop documents, review, save, restore an AI answer, open settings, quit. Run 2: also download a language pack. In runs 3 and 4, test a manual app update and an opted-in check at launch. Then analyze which processes talk to which targets and file the result under `acceptance/`. |
 | **A-14** limit device | Run `package-smoke.yml` on the runner above, then repeat the reference flow by hand (first-run setup with a real download, review a PDF, a scan and a text file, save, restore) and run `uv run --project sidecar python scripts/performance.py --output acceptance/leistung-grenzgeraet.json` there. |
 | **A-22** real corpus | At least 200 real documents per area of use, pseudonymized beforehand, imported with `scripts/quality/import_real.py` (procedure in [testdata/quality/README.md](../testdata/quality/README.md)), then measured locally with `scripts/quality/gate.py` and `scripts/second_opinion/measure.py`. Only the content-free report goes into the repository. The documents stay on the operator's device. |
 

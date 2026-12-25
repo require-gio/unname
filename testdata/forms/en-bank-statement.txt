@@ -1,0 +1,20 @@
+[[organization|Cedar Hollow Credit Union]]
+Account Statement   Statement Period 09/01/2026 through 09/30/2026
+Account Holder [[person|Marguerite Oyelaran]]
+Joint Owner [[person|Desmond Oyelaran]]
+Account Type Everyday Checking   Account Number 4408 1172 09
+Beginning Balance   $2,118.40
+Deposits and Other Credits   $3,904.12
+Withdrawals and Other Debits   -$2,667.35
+Ending Balance   $3,355.17
+Average Daily Balance   $2,701.88   Annual Percentage Yield Earned   0.10%
+Date   Transaction Description   Amount   Running Balance
+09/02   Mobile Deposit   $240.00
+09/05   Debit Card Purchase [[organization|Pinecrest Hardware]]   -$61.17
+09/08   Check Number 1184   Payable To [[person|Lionel Abernethy]]   -$450.00
+09/15   Direct Deposit Payroll   $1,832.06
+09/19   Monthly Maintenance Fee Waived   $0.00
+09/22   Overdraft Protection Transfer   $100.00
+Relationship Manager [[person|Philippa Drummond]]   Branch Office [[location|Asheville]]
+Error Resolution Notice   In Case of Errors or Questions About Your Electronic Transfers
+Member Services Toll Free 800-555-0142

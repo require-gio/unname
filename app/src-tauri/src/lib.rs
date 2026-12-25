@@ -22,6 +22,7 @@ mod restoring;
 mod saving;
 mod settings_io;
 mod sidecar;
+mod updates;
 
 use std::path::PathBuf;
 
@@ -128,8 +129,8 @@ async fn submit_inputs(
 /// shell checks and publishes without collisions in the target folder.
 ///
 /// `request` is the body for `POST /entries/{id}/save` (masking, review state
-/// per file, confirmation). The shell uses the daily export folder or a
-/// directory chosen in the system dialog. `None` means cancelled.
+/// per file, confirmation). The shell publishes each save in a new subfolder.
+/// `None` means the folder picker was cancelled.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn save_entry(
@@ -157,7 +158,7 @@ async fn save_entry(
             choose,
             dialog_title,
             tag,
-            last_directory: last_directory.map(std::path::PathBuf::from),
+            last_directory: last_directory.map(PathBuf::from),
         },
     )
     .await
@@ -405,23 +406,17 @@ fn set_window_settings(
     Ok(preferences.get())
 }
 
-/// Opens the folder of an exported file in the file manager.
+/// Open the exact saved folder, including a moved user-selected directory.
 #[tauri::command]
 fn reveal_export(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let target = PathBuf::from(&path);
-    // Only existing targets: a fabricated path should stand out here and not
-    // end up as an empty window for the user.
-    let folder = if target.is_dir() {
-        target.as_path()
-    } else {
-        target
-            .parent()
-            .filter(|parent| parent.is_dir())
-            .ok_or_else(|| "Zu diesem Export gibt es keinen offenen Ordner.".to_string())?
-    };
-    app.opener()
-        .open_path(folder.to_string_lossy().into_owned(), None::<&str>)
-        .map_err(|error| format!("Der Ordner ließ sich nicht öffnen: {error}"))
+    saving::copies::with_folder(&app, std::path::Path::new(&path), |folder| {
+        if !folder.is_absolute() || !folder.is_dir() {
+            return Err("Zu diesem Export gibt es keinen offenen Ordner.".to_string());
+        }
+        app.opener()
+            .open_path(folder.to_string_lossy().into_owned(), None::<&str>)
+            .map_err(|error| format!("Der Ordner ließ sich nicht öffnen: {error}"))
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -433,6 +428,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .manage(SidecarState::default())
+        .manage(updates::Updates::default())
         .manage(DiagnosticsLog::new())
         .manage(InputSelections::default())
         .manage(OpenedInputs::default())
@@ -454,6 +450,11 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            updates::update_info,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
+            updates::open_releases,
             sidecar_status,
             sidecar_connection,
             restart_sidecar,
@@ -482,6 +483,8 @@ pub fn run() {
             read_clipboard_text,
             copy_text,
             reveal_export,
+            saving::copies::open_saved_file,
+            saving::copies::download_saved_files,
             set_app_menu,
             set_job_progress,
             notify_finished,
@@ -500,6 +503,7 @@ pub fn run() {
             }
             let app_data = app.path().app_data_dir()?;
             let app_cache = app.path().app_cache_dir()?;
+            updates::clean_cache(&app_cache);
             let bookmarks =
                 SecurityScopedBookmarks::new(&app_data).map_err(std::io::Error::other)?;
             let directories = SidecarRuntimeDirectories::prepare(&app_cache, &app_data)

@@ -33,8 +33,7 @@ impl BusyActivity {
         }
     }
 
-    #[cfg(test)]
-    fn active(&self) -> bool {
+    pub fn active(&self) -> bool {
         self.token
             .lock()
             .map(|token| token.is_some())

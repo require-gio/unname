@@ -296,6 +296,9 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Watchdog: process end **and** hung process | [sidecar.rs](../app/src-tauri/src/sidecar.rs) | by hand (see [roadmap.md](roadmap.md)) |
 | Failure ⇒ no findings before the end, no partial result saved | [jobs.py](../sidecar/src/presidio_sidecar/jobs.py), [saving.rs](../app/src-tauri/src/saving.rs) | `test_jobs.py`, `test_analyze_api.py`, `review.spec.ts` |
 | Dropping, saving and copying blocked without the sidecar; reading stays | [sidecar.rs](../app/src-tauri/src/sidecar.rs), [gate.svelte.ts](../app/src/lib/sidecar/gate.svelte.ts) | `cargo test`, `gate.spec.ts`, `review.spec.ts` |
+| What the review shows masked can be saved: a copy that fails its check is written in a safer way, and one that does not pass is never saved | [protected_pdf.py](../sidecar/src/presidio_sidecar/protected_pdf.py), [saving.py](../sidecar/src/presidio_sidecar/saving.py) | `test_protected_pdf.py`, `test_save_fallbacks.py`, `test_office_findings.py` |
+| Hidden text stays in a copy only if the document contains it as well, and is masked in the same way; the check of the saved file reads it, too | [hidden_text.py](../sidecar/src/presidio_sidecar/hidden_text.py), [pdf_hidden.py](../sidecar/src/presidio_sidecar/pdf_hidden.py), [pdf_unseen.py](../sidecar/src/presidio_sidecar/pdf_unseen.py), [docx_hidden.py](../sidecar/src/presidio_sidecar/docx_hidden.py), [xlsx_hidden.py](../sidecar/src/presidio_sidecar/xlsx_hidden.py) | `test_hidden_text.py`, `test_pdf_hidden.py`, `test_pdf_unseen.py`, `test_docx_hidden.py`, `test_xlsx_hidden.py` |
+| The review shows the whole text of the paragraphs in a Word file, also in fields and formulas; a file with content that it cannot show is refused on import | [docx_units.py](../sidecar/src/presidio_sidecar/extraction/docx_units.py), [extractor.py](../sidecar/src/presidio_sidecar/extraction/extractor.py) | `test_docx_text.py`, `test_extraction.py` |
 | Diagnostics report from both sources | [diagnostics.rs](../app/src-tauri/src/diagnostics.rs), [diagnostics.py](../sidecar/src/presidio_sidecar/diagnostics.py) | `tests/test_handshake.py` |
 | The CSP forbids external fonts and foreign targets | [tauri.conf.json](../app/src-tauri/tauri.conf.json) | — |
 | The build fails on an external resource | [scripts/check-no-external-assets.mjs](../scripts/check-no-external-assets.mjs) | part of `npm run build:guarded` |
@@ -340,6 +343,9 @@ Two further acceptance checks cannot sensibly be automated:
    saving must be blocked, the document must stay readable and the restart must
    appear in the diagnostics report.
 2. **No network traffic:** a capture of the running app, for example
-   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. Outside a model
-   download the user started, no outgoing call may appear; during the download
-   only connections to the hosts of the chosen source.
+   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. With startup
+   checks disabled, verify offline startup, review, export and settings. Trigger
+   a model download and verify only its source hosts appear. Separately test a
+   manual update check, an opted-in startup check and an update download. Only
+   GitHub API and release hosts should appear for these. See [releasing.md](releasing.md)
+   for the update signing and installation checks.

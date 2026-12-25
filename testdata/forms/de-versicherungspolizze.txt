@@ -1,0 +1,15 @@
+Versicherungspolizze Haushalt und Privathaftpflicht
+Polizzennummer 88-104.772   Ausfertigungsdatum 14.02.2026
+Versicherungsnehmerin [[person|Mag. Roswitha Überbacher]]
+Risikoadresse Rebhang 7   3500 [[location|Krems]]
+Versicherungsbeginn 01.03.2026   Versicherungsablauf 01.03.2036   Hauptfälligkeit 1. März
+Zahlungsweise vierteljährlich   Zahlungsart Einziehungsauftrag
+Versicherte Gefahren   Feuer   Leitungswasser   Sturmschaden   Einbruchdiebstahl
+Versicherungssumme Wohnungsinhalt   145.000,00
+Selbstbehalt je Schadenfall   150,00
+Nettoprämie   61,20   Versicherungssteuer   6,73   Gesamtprämie   67,93
+Mitversicherte Personen [[person|Ägidius Überbacher]]
+Besondere Vereinbarung   Unterversicherungsverzicht
+Betreuer [[person|Korbinian Stoiber]] Agenturnummer 4410
+Im Schadenfall   Schadenhotline rund um die Uhr
+Rücktrittsrecht   Belehrung gemäß Versicherungsvertragsgesetz

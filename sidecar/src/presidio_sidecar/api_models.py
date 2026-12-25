@@ -479,7 +479,7 @@ class AppliedFindingOut(_Response):
     category: str | None
     source: str
     mode: str
-    reversibility: Literal["none", "vault", "key"]
+    reversibility: Literal["none", "vault"]
     original_start: int
     original_end: int
     output_start: int
@@ -534,7 +534,7 @@ class PlacementText(_Response):
     color: str
     #: Width to which the view draws the text (``textLength``).
     width: float
-    #: Rotation of the text in the display space (page rotation), clockwise.
+    #: Rotation of the text in the display space, clockwise.
     rotate: int
 
 

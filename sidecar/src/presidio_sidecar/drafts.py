@@ -60,7 +60,6 @@ from .extraction import (
     DocumentFormat,
     ExtractedDocument,
     SegmentKind,
-    StructuredPayload,
     TextSegment,
 )
 from .registry_crypto import load_or_create_registry_key
@@ -431,15 +430,8 @@ class EntryDrafts:
         except ValidationError as error:
             raise DraftUnavailableError("Das Manifest ist ungueltig.") from error
 
-    def read_extraction(
-        self,
-        file_id: str,
-        *,
-        structured: Callable[[str, DocumentFormat], StructuredPayload | None] | None = None,
-    ) -> ExtractedDocument:
-        return decode_document(
-            _unpack_json(self._read(file_id, Artifact.EXTRACTION)), structured=structured
-        )
+    def read_extraction(self, file_id: str) -> ExtractedDocument:
+        return decode_document(_unpack_json(self._read(file_id, Artifact.EXTRACTION)))
 
     def read_detection(self, file_id: str) -> DetectionResult:
         return decode_detection(_unpack_json(self._read(file_id, Artifact.DETECTION)))
@@ -625,11 +617,7 @@ def _unpack_json(payload: bytes) -> Any:
 
 
 def encode_document(document: ExtractedDocument) -> dict[str, Any]:
-    """Everything that review, layout, and export need – without ``structured``.
-
-    The structured view (DataFrame for CSV) is rebuilt when loading from the
-    text; offsets are not attached to it.
-    """
+    """Everything that review, layout, and export need."""
 
     return {
         "v": SCHEMA_VERSION,
@@ -646,19 +634,13 @@ def encode_document(document: ExtractedDocument) -> dict[str, Any]:
     }
 
 
-def decode_document(
-    data: Any,
-    *,
-    structured: Callable[[str, DocumentFormat], StructuredPayload | None] | None = None,
-) -> ExtractedDocument:
+def decode_document(data: Any) -> ExtractedDocument:
     try:
         _check_version(data)
-        text = data["text"]
-        document_format = DocumentFormat(data["format"])
         image_size = data["image_size"]
         return ExtractedDocument(
-            text=text,
-            format=document_format,
+            text=data["text"],
+            format=DocumentFormat(data["format"]),
             source_name=data["source_name"],
             method=data["method"],
             segments=tuple(_decode_segment(item) for item in data["segments"]),
@@ -666,7 +648,6 @@ def decode_document(
             page_count=data["page_count"],
             text_layer_pages=tuple(data["text_layer_pages"]),
             ocr_pages=tuple(data["ocr_pages"]),
-            structured=structured(text, document_format) if structured is not None else None,
             image_size=(image_size[0], image_size[1]) if image_size is not None else None,
         )
     except DraftUnavailableError:
@@ -683,7 +664,13 @@ def _encode_segment(segment: TextSegment) -> list[Any]:
         segment.kind.value,
         segment.source_ref,
         (
-            [box.x0, box.y0, box.x1, box.y1, box.page_index, box.coordinate_space.value]
+            [
+                *(box.x0, box.y0, box.x1, box.y1),
+                box.page_index,
+                box.coordinate_space.value,
+                # Earlier versions of the app do not know it, and ignore it.
+                *([box.turn] if box.turn else []),
+            ]
             if box is not None
             else None
         ),
@@ -706,6 +693,7 @@ def _decode_segment(item: list[Any]) -> TextSegment:
                 y1=box[3],
                 page_index=box[4],
                 coordinate_space=box[5],
+                turn=box[6] if len(box) > 6 else 0,
             )
             if box is not None
             else None

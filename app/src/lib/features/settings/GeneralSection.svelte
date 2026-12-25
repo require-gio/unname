@@ -1,4 +1,6 @@
 <script lang="ts">
+	import UpdateButton from '#lib/features/shell/UpdateButton.svelte';
+	import { updates } from '#lib/state/updates.svelte.js';
 	import { isTauri } from '@tauri-apps/api/core';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -94,6 +96,37 @@
 			onwechsel={(fresh: Appearance) => void change({ general: { theme: fresh } })}
 		/>
 	</Section>
+	{#if updates.info}
+		<Section title={t('updates.title')}>
+			<SettingRow
+				title={t('updates.version', { version: updates.info.version })}
+				description={updates.phase === 'current'
+					? t('updates.current')
+					: updates.offer
+						? t('updates.available', { version: updates.offer.version })
+						: t('updates.source')}
+			>
+				<UpdateButton placement="settings" />
+			</SettingRow>
+			{#if updates.error}
+				<p class="text-label text-red-ink">
+					{t(updates.error)}
+					<Button variant="link" size="sm" iconRight="extern" onclick={() => updates.releases()}>
+						{t('updates.releases')}
+					</Button>
+				</p>
+			{/if}
+			<SettingRow title={t('updates.onLaunch')} description={t('updates.privacy')}>
+				{#snippet children({ titleId })}
+					<Switch
+						labelledby={titleId}
+						checked={updates.onLaunch}
+						oncheckedchange={(on) => updates.setOnLaunch(on)}
+					/>
+				{/snippet}
+			</SettingRow>
+		</Section>
+	{/if}
 	{#if viewport}
 		<Section title={t('settings.general.release')}>
 			<SettingRow

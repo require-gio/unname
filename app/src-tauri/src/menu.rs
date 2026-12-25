@@ -18,12 +18,19 @@ use tauri::{AppHandle, Emitter, Runtime};
 pub const MENU_EVENT: &str = "menu://action";
 
 /// The custom menu items; each ID is also the `action` in the event.
-pub const ACTIONS: [&str; 4] = ["settings", "open_files", "open_folder", "help"];
+pub const ACTIONS: [&str; 5] = [
+    "check_update",
+    "settings",
+    "open_files",
+    "open_folder",
+    "help",
+];
 
 /// The menu texts in the app language.
 #[derive(Debug, Deserialize)]
 pub struct MenuLabels {
     pub about: String,
+    pub check_update: String,
     pub settings: String,
     pub services: String,
     pub hide: String,
@@ -50,9 +57,10 @@ pub struct MenuLabels {
 }
 
 impl MenuLabels {
-    fn all(&self) -> [&str; 24] {
+    fn all(&self) -> [&str; 25] {
         [
             &self.about,
+            &self.check_update,
             &self.settings,
             &self.services,
             &self.hide,
@@ -109,6 +117,7 @@ fn build<R: Runtime>(app: &AppHandle<R>, labels: &MenuLabels) -> tauri::Result<M
         true,
         &[
             &PredefinedMenuItem::about(app, Some(&labels.about), Some(about))?,
+            &item("check_update", &labels.check_update, None)?,
             &separator()?,
             &item("settings", &labels.settings, Some("CmdOrCtrl+,"))?,
             &separator()?,
@@ -199,6 +208,7 @@ mod tests {
         let s = || text.to_string();
         MenuLabels {
             about: s(),
+            check_update: s(),
             settings: s(),
             services: s(),
             hide: s(),

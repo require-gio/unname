@@ -402,9 +402,6 @@
 			areas: file.status.redactions,
 			add(area) {
 				entryView.addRedaction(file, area);
-				toast(t('review.redaction.added'), {
-					action: { label: t('review.undo'), onClick: () => entryView.removeRedaction(file, area) }
-				});
 			},
 			remove(area) {
 				removing = area;
@@ -591,19 +588,11 @@
 				? t(GATE_TEXT[notice.position].text)
 				: undefined
 	);
-	let confirmRedactions = $state(false);
-	let otherFolder = false;
 
-	async function save(select = false, redactionsConfirmed = false): Promise<void> {
+	async function save(select = false): Promise<void> {
 		const id = entry?.id;
 		if (!id || saveLock || entryView.saves) return;
-		if (!redactionsConfirmed && entryView.needsRedactionConfirmation) {
-			otherFolder = select;
-			confirmRedactions = true;
-			return;
-		}
 		const exit = await entryView.save({
-			redactionsConfirmed,
 			select,
 			dialogTitle: t('save.dialog'),
 			tag: t('save.tag')
@@ -620,9 +609,6 @@
 	function reportStorageError(error: StorageError): void {
 		const name = entryView.files.find((kandidat) => kandidat.id === error.file_id)?.info.name;
 		switch (error.code) {
-			case 'pdf_check_failed':
-				toast.error(t('save.error.pdf', { name: name ?? '' }));
-				return;
 			case 'export_failed':
 				toast.error(t('save.error.export', { name: name ?? '' }));
 				return;
@@ -1722,13 +1708,4 @@
 	onconfirm={() => {
 		if (removing && currentFile) entryView.removeRedaction(currentFile, removing);
 	}}
-/>
-
-<ConfirmDialog
-	bind:open={confirmRedactions}
-	title={t('save.confirm.title')}
-	description={t('save.confirm.redactions')}
-	sequences={[t('save.confirm.mixed'), t('save.confirm.sequence.original')]}
-	confirm={t('save.confirm.go')}
-	onconfirm={() => void save(otherFolder, true)}
 />

@@ -194,8 +194,7 @@ STYLES: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     }
 )
 
-#: Style determines the processing mode. ``encrypt`` and ``hash`` remain in
-#: the sidecar; the UI no longer offers them.
+#: Style determines the processing mode.
 STYLE_MODES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "codes": "token_deterministic",

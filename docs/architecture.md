@@ -13,7 +13,7 @@ How the parts of unname fit together. The behavior they have to deliver is in
 │   - calls  unname-api://localhost  ──────► - unname-api scheme: forwards       │
 │                                              requests, adds the token         │
 │                                            - starts and watches the sidecar   │
-│                                            - model download (or XPC service)  │
+│                                            - model downloads and app updates  │
 └───────────────────────────────────────────────┬───────────────────────────────┘
                                                 │ Unix socket (macOS) /
                                                 │ 127.0.0.1 + token (Windows)
@@ -27,9 +27,9 @@ How the parts of unname fit together. The behavior they have to deliver is in
 | Part | Directory | Responsibility |
 |---|---|---|
 | UI | [app/src](../app/src) | Screens, state, i18n. Never touches files or the network. |
-| Shell | [app/src-tauri/src](../app/src-tauri/src) | Everything the OS must do: file access, dialogs, clipboard, saving, process supervision, the only network access (model download). Derives `can_upload` and `can_export`; the UI only reads them. |
+| Shell | [app/src-tauri/src](../app/src-tauri/src) | Everything the OS must do: file access, dialogs, clipboard, saving, process supervision, network access for models and app updates. Derives `can_upload` and `can_export`; the UI only reads them. |
 | Sidecar | [sidecar/src/presidio_sidecar](../sidecar/src/presidio_sidecar) | Extraction, detection, masking, vault, history, drafts, export. The HTTP API is described in [app/src/lib/sidecar/api.schema.json](../app/src/lib/sidecar/api.schema.json); the TypeScript client is generated from it (`node scripts/api-types.mjs`). |
-| Helpers | [vision-ocr](../vision-ocr), [download-xpc](../download-xpc), [office-engine](../office-engine) | Small programs with a narrow interface and no network rights of their own (except the download service). |
+| Helpers | [vision-ocr](../vision-ocr), [download-xpc](../download-xpc), [office-engine](../office-engine) | The download service handles HTTPS on macOS. A separate installer verifies and swaps app bundles. Document helpers stay offline. |
 
 ### Transport
 
@@ -63,7 +63,8 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 | Vault | `vault.py` (HMAC secret, translation table), `vault_backup.py`, `restore.py`, `restored_files.py` |
 | Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py` |
 | Layout | `layout.py`, `rendering.py`, `placement.py`, `paged_docx.py`, `office_engine.py` |
-| Saving | `saving.py`, `exporting.py`, `audit.py` |
+| Saving | `saving.py`, `exporting.py`, `protected_pdf.py`, `pdf_content.py`, `pdf_picture.py`, `audit.py` |
+| Hidden text in saved copies | `hidden_text.py` (comparison with the review), `pdf_hidden.py` (around the pages), `pdf_unseen.py` (on the pages), `pdf_jpeg.py` (notes in pictures), `docx_hidden.py`, `xlsx_hidden.py` |
 | Runtime | `config.py`, `runtime.py`, `workers.py`, `hardware.py`, `qos.py`, `security.py`, `handshake.py`, `diagnostics.py`, `resources.py` |
 
 ## Data at rest
@@ -80,7 +81,14 @@ retains. Exported copies are ordinary documents that users can open and share.
 | Settings | settings store | no personal data |
 | Audit | SQLite | metadata only: no original values, no excerpts |
 | Job working folders | `job-temp.noindex` in the caches directory | cache only; may disappear at any time |
-| Exported copies | `Exports/unname YYYY-MM-DD` in local app data or a user-selected folder | ordinary files in the chosen format, independent of history retention |
+| Exported copies | `Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data or `unname YYYY-MM-DD HH-MM-SS` under a selected parent | One folder per save, independent of history retention |
+| Downloads from completed reviews | System Downloads folder | A verified masked file or a ZIP of the masked copies in one save |
+
+For file opening and downloads, the webview sends entry, export and file IDs.
+The shell resolves the latest save from the local sidecar, reopens a selected
+folder through its bookmark and checks the published files against the saved
+size and SHA-256. A batch download publishes the archive only after every
+member passes. These actions leave the draft and export history unchanged.
 
 ### Vault: determinism without storage
 
@@ -187,17 +195,46 @@ Rules that keep the view honest:
   mapped is shown simplified and named.
 - For PDFs the result view must match the rendering of the saved file (acceptance
   criterion A-26).
+- Text can run in any direction, and a page can be stored sideways. Every word box
+  therefore carries its `turn`: how far its line is turned clockwise on the
+  unrotated page. Whatever works along a line (joining words, finding space for the
+  replacement, comparing characters) looks at the box from that line
+  (`text_direction.py`), so there is one set of rules for all directions.
 - Scans stay scans: the replacement is drawn over the pixels, an invisible OCR
   text layer is added, and OCR must read every code back before the export is
   accepted (A-29).
+- What the view shows masked can be saved. `exporting.py` makes one strict attempt and
+  names the pages that fail. `protected_pdf.py` tries again with a safer way for these
+  pages only: fixed line positions (`pdf_content.py`), then a picture with a text layer
+  (`pdf_picture.py`), then only the picture. If a file cannot be edited at all,
+  `saving.py` saves the masked text. The check is the same for every way.
+- A copy has no hidden text of its own. Searching it for masked values would not be
+  enough: a name that only stands in a bookmark or a pivot table was never found, because
+  detection and review do not see it. So the copy keeps what is needed to show the pages
+  and cells, and `hidden_text.py` decides about the rest: it returns how the review shows a
+  text, or nothing. Whoever removes text or parts of a picture compares the look of
+  the page before and after. If it differs, or if cleaning fails, the page takes the next
+  way above, so cleaning cannot prevent saving.
+  The import of a workbook only reads its cells, and saving reads everything. So
+  `open_workbook` leaves out what openpyxl cannot read next to the cells. If saving fails
+  anyway, `export_xlsx` tries once more with nothing but the cells and their look.
+- python-docx skips text in tags, fields and formulas. `open_docx` puts it where python-docx
+  finds it, and import, export and preview all open a file this way. A draft from an earlier
+  version does not have this text. Nobody has checked it, so the export leaves it out as well.
+  `docx_hidden.py` lists which parts, settings and XML schemas may stay in a Word file, so
+  unknown ones do not come along either. Within the XML of Word, it lists the fields that
+  have to go: those that the schemas define as free text. If Word gets a new one, it belongs
+  there as well. If cleaning the styles, lists or shapes fails, the export tries once more
+  without them.
 
 ## Native pieces on macOS
 
 | Piece | Why |
 |---|---|
 | `unname-vision-ocr` | Text recognition with Apple Vision, one process per page, bytes in and JSON out. See [vision-ocr/README.md](../vision-ocr/README.md). |
-| `org.unname.desktop.download` | XPC service with its own sandbox and the only network right in the package. Checks HTTPS, host and redirects; the shell checks size and SHA-256. See [download-xpc/README.md](../download-xpc/README.md). |
-| Sandbox entitlements | The app has `network.client` (WKWebView needs it) but no `network.server`; helpers inherit the sandbox. |
+| `org.unname.desktop.download` | Sandboxed XPC service for model downloads and GitHub Releases. Checks HTTPS, host and redirects; the shell checks size and SHA-256. See [download-xpc/README.md](../download-xpc/README.md). |
+| `org.unname.desktop.install` | Separate XPC service outside the app sandbox, running as the same user. It accepts a file descriptor from its enclosing app, verifies the release signature and swaps only that app. |
+| Sandbox entitlements | The app has `network.client` for WKWebView, access to user-selected files and `files.downloads.read-write` for Downloads. It has no `network.server`. Document helpers inherit the sandbox. |
 | Name detection | GLiNER on ONNX Runtime with its own runner (`detection/gliner_onnx.py`), CPU only, no PyTorch at runtime. |
 | Frozen sidecar | On macOS a PyInstaller onedir folder in `Contents/Resources/presidio-sidecar` (a onefile bootloader cannot start in the App Sandbox); on Windows a onefile binary next to `unname.exe`. In a release only the bundled sidecar and its `assets/` from the signed package count. |
 
