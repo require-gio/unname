@@ -315,11 +315,17 @@ if (process.platform === "darwin" && options.codesignIdentity && layout === "one
 }
 
 if (process.platform === "darwin" && options.codesignIdentity) {
-  // In a onedir folder every library is its own signed file; all of them must
-  // verify, or the sandboxed process cannot load them.
+  // Hardened runtime library validation also checks the signing team. A valid
+  // signature from another vendor would still prevent the sidecar from loading.
+  const verify = ["--verify", "--strict"];
+  const team = process.env.APPLE_TEAM_ID;
+  if (options.requireSigning && team) {
+    if (!/^[A-Z0-9]{10}$/.test(team)) fail("Invalid APPLE_TEAM_ID.");
+    verify.push(`-R=anchor apple generic and certificate leaf[subject.OU] = "${team}"`);
+  }
   const signed = layout === "onedir" ? machOFiles(artifact) : [executable];
   for (const path of signed) {
-    run("codesign", ["--verify", "--strict", path]);
+    run("codesign", [...verify, path]);
   }
   console.log(`Signaturen geprueft: ${signed.length} Mach-O-Datei(en).`);
 }
