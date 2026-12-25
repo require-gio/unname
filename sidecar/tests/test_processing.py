@@ -184,14 +184,12 @@ def test_unknown_finding_type_fails_closed_before_any_output(
     [
         (ProcessingMode.TOKEN_DETERMINISTIC, Reversibility.VAULT, False),
         (ProcessingMode.SURROGATE, Reversibility.VAULT, False),
-        (ProcessingMode.ENCRYPT, Reversibility.KEY, False),
-        (ProcessingMode.HASH, Reversibility.NONE, False),
         (ProcessingMode.PLACEHOLDER, Reversibility.NONE, True),
         (ProcessingMode.MASK, Reversibility.NONE, True),
         (ProcessingMode.REMOVE, Reversibility.NONE, True),
     ],
 )
-def test_all_seven_modes_provide_operator_and_reversibility_facts(
+def test_all_five_modes_provide_operator_and_reversibility_facts(
     processor: TextProcessor,
     mode: ProcessingMode,
     expected_reversibility: Reversibility,
@@ -214,11 +212,6 @@ def test_all_seven_modes_provide_operator_and_reversibility_facts(
     elif mode is ProcessingMode.SURROGATE:
         assert replacement != text
         assert processor.vault.deanonymize_surrogates(replacement).text == text
-    elif mode is ProcessingMode.ENCRYPT:
-        assert re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", replacement)
-        assert processor.decrypt_encrypted_value(replacement) == text
-    elif mode is ProcessingMode.HASH:
-        assert re.fullmatch(r"[0-9a-f]{64}", replacement)
     elif mode is ProcessingMode.PLACEHOLDER:
         assert replacement == "[Name]"
     elif mode is ProcessingMode.MASK:
@@ -235,29 +228,6 @@ def test_all_seven_modes_provide_operator_and_reversibility_facts(
     notices = result.report.as_dict()["notices"]
     if mode is ProcessingMode.SURROGATE:
         assert "enthält Decknamen" in notices
-    if mode is ProcessingMode.HASH:
-        assert any("Pseudonymisierung" in notice for notice in notices)
-
-
-def test_hash_is_stable_but_remains_pseudonymization(
-    processor: TextProcessor,
-) -> None:
-    first_text = "Hans  Meier"
-    second_text = "HANS MEIER"
-    first = processor.apply(
-        first_text,
-        DetectionResult(confirmed=(_finding(first_text, first_text, "PERSON"),)),
-        ProcessingRequest(mode=ProcessingMode.HASH),
-    )
-    second = processor.apply(
-        second_text,
-        DetectionResult(confirmed=(_finding(second_text, second_text, "PERSON"),)),
-        ProcessingRequest(mode=ProcessingMode.HASH),
-    )
-
-    assert first.text == second.text
-    assert first.facts.has_nonreturning_pseudonyms is True
-    assert first.facts.only_anonymization_eligible_modes is False
 
 
 def test_token_without_reversible_vault_stores_no_mapping(
@@ -278,6 +248,9 @@ def test_token_without_reversible_vault_stores_no_mapping(
 
         assert result.facts.has_reversible_changes is False
         assert result.facts.has_nonreturning_pseudonyms is True
+        assert result.facts.only_anonymization_eligible_modes is False
+        notices = result.report.as_dict()["notices"]
+        assert any("Pseudonymisierung" in notice for notice in notices)
         assert not vault.mapping_path.exists()
     finally:
         vault.close()

@@ -16,8 +16,6 @@ from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
 
-from presidio_anonymizer.operators import Decrypt, Encrypt, Hash
-
 from .catalog import LANGUAGES, placeholder_for
 from .detection import (
     DetectionResult,
@@ -72,8 +70,6 @@ class UnknownEntityTypeError(ProcessingValidationError):
 class ProcessingMode(StrEnum):
     TOKEN_DETERMINISTIC = "token_deterministic"
     SURROGATE = "surrogate"
-    ENCRYPT = "encrypt"
-    HASH = "hash"
     PLACEHOLDER = "placeholder"
     MASK = "mask"
     REMOVE = "remove"
@@ -90,19 +86,15 @@ class ProcessingMode(StrEnum):
 
     @property
     def pseudonymizing(self) -> bool:
-        # Hash remains linkable despite lacking a restore path (spec §7.1).
         return self in {
             ProcessingMode.TOKEN_DETERMINISTIC,
             ProcessingMode.SURROGATE,
-            ProcessingMode.ENCRYPT,
-            ProcessingMode.HASH,
         }
 
 
 class Reversibility(StrEnum):
     NONE = "none"
     VAULT = "vault"
-    KEY = "key"
 
 
 class ProtectionLevel(IntEnum):
@@ -546,7 +538,6 @@ class ProcessingFacts:
     has_reversible_changes: bool
     has_irreversible_changes: bool
     has_vault_reversible_changes: bool
-    has_key_reversible_changes: bool
     has_nonreturning_pseudonyms: bool
     only_anonymization_eligible_modes: bool
     contains_surrogates: bool
@@ -587,7 +578,6 @@ class ProcessingFacts:
             "has_reversible_changes": self.has_reversible_changes,
             "has_irreversible_changes": self.has_irreversible_changes,
             "has_vault_reversible_changes": self.has_vault_reversible_changes,
-            "has_key_reversible_changes": self.has_key_reversible_changes,
             "has_nonreturning_pseudonyms": self.has_nonreturning_pseudonyms,
             "only_anonymization_eligible_modes": (self.only_anonymization_eligible_modes),
             "contains_surrogates": self.contains_surrogates,
@@ -655,10 +645,7 @@ class ProcessingReport:
         if self.facts.contains_surrogates:
             notices.append("enthält Decknamen")
         if self.facts.has_nonreturning_pseudonyms:
-            notices.append(
-                "Einweg-Prüfsummen und nicht rückholbare Kürzel bleiben "
-                "weiterhin Pseudonymisierung."
-            )
+            notices.append("Nicht rückholbare Kürzel bleiben weiterhin Pseudonymisierung.")
         if self.manual_added_count:
             notices.append(
                 f"{self.manual_added_count} Stelle(n) wurden im Review von Hand nachgetragen."
@@ -837,9 +824,6 @@ class TextProcessor:
     ) -> None:
         self.vault = vault
         self.residual_risk = residual_risk or ResidualRiskAnalyzer()
-        self._encrypt = Encrypt()
-        self._decrypt = Decrypt()
-        self._hash = Hash()
 
     def apply(
         self,
@@ -1060,24 +1044,6 @@ class TextProcessor:
             pending_mappings=staging.pending if staging is not None else (),
         )
 
-    def decrypt_encrypted_value(self, value: str) -> str:
-        """Decrypts a single encryption output produced by this module."""
-
-        if not isinstance(value, str) or not value:
-            raise ProcessingValidationError("Ungueltiges verschluesseltes Feld.")
-        try:
-            result = self._decrypt.operate(
-                value,
-                {"key": self.vault.encryption_key},
-            )
-        except Exception as error:
-            raise ProcessingValidationError(
-                "Verschluesseltes Feld konnte nicht aufgeloest werden."
-            ) from error
-        if not isinstance(result, str):
-            raise ProcessingError("Presidio Decrypt lieferte keinen Text.")
-        return result
-
     def _replacement_for(
         self,
         text: str,
@@ -1107,25 +1073,6 @@ class TextProcessor:
                 return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
-        if mode is ProcessingMode.ENCRYPT:
-            encrypted = self._encrypt.operate(
-                value,
-                {"key": self.vault.encryption_key},
-            )
-            if not isinstance(encrypted, str):
-                raise ProcessingError("Presidio Encrypt lieferte keinen Text.")
-            return encrypted
-        if mode is ProcessingMode.HASH:
-            hashed = self._hash.operate(
-                normalize_value(value),
-                {
-                    "hash_type": "sha256",
-                    "salt": self.vault.hash_salt,
-                },
-            )
-            if not isinstance(hashed, str):
-                raise ProcessingError("Presidio Hash lieferte keinen Text.")
-            return hashed
         if mode is ProcessingMode.PLACEHOLDER:
             return placeholder_for(
                 selected.entity_type, request.language_at(selected.finding.start)
@@ -1303,8 +1250,6 @@ def _reversibility_for(
         return Reversibility.VAULT if vault_reversible else Reversibility.NONE
     if mode is ProcessingMode.SURROGATE:
         return Reversibility.VAULT
-    if mode is ProcessingMode.ENCRYPT:
-        return Reversibility.KEY
     return Reversibility.NONE
 
 
@@ -1573,15 +1518,9 @@ def _build_facts(
         has_vault_reversible_changes=any(
             reversibility is Reversibility.VAULT for reversibility in reversibilities
         ),
-        has_key_reversible_changes=any(
-            reversibility is Reversibility.KEY for reversibility in reversibilities
-        ),
         has_nonreturning_pseudonyms=any(
-            item.mode is ProcessingMode.HASH
-            or (
-                item.mode is ProcessingMode.TOKEN_DETERMINISTIC
-                and item.reversibility is Reversibility.NONE
-            )
+            item.mode is ProcessingMode.TOKEN_DETERMINISTIC
+            and item.reversibility is Reversibility.NONE
             for item in selected
         ),
         only_anonymization_eligible_modes=bool(effective_modes)

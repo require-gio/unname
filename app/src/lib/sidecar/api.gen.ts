@@ -809,7 +809,7 @@ export interface AppliedFindingOut {
 	category: string | null;
 	source: string;
 	mode: string;
-	reversibility: 'none' | 'vault' | 'key';
+	reversibility: 'none' | 'vault';
 	original_start: number;
 	original_end: number;
 	output_start: number;

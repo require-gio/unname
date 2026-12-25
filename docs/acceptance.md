@@ -17,7 +17,7 @@ Run everything with `node scripts/check.mjs`.
 | A-01 | Name lists A/B (Brandstetter) | automated | `test_master_data_reference_case_is_confirmed_only_with_registry` |
 | A-02 | Suspicion as a question (Wachtelhuber) | automated | `test_reference_case_wachtelhuber_brothers_detected_as_suspicion` |
 | A-03 | Fail-closed without a partial result | automated | `test_findings_before_completion_not_output` |
-| A-04 | Five styles, seven modes in the sidecar | automated | `test_each_ui_style_returns_its_result` |
+| A-04 | Five masking styles | automated | `test_each_ui_style_returns_its_result` |
 | A-05 | PDF neither selectable nor extractable | automated | `test_pdf_remove_leaves_no_markable_or_extractable_text` |
 | A-06 | Categories and exceptions | automated | `test_categories_extend_to_location_and_date` |
 | A-07 | "Anonymous" only per spec 7.3 | automated | `test_anonymize_with_residual_risk_is_not_anonymous` |

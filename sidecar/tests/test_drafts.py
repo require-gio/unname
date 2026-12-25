@@ -51,11 +51,9 @@ from presidio_sidecar.entries import FORMAT_HEADER as ENTRIES_HEADER
 from presidio_sidecar.entries import STORE_SCHEMA_VERSION, EntryStore
 from presidio_sidecar.extraction import (
     DocumentExtractor,
-    DocumentFormat,
     OcrUnavailableError,
     OcrWord,
     TextSegment,
-    structured_payload,
 )
 from presidio_sidecar.jobs import JobManager, JobStatus, RestoredJob
 from presidio_sidecar.masking import MaskingSpec
@@ -499,27 +497,16 @@ CORPUS_FILES = [
 
 @pytest.mark.parametrize("name", [name for name, _ in CORPUS_FILES])
 def test_extraction_survives_round_trip(name: str) -> None:
-    profile_structured = "presidio_structured"
     extractor = DocumentExtractor(ocr_backend=RecordingOcr())
     document = extractor.extract_bytes(
         (CORPUS / name).read_bytes(),
         filename=name,
-        structured_data=profile_structured,
+        structured_data="strict",
     )
-    encoded = json.loads(json.dumps(encode_document(document)))
-    restored = decode_document(
-        encoded,
-        structured=lambda text, fmt: structured_payload(
-            text, fmt, structured_data=profile_structured
-        ),
-    )
+    restored = decode_document(json.loads(json.dumps(encode_document(document))))
     # Offsets, boxes, confidence, pages, method – all identical.
     assert restored == document
     assert restored.segments == document.segments
-    if document.format is DocumentFormat.CSV:
-        assert document.structured is not None and restored.structured is not None
-        assert restored.structured.columns == document.structured.columns
-        assert restored.structured.data.equals(document.structured.data)
     if name in {"scan.pdf", "bildschirmfoto.png"}:
         assert restored.ocr_used
         assert {segment.confidence for segment in restored.segments} == {0.935, 0.7125}

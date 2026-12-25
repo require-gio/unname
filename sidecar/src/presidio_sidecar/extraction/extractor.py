@@ -27,7 +27,6 @@ from .models import (
     ExtractionMethod,
     OcrMode,
     SegmentKind,
-    StructuredPayload,
     TextSegment,
 )
 from .ocr import (
@@ -220,8 +219,8 @@ class DocumentExtractor:
             ocr_languages,
             allow_empty=mode is OcrMode.NEVER,
         )
-        if structured_data not in {None, "direct", "presidio_structured"}:
-            raise ExtractionError("structured_data muss direct oder presidio_structured sein.")
+        if structured_data not in {None, "direct", "strict"}:
+            raise ExtractionError("structured_data muss direct oder strict sein.")
 
         if document_format in _DIRECT_FORMATS:
             return self._extract_direct(
@@ -258,15 +257,11 @@ class DocumentExtractor:
         if not text:
             raise EmptyDocumentError("Das Dokument enthaelt keinen Text.")
 
-        structured = None
         if document_format is DocumentFormat.CSV:
             dialect = _csv_dialect(text)
-            segments = _csv_segments(text, dialect)
-            structured = structured_payload(
-                text, document_format, structured_data=structured_data, dialect=dialect
-            )
-            if not segments:
-                segments = _document_segment(text, source_name)
+            if structured_data == "strict":
+                _require_csv_table(text, dialect)
+            segments = _csv_segments(text, dialect) or _document_segment(text, source_name)
         else:
             segments = _document_segment(text, source_name)
 
@@ -276,7 +271,6 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.DIRECT,
             segments=segments,
-            structured=structured,
         )
 
     def _extract_pdf(
@@ -794,59 +788,29 @@ def _csv_segments(text: str, dialect: csv.Dialect) -> tuple[TextSegment, ...]:
     return tuple(segments)
 
 
-def structured_payload(
-    text: str,
-    document_format: DocumentFormat,
-    *,
-    structured_data: str | None,
-    dialect: csv.Dialect | None = None,
-) -> StructuredPayload | None:
-    """The structured view of read text (CSV), otherwise ``None``.
+def _require_csv_table(text: str, dialect: csv.Dialect) -> None:
+    """Refuse a CSV file whose cells cannot be assigned to columns reliably.
 
-    It depends only on the text: the draft does not save it, but
-    rebuilds it upon loading (Plan Draft 3.2). It does not touch the segment offsets.
+    ``_csv_segments`` splits any text into cells. After an unclosed quote, or a separator
+    that should have been quoted, the cells land in the wrong column, and the review would
+    show another table than the file contains. Nothing later notices that, so the file is
+    refused on import.
+
+    Rows may be shorter than the header, but not wider. Two usual shapes are wider and fine:
+    row labels without a heading of their own, and their headings in a line below the header.
     """
 
-    if document_format is not DocumentFormat.CSV or structured_data == "direct":
-        return None
-    structured = _presidio_csv_payload(text, dialect or _csv_dialect(text))
-    if structured_data == "presidio_structured" and structured is None:
-        raise ExtractionError("CSV konnte nicht sicher mit presidio-structured gelesen werden.")
-    return structured
-
-
-def _presidio_csv_payload(
-    text: str,
-    dialect: csv.Dialect,
-) -> StructuredPayload | None:
-    """Generates the native Pandas view of ``presidio-structured``.
-
-    Errors in the optional structured view must not prevent
-    offset-preserving raw text analysis.
-    """
-
+    rows = csv.reader(StringIO(text), dialect, strict=True)
+    # Blank lines are not rows.
+    widths = (len(row) for row in rows if len(row) > 1 or "".join(row).strip())
     try:
-        from presidio_structured import CsvReader
-
-        kwargs: dict[str, object] = {
-            "sep": dialect.delimiter,
-            "doublequote": dialect.doublequote,
-            "escapechar": dialect.escapechar,
-            "skipinitialspace": dialect.skipinitialspace,
-            "dtype": str,
-            "keep_default_na": False,
-            "engine": "python",
-        }
-        if dialect.quotechar:
-            kwargs["quotechar"] = dialect.quotechar
-        frame = CsvReader().read(path=StringIO(text), **kwargs)
-    except Exception:
-        return None
-    return StructuredPayload(
-        backend="presidio_structured.pandas",
-        data=frame,
-        columns=tuple(str(column) for column in frame.columns),
-    )
+        header, first, second = (next(widths, 0) for _ in range(3))
+        limit = second if second == header + first else max(header, first)
+        is_table = header > 0 and second <= limit and all(width <= limit for width in widths)
+    except csv.Error as error:
+        raise ExtractionError("Die CSV-Datei ist keine eindeutige Tabelle.") from error
+    if not is_table:
+        raise ExtractionError("Die CSV-Datei ist keine eindeutige Tabelle.")
 
 
 def _pdf_words(page: object) -> tuple[PdfWord, ...]:

@@ -246,7 +246,7 @@ def test_user_selectable_false_has_only_standard_mode(invoice: Profile) -> None:
         Profile.model_validate(payload)
 
 
-def test_policy_accepts_only_seven_modes_or_inherit(invoice: Profile) -> None:
+def test_policy_accepts_only_five_modes_or_inherit(invoice: Profile) -> None:
     payload = _payload(invoice)
     policies = payload["policies"]
     assert isinstance(policies, dict)
@@ -254,6 +254,15 @@ def test_policy_accepts_only_seven_modes_or_inherit(invoice: Profile) -> None:
 
     with pytest.raises(ValidationError):
         Profile.model_validate(payload)
+
+
+def test_former_name_of_the_strict_csv_check_stays_readable(invoice: Profile) -> None:
+    payload = _payload(invoice)
+    pipeline = payload["pipeline"]
+    assert isinstance(pipeline, dict)
+    pipeline["structured_data"] = "presidio_structured"
+
+    assert Profile.model_validate(payload).pipeline.structured_data == "strict"
 
 
 def test_original_preservation_is_schema_invariant(invoice: Profile) -> None:

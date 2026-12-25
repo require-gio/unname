@@ -26,9 +26,10 @@ to plain text locally, even days later and with codes from all earlier entries.
 The foundation is **Presidio**. The project moved from Microsoft to the
 independent organization **Data Privacy Stack**
 (`github.com/data-privacy-stack/presidio`, docs at
-`presidio.dataprivacystack.org`). The PyPI package names `presidio-analyzer` and
-`presidio-anonymizer` are unchanged; containers now come from
-`ghcr.io/data-privacy-stack/`. The license is still MIT.
+`presidio.dataprivacystack.org`). The PyPI package name `presidio-analyzer` is
+unchanged; containers now come from `ghcr.io/data-privacy-stack/`. The license
+is still MIT. unname uses Presidio for detection only; extraction, masking and
+restoring do not depend on it.
 
 The architecture is **CPU-first and GPU-optional**. All core functions must run
 without a dedicated GPU. A GPU only speeds up the NLP stage; regex, context and
@@ -52,7 +53,7 @@ Tauri desktop app "unname" (SvelteKit 3, static)
 │
 └─ local Python sidecar
    ├─ FastAPI / Uvicorn on the Unix socket (macOS) or a random port (Windows), API v2
-   ├─ Presidio Analyzer + Anonymizer
+   ├─ Presidio Analyzer
    ├─ name lists, custom terms and patterns        ← stage 0 of detection
    ├─ base profile, templates (YAML v4), category catalog
    ├─ translation table (HMAC + encrypted SQLite)
@@ -118,8 +119,8 @@ The most dangerous state is a filter that silently stops filtering.
 | **Primitives** | **Bits UI** | focus management, keyboard handling, ARIA |
 | **Styling** | **Tailwind v4** with own design tokens (`tokens.css`) | light and dark |
 | Sidecar | Python 3.12 + FastAPI + Uvicorn | API v2 |
-| PII engine | `presidio-analyzer`, `presidio-anonymizer` | from Data Privacy Stack, ≥ 2.2.363 |
-| Structured data | **`presidio-structured`** | for CSV |
+| PII engine | `presidio-analyzer` | from Data Privacy Stack, ≥ 2.2.363 |
+| CSV | Python's `csv` module | a strict check refuses ambiguous tables |
 | NLP (default) | **GLiNER multi-PII as ONNX** on ONNX Runtime | multilingual; a download, not in the installer |
 | NLP (fallback, sentence splitting) | spaCy `de` and `en` (small) | per language pack |
 | Second opinion | small classifier (ONNX, int8) | optional, a download |
@@ -426,20 +427,18 @@ again.
 |---|---|---|---|
 | **Code** `<<PERSON_ba903855>>` | replaced, recognizable | yes, through the translation table | pseudonymization |
 | **Surrogate** `Thomas Bauer` | replaced by a realistic substitute name | yes, through the translation table | pseudonymization |
-| **Encrypted** | replaced, reversible with a key | yes, with the key | pseudonymization |
-| **One-way checksum** | replaced, not reversible | no | **still pseudonymization** |
 | **Placeholder** `[Name]` | the kind stays recognizable | no | toward anonymization |
 | **Masked** `••••` | length is preserved | no | toward anonymization |
 | **Removed** | the spot disappears completely | no | toward anonymization |
 
 **Style → mode:** codes → code, invented names → surrogate, placeholder →
-placeholder, blackout → masked, remove → removed. "Encrypted" and "one-way
-checksum" stay in the sidecar and are tested; the UI does not offer them.
+placeholder, blackout → masked, remove → removed.
 
 > **A common mistake:** a one-way checksum (hash) does **not** make data
-> anonymous. The same input gives the same hash, so linkability is fully kept,
-> and with a manageable set of candidates (a business with 200 customers) the
-> hash can simply be tried out. Legally this is pseudonymization.
+> anonymous, so there is no such mode. The same input gives the same hash, so
+> linkability is fully kept, and with a manageable set of candidates (a business
+> with 200 customers) the hash can simply be tried out. Legally this is
+> pseudonymization.
 
 **Surrogate mode** suits language model tasks where the text must stay
 readable, such as drafting a reply letter. Grammar and reading flow are kept
@@ -1149,7 +1148,7 @@ the preconditions, but the real proof is produced outside the repository. See
 | **A-01** | **Name lists demonstrably effective:** `Tischlerei Josef Brandstetter e.U.` is recognized with the list; without the list the test may fail – with it, not. | automated |
 | **A-02** | **Suspicion check demonstrably effective:** an unlisted, unusual name appears as a question. | automated |
 | **A-03** | **Fail-closed:** if processing fails during a job, no partial result is saved; dropping and saving are blocked, reading stays possible. | automated |
-| **A-04** | **All styles work:** codes, invented names, placeholders, blackout and remove give the expected result for the same document; encryption and one-way checksum stay tested in the sidecar. | automated |
+| **A-04** | **All styles work:** codes, invented names, placeholders, blackout and remove give the expected result for the same document. | automated |
 | **A-05** | **PDF "remove":** after saving, the removed text can be neither selected nor extracted; the render check is mandatory. | automated |
 | **A-06** | **Categories take effect:** the default leaves places and dates, all categories replace them too; account, ID and access data are always included; "Keep only here" and "Keep all …" work per occurrence and per entry. | automated |
 | **A-07** | **"Anonymous" only per 7.3:** with a residual-risk finding or a plaintext exception, "Anonymous" appears nowhere; the term is in no Svelte file. | automated |

@@ -112,7 +112,7 @@
     },
     {
       "id": "A-04",
-      "criterion": "All styles work: codes, invented names, placeholders, blackout and remove produce the expected result for the same document; encryption and one-way checksum stay in the sidecar and are tested.",
+      "criterion": "All styles work: codes, invented names, placeholders, blackout and remove produce the expected result for the same document.",
       "status": "automated",
       "evidence": [
         {
@@ -128,8 +128,8 @@
           "layer": "sidecar",
           "runner": "pytest",
           "file": "sidecar/tests/test_processing.py",
-          "test": "test_all_seven_modes_provide_operator_and_reversibility_facts",
-          "asserts": "All seven processing modes return the operator and the reversibility facts."
+          "test": "test_all_five_modes_provide_operator_and_reversibility_facts",
+          "asserts": "All five processing modes return the operator and the reversibility facts."
         }
       ]
     },

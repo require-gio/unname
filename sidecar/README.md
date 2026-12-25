@@ -240,6 +240,13 @@ binary cannot run there: its bootloader coordinates with its unpacked child
 through a System V semaphore, and the App Sandbox denies that. Windows keeps the
 onefile binary that Tauri expects as `externalBin`.
 
+The package leaves out what the sidecar never reads: packages that happen to be
+installed next to it (`EXCLUDED_MODULES` in `presidio-sidecar.spec`), place names
+for phone numbers, country names in other languages, and most Faker locales. The
+remaining locales follow the language packs in `languages.py`, so a new language
+brings its own. `tests/test_packaging_assets.py` fails if the sidecar cannot
+start without an excluded module.
+
 PyInstaller cannot cross-compile; every command must run on the matching
 platform and architecture. On macOS, `--require-signing` demands a Developer ID;
 PyInstaller signs every collected Mach-O file with the hardened runtime and

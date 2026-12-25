@@ -123,7 +123,7 @@
 				"category": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
 				"source": { "type": "string" },
 				"mode": { "type": "string" },
-				"reversibility": { "enum": ["none", "vault", "key"], "type": "string" },
+				"reversibility": { "enum": ["none", "vault"], "type": "string" },
 				"original_start": { "type": "integer" },
 				"original_end": { "type": "integer" },
 				"output_start": { "type": "integer" },

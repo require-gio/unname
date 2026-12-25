@@ -37,8 +37,8 @@ export interface SegmentInput {
 	categoryActive: (category: string) => boolean;
 }
 
-/** Modes whose replacement appears as code (same width); everything else as placeholder. */
-const CODE_MODI = new Set(['token_deterministic', 'encrypt', 'hash']);
+/** The mode whose replacement appears as code (same width); everything else as placeholder. */
+const CODE_MODE = 'token_deterministic';
 
 interface Mark {
 	start: number;
@@ -295,7 +295,7 @@ function replacement(
 	}
 	return {
 		...basis,
-		kind: CODE_MODI.has(item.mode) ? 'code' : 'placeholder',
+		kind: item.mode === CODE_MODE ? 'code' : 'placeholder',
 		text: output.slice(item.output_start, item.output_end),
 		original,
 		operable: true,

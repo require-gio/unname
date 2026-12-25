@@ -479,7 +479,7 @@ class AppliedFindingOut(_Response):
     category: str | None
     source: str
     mode: str
-    reversibility: Literal["none", "vault", "key"]
+    reversibility: Literal["none", "vault"]
     original_start: int
     original_end: int
     output_start: int

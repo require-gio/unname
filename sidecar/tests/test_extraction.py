@@ -112,39 +112,65 @@ def test_utf16_bom_decoded_without_newline_normalization() -> None:
     assert result.text == "Zeile 1\r\nZeile 2"
 
 
-def test_csv_keeps_raw_text_and_provides_presidio_structured_view() -> None:
+def test_csv_keeps_raw_text_and_locates_each_cell() -> None:
     text = 'name;ort\r\n"Max Mustermann";"Wien; Österreich"\r\n'
 
     result = extract_bytes(text.encode(), filename="../../kontakte.csv")
 
     assert result.source_name == "kontakte.csv"
     assert result.text == text
-    assert result.structured is not None
-    assert result.structured.backend == "presidio_structured.pandas"
-    assert result.structured.columns == ("name", "ort")
-    assert result.structured.data.iloc[0].to_dict() == {
-        "name": "Max Mustermann",
-        "ort": "Wien; Österreich",
+    cells = {
+        segment.source_ref: result.text[segment.start : segment.end] for segment in result.segments
     }
-    max_segment = next(
-        segment
-        for segment in result.segments
-        if "Max Mustermann" in result.text[segment.start : segment.end]
-    )
-    assert max_segment.kind is SegmentKind.CSV_CELL
-    assert max_segment.source_ref == "row:2/column:1"
-    assert result.text[max_segment.start : max_segment.end] == '"Max Mustermann"'
+    assert cells == {
+        "row:1/column:1": "name",
+        "row:1/column:2": "ort",
+        "row:2/column:1": '"Max Mustermann"',
+        "row:2/column:2": '"Wien; Österreich"',
+    }
+    assert {segment.kind for segment in result.segments} == {SegmentKind.CSV_CELL}
 
 
-def test_csv_profile_can_explicitly_disable_presidio_structured() -> None:
-    result = extract_bytes(
-        b"name;ort\nMax Mustermann;Wien\n",
-        filename="kontakte.csv",
-        structured_data="direct",
-    )
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param('name;ort\n"Max Mustermann;Wien\n', id="unclosed-quote"),
+        pytest.param(
+            'name,ort\n"Max ""M"" Muster",Wien\n"Eva" Maier,Linz\n',
+            id="text-after-closing-quote",
+        ),
+        pytest.param("name,ort\nMax,Wien\nEva,Linz,4020\n", id="row-wider-than-header"),
+        pytest.param("name;ort\rMax;Wien\r", id="carriage-return-only"),
+        pytest.param("name;ort\nMax;" + "x" * 131_073 + "\n", id="oversized-cell"),
+    ],
+)
+def test_strict_csv_refuses_ambiguous_tables(text: str) -> None:
+    with pytest.raises(ExtractionError, match="keine eindeutige Tabelle"):
+        extract_bytes(text.encode(), filename="kontakte.csv", structured_data="strict")
 
-    assert result.structured is None
-    assert "Max Mustermann" in result.text
+    # The check belongs to the profile: without it the same file stays readable.
+    lenient = extract_bytes(text.encode(), filename="kontakte.csv", structured_data="direct")
+    assert lenient.text == text
+
+
+@pytest.mark.parametrize(
+    ("text", "cells"),
+    [
+        pytest.param('name;ort\n"Max";"Wien; Innere Stadt"\n', 4, id="quoted-separator"),
+        pytest.param("name,ort,plz\nMax,Wien\nEva\n", 6, id="shorter-rows"),
+        pytest.param("\n\nname;ort\n\nMax;Wien\n\n", 4, id="blank-lines"),
+        pytest.param("name,ort\n1,Max,Wien\n2,Eva,Linz\n", 8, id="unnamed-row-labels"),
+        pytest.param("Jahr,2025\nMonat\nname,ort,plz\nA,B,C\n", 9, id="two-header-lines"),
+        pytest.param('name;ort\n"Max\nMustermann";Wien\n', 4, id="line-break-in-cell"),
+        pytest.param("name\nMax\n", 2, id="single-column"),
+    ],
+)
+def test_strict_csv_accepts_tables_and_reads_them_like_direct(text: str, cells: int) -> None:
+    strict = extract_bytes(text.encode(), filename="kontakte.csv", structured_data="strict")
+
+    assert strict.text == text
+    assert len(strict.segments) == cells
+    assert strict == extract_bytes(text.encode(), filename="kontakte.csv", structured_data="direct")
 
 
 def test_extract_path_delegates_to_same_offset_preserving_byte_path(tmp_path: Path) -> None:

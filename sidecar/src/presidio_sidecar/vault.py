@@ -40,7 +40,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from faker import Faker
 
 from . import vault_backup
-from .languages import PACKS
+from .languages import PACKS, US_LOCALE
 from .surrogates import invented_date, invented_number
 from .us_recognizers import uses_us_format
 
@@ -213,18 +213,6 @@ class TokenVault:
         self._mapping: _EncryptedSqliteMapping | None = None
         self._fakers: dict[str, Faker] = {}
         self._lock = threading.RLock()
-
-    @property
-    def encryption_key(self) -> bytes:
-        """Separate, stable AES key for Presidio encrypt/decrypt."""
-
-        return _derive_key(self._secret, b"presidio-native-encrypt-v1")
-
-    @property
-    def hash_salt(self) -> bytes:
-        """Stable, non-exported salt for Presidio's hash operator."""
-
-        return _derive_key(self._secret, b"presidio-one-way-hash-v1")
 
     def token_for(self, entity_type: str, value: str, *, reversible: bool) -> str:
         entity = normalize_entity_type(entity_type)
@@ -596,7 +584,7 @@ class TokenVault:
             return invented_date(value, Random(seed), attempt=attempt, language=language)
         locale = PACKS.get(language, PACKS["de"]).faker_locale
         if uses_us_format(entity_type, value):
-            locale = "en_US"
+            locale = US_LOCALE
         # Creating a Faker takes much longer than a name, and a table needs thousands.
         if locale not in self._fakers:
             self._fakers[locale] = Faker(locale)

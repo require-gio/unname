@@ -10,9 +10,8 @@ cell, or paragraph.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
 
 from ..text_direction import Box, turned
 
@@ -140,27 +139,6 @@ class TextSegment:
 
 
 @dataclass(frozen=True, slots=True)
-class StructuredPayload:
-    """Structured view directly passable to ``presidio-structured``.
-
-    ``data`` is currently a Pandas DataFrame for CSV, as expected by
-    ``PandasAnalysisBuilder`` and ``StructuredEngine``. The plain text is
-    intentionally excluded from this object; it remains the canonical offset source.
-    """
-
-    backend: str
-    data: Any = field(repr=False, compare=False)
-    columns: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        backend = self.backend.strip()
-        if not backend:
-            raise ValueError("backend darf nicht leer sein.")
-        object.__setattr__(self, "backend", backend)
-        object.__setattr__(self, "columns", tuple(str(column) for column in self.columns))
-
-
-@dataclass(frozen=True, slots=True)
 class ExtractedDocument:
     """Unified result for detection and later editing."""
 
@@ -173,7 +151,6 @@ class ExtractedDocument:
     page_count: int | None = None
     text_layer_pages: tuple[int, ...] = ()
     ocr_pages: tuple[int, ...] = ()
-    structured: StructuredPayload | None = None
     image_size: tuple[int, int] | None = None
 
     def __post_init__(self) -> None:
