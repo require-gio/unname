@@ -18,6 +18,10 @@ VAULT_FILES = ("token-vault.secret", "token-vault.sqlite.enc", ".token-vault.sql
 #: The user ID that Windows gives to everyone. In the reports it is called ``WD``.
 EVERYONE = "*S-1-1-0"
 
+#: The system, the administrators and the owner. Python lets them into each folder that it creates
+#: with mode 0o700, as pytest does for ``tmp_path``.
+LET_IN_BY_PYTHON = ("*S-1-5-18", "*S-1-5-32-544", "*S-1-3-4")
+
 
 @windows_only
 def test_vault_files_are_open_to_the_current_user_only(tmp_path: Path) -> None:
@@ -204,6 +208,9 @@ def _rights_of_the_current_user(tmp_path: Path) -> dict[str, str]:
     folder = tmp_path / "reference"
     folder.mkdir(exist_ok=True)
     _icacls(folder, "/inheritance:r", "/grant:r", f"*{user_id}:(OI)(CI)F")
+    # On GitHub's Windows runner the new folder has the rights from ``tmp_path`` as its own, not as
+    # inherited ones, so ``/inheritance:r`` leaves them in place.
+    _icacls(folder, "/remove", *LET_IN_BY_PYTHON)
     for name in VAULT_FILES:
         (folder / name).touch()
         _icacls(folder / name, "/inheritance:r", "/grant:r", f"*{user_id}:F")
