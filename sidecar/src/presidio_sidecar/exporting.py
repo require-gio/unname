@@ -44,6 +44,7 @@ from openpyxl.utils.cell import coordinate_to_tuple
 from openpyxl.worksheet.formula import ArrayFormula
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps
 
+from .busy_files import retry_while_busy
 from .detection.pipeline import compact_value, iter_value_occurrences
 from .docx_hidden import hidden_docx_texts, keep_only_paragraphs
 from .extraction.docx_units import (
@@ -644,8 +645,7 @@ def export_redacted_pdf(
         ocr_dpi=ocr_dpi,
     )
 
-    temporary = _new_temporary_path(destination_path)
-    try:
+    with _temporary_file(destination_path) as temporary:
         with fitz.open(source_path) as document:
             if document.page_count < 1:
                 raise ExportValidationError("PDF hat keine Seiten.")
@@ -762,9 +762,6 @@ def export_redacted_pdf(
             source_hash,
             replace(verification, text_layer_words=len(layer), picture_pages=len(pictures)),
         )
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 #: Position of the baseline of an invisible word: Proportion of the box height above
@@ -2245,8 +2242,7 @@ def export_docx(
     requested = tuple(replacements)
     if not requested:
         raise ExportValidationError("DOCX-Export braucht mindestens ein gueltiges Replacement.")
-    temporary = _new_temporary_path(destination_path)
-    try:
+    with _temporary_file(destination_path) as temporary:
         temporary.write_bytes(docx_preview_bytes(source_path, requested, reviewed, units))
         return _publish_export(
             source_path,
@@ -2255,9 +2251,6 @@ def export_docx(
             source_hash,
             ExportVerification(verified_targets=len({item.target_id for item in requested})),
         )
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def docx_preview_bytes(
@@ -2374,8 +2367,7 @@ def export_xlsx(
     sheet_replacements = tuple(item for item in requested if isinstance(item, XlsxSheetReplacement))
     grouped = _group_xlsx_replacements(cell_replacements)
     grouped_sheets = _group_xlsx_sheet_replacements(sheet_replacements)
-    temporary = _new_temporary_path(destination_path)
-    try:
+    with _temporary_file(destination_path) as temporary:
         _validate_supported_xlsx_archive(source_path)
         write = partial(
             _write_xlsx, source_path, temporary, grouped, grouped_sheets, reviewed or ReviewedText()
@@ -2394,9 +2386,6 @@ def export_xlsx(
             source_hash,
             ExportVerification(verified_targets=verified_targets),
         )
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def _write_xlsx(
@@ -2496,8 +2485,7 @@ def export_redacted_image(
             raise ReadbackError("Ersatztext im Bild braucht eine OCR zum Zuruecklesen.")
         _validate_pdf_ocr_settings(ocr_backend=ocr_backend, ocr_languages=ocr_languages, ocr_dpi=72)
 
-    temporary = _new_temporary_path(destination_path)
-    try:
+    with _temporary_file(destination_path) as temporary:
         with Image.open(source_path) as source_image:
             image = ImageOps.exif_transpose(source_image).convert("RGB")
         # Pillow would copy this note of a JPEG by itself.
@@ -2538,9 +2526,6 @@ def export_redacted_image(
             source_hash,
             ExportVerification(verified_targets=len(requested), readback_checked=len(texts)),
         )
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def draw_image_redactions(image: Image.Image, redactions: Sequence[ImageRedaction]) -> None:
@@ -2598,8 +2583,7 @@ def export_plain_text(
         destination,
         suffixes=None,
     )
-    temporary = _new_temporary_path(destination_path)
-    try:
+    with _temporary_file(destination_path) as temporary:
         encoded = result_text.encode(encoding)
         temporary.write_bytes(encoded)
         if temporary.read_bytes() != encoded:
@@ -2611,9 +2595,6 @@ def export_plain_text(
             source_hash,
             ExportVerification(verified_targets=1),
         )
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        raise
 
 
 def sha256_file(path: Path | str) -> str:
@@ -2679,14 +2660,21 @@ def _prepare_export(
     return source_path, destination_path, sha256_file(source_path)
 
 
-def _new_temporary_path(destination: Path) -> Path:
+@contextmanager
+def _temporary_file(destination: Path) -> Iterator[Path]:
+    """A new file in the folder of ``destination``. It is deleted at the end."""
+
     descriptor, raw_path = tempfile.mkstemp(
         prefix=f".{destination.stem}-",
         suffix=destination.suffix,
         dir=destination.parent,
     )
     os.close(descriptor)
-    return Path(raw_path)
+    temporary = Path(raw_path)
+    try:
+        yield temporary
+    finally:
+        retry_while_busy(lambda: temporary.unlink(missing_ok=True))
 
 
 def _publish_export(
@@ -2711,8 +2699,6 @@ def _publish_export(
     except Exception:
         destination.unlink(missing_ok=True)
         raise
-    finally:
-        temporary.unlink(missing_ok=True)
     return ExportResult(
         path=destination,
         sha256=output_hash,

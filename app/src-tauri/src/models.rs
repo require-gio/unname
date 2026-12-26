@@ -12,8 +12,8 @@
 //! - `<bestandteil>/` – installed. `.installed.json` is created last, and the
 //!   folder is renamed as a whole from `.staging/`. The sidecar
 //!   (`--models-dir`) accepts only folders with this marker.
-//! - `.partial/<bestandteil>/` – started downloads; a new attempt continues
-//!   with `Range`.
+//! - `.partial/<bestandteil>/` – downloads; a new attempt continues with
+//!   `Range`. They stay until the component is installed.
 //! - `.import/<bestandteil>/` – extracted from a model package, until
 //!   everything is verified.
 //! - `source.json` – selected source (Hugging Face, GitHub, own server, local
@@ -34,6 +34,8 @@ use std::time::{Duration, Instant};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::busy_files::{is_busy, retry_busy_while, retry_while_busy};
 
 /// The manifest of the signed app.
 const MANIFEST_JSON: &str = include_str!("../models.lock.json");
@@ -65,6 +67,8 @@ pub const CURRENT_PLATFORM: &str = if cfg!(target_os = "windows") {
 const MAX_REDIRECTS: usize = 5;
 /// At most one progress event per second.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+/// Another program may read the largest model from a slow disk in the meantime.
+const FOLDER_TIMEOUT: Duration = Duration::from_secs(30);
 
 // ---------------------------------------------------------------- Manifest
 
@@ -776,6 +780,8 @@ impl ModelStore {
             if self.marker(&component.id).is_none() {
                 continue;
             }
+            // Left over if another program still read the download when it was installed.
+            let _ = fs::remove_dir_all(self.root.join(PARTIAL_DIR).join(&component.id));
             let folder = self.root.join(&component.id);
             let intact = component.installed_files().iter().all(|file| {
                 fs::metadata(relative(&folder, &file.path))
@@ -793,7 +799,8 @@ impl ModelStore {
     }
 
     fn marker(&self, id: &str) -> Option<InstallMarker> {
-        let raw = fs::read(self.root.join(id).join(INSTALL_MARKER)).ok()?;
+        let path = self.root.join(id).join(INSTALL_MARKER);
+        let raw = retry_while_busy(|| fs::read(&path)).ok()?;
         let marker: InstallMarker = serde_json::from_slice(&raw).ok()?;
         (marker.component == id).then_some(marker)
     }
@@ -815,7 +822,8 @@ impl ModelStore {
     }
 
     pub fn choice(&self) -> SourceChoice {
-        fs::read(self.root.join(SOURCE_FILE))
+        let path = self.root.join(SOURCE_FILE);
+        retry_while_busy(|| fs::read(&path))
             .ok()
             .and_then(|raw| serde_json::from_slice::<SourceChoice>(&raw).ok())
             .filter(|choice| self.valid_choice(choice).is_ok())
@@ -1042,40 +1050,49 @@ impl ModelStore {
         let event = ModelsEvent::new(Some(&component.id), "installing", total, total);
         self.record(&event);
         emit(event);
-        self.install(component, &partial)?;
+        // Unpacking blocks the thread, and so does waiting for another program.
+        tokio::task::block_in_place(|| self.install(guard, component, &partial))?;
         let event = ModelsEvent::new(Some(&component.id), "installed", total, total);
         self.record(&event);
         emit(event);
         Ok(())
     }
 
-    // ------------------------------------------------------------ Install ///
-    // Assembles the component in `.staging` and renames it as a whole. ///
-    // Files from `source` are already checked; unpacked content is verified ///
-    // against the manifest when written. fn install(&self, component:
-    // &ComponentDef, source: &Path) -> Result<(), ModelFailure> { let
-    // staging_root = self.root.join(STAGING_DIR);
+    // ------------------------------------------------------------ Install
 
     /// Builds the component in `.staging` and renames it as a whole. Files from
     /// `source` are already checked; unpacked content is checked against the
-    /// manifest when written.
-    fn install(&self, component: &ComponentDef, source: &Path) -> Result<(), ModelFailure> {
+    /// manifest when written. `source` stays until the component is installed, so a
+    /// failed attempt costs no second download.
+    fn install(
+        &self,
+        guard: &TaskGuard,
+        component: &ComponentDef,
+        source: &Path,
+    ) -> Result<(), ModelFailure> {
         let staging_root = self.root.join(STAGING_DIR);
         fs::create_dir_all(&staging_root).map_err(io_failure)?;
         let staging = tempfile::Builder::new()
             .prefix(&format!("{}-", component.id))
             .tempdir_in(&staging_root)
             .map_err(io_failure)?;
+        let new = staging.path().join("new");
+        fs::create_dir(&new).map_err(io_failure)?;
         for file in &component.files {
             let from = relative(source, &file.path);
             match &file.unpack {
-                Some(unpack) => unpack_zip(&from, unpack, staging.path())?,
+                Some(unpack) => unpack_zip(&from, unpack, &new)?,
                 None => {
-                    let to = relative(staging.path(), &file.path);
+                    let to = relative(&new, &file.path);
                     if let Some(parent) = to.parent() {
                         fs::create_dir_all(parent).map_err(io_failure)?;
                     }
-                    fs::rename(&from, &to).map_err(io_failure)?;
+                    // A second name instead of a move: the download stays, and a program
+                    // that still reads it under its first name does not hold up the
+                    // folder. Some file systems have no second names; there it is moved.
+                    fs::hard_link(&from, &to)
+                        .or_else(|_| retry_while_busy(|| fs::rename(&from, &to)))
+                        .map_err(io_failure)?;
                 }
             }
         }
@@ -1085,25 +1102,23 @@ impl ModelStore {
             installed_at: now_iso8601(),
             checked_at: Some(now_iso8601()),
         };
-        write_marker(staging.path(), &marker)?;
+        write_marker(&new, &marker)?;
 
         let target = self.root.join(&component.id);
-        let staged = staging.keep();
-        if target.exists() {
-            let old = staging_root.join(format!("{}-alt-{}", component.id, std::process::id()));
-            let _ = fs::remove_dir_all(&old);
-            fs::rename(&target, &old).map_err(io_failure)?;
-            if let Err(error) = fs::rename(&staged, &target) {
-                let _ = fs::rename(&old, &target);
-                let _ = fs::remove_dir_all(&staged);
-                return Err(io_failure(error));
-            }
-            let _ = fs::remove_dir_all(&old);
-        } else if let Err(error) = fs::rename(&staged, &target) {
-            let _ = fs::remove_dir_all(&staged);
-            return Err(io_failure(error));
+        let old = staging.path().join("old");
+        let replaces = target.exists();
+        if replaces {
+            rename_folder(guard, &target, &old)?;
         }
-        let _ = fs::remove_dir_all(source);
+        if let Err(error) = rename_folder(guard, &new, &target) {
+            if replaces {
+                let _ = retry_while_busy(|| fs::rename(&old, &target));
+            }
+            return Err(error);
+        }
+        // Otherwise up to 0.6 GB would stay until the next start.
+        let _ = retry_while_busy(|| fs::remove_dir_all(&old));
+        let _ = retry_while_busy(|| fs::remove_dir_all(source));
         Ok(())
     }
 
@@ -1116,11 +1131,15 @@ impl ModelStore {
         let folder = self.root.join(id);
         // First the marker, then the rest: a partially deleted folder is never
         // considered installed.
-        let _ = fs::remove_file(folder.join(INSTALL_MARKER));
-        if folder.exists() {
-            fs::remove_dir_all(&folder).map_err(io_failure)?;
+        match retry_while_busy(|| fs::remove_file(folder.join(INSTALL_MARKER))) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(io_failure(error)),
+            _ => {}
         }
-        let _ = fs::remove_dir_all(self.root.join(PARTIAL_DIR).join(id));
+        if folder.exists() {
+            retry_while_busy(|| fs::remove_dir_all(&folder)).map_err(io_failure)?;
+        }
+        let partial = self.root.join(PARTIAL_DIR).join(id);
+        let _ = retry_while_busy(|| fs::remove_dir_all(&partial));
         self.live
             .lock()
             .expect("Modell-Sperre vergiftet")
@@ -1143,7 +1162,9 @@ impl ModelStore {
                 if guard.cancelled() {
                     return Err(failure("cancelled", "Prüfung abgebrochen."));
                 }
-                if !file_matches(&relative(&folder, &file.path), file.size, &file.sha256) {
+                if !file_matches(&relative(&folder, &file.path), file.size, &file.sha256)
+                    .map_err(io_failure)?
+                {
                     intact = false;
                     break;
                 }
@@ -1180,7 +1201,7 @@ impl ModelStore {
         let file = File::open(package).map_err(io_failure)?;
         let mut archive = zip::ZipArchive::new(file).map_err(|error| invalid(error.to_string()))?;
         let import_root = self.root.join(IMPORT_DIR);
-        let _ = fs::remove_dir_all(&import_root);
+        let _ = retry_while_busy(|| fs::remove_dir_all(&import_root));
 
         let result = (|| {
             let mut found = Vec::new();
@@ -1238,7 +1259,7 @@ impl ModelStore {
                 let event = ModelsEvent::new(Some(&component.id), "installing", total, total);
                 self.record(&event);
                 emit(event);
-                self.install(component, &import_root.join(&component.id))?;
+                self.install(guard, component, &import_root.join(&component.id))?;
                 installed(component);
                 let event = ModelsEvent::new(Some(&component.id), "installed", total, total);
                 self.record(&event);
@@ -1350,16 +1371,17 @@ async fn download_file(
     }
     let mut have = fs::metadata(target).map(|meta| meta.len()).unwrap_or(0);
     if have > file.size {
-        fs::remove_file(target).map_err(io_failure)?;
+        retry_while_busy(|| fs::remove_file(target)).map_err(io_failure)?;
         have = 0;
     }
     let mut hasher = Sha256::new();
     if have > 0 {
         let prefix = target.to_path_buf();
-        let (state, length) = tauri::async_runtime::spawn_blocking(move || hash_file(&prefix))
-            .await
-            .map_err(|error| failure("io", error.to_string()))?
-            .map_err(io_failure)?;
+        let (state, length) =
+            tauri::async_runtime::spawn_blocking(move || retry_while_busy(|| hash_file(&prefix)))
+                .await
+                .map_err(|error| failure("io", error.to_string()))?
+                .map_err(io_failure)?;
         hasher = state;
         have = length;
     }
@@ -1367,15 +1389,12 @@ async fn download_file(
         let mut response = client.get(url, have).await?;
         let status = response.status();
         let mut output = if have > 0 && status == reqwest::StatusCode::PARTIAL_CONTENT {
-            OpenOptions::new()
-                .append(true)
-                .open(target)
-                .map_err(io_failure)?
+            retry_while_busy(|| OpenOptions::new().append(true).open(target)).map_err(io_failure)?
         } else if status.is_success() {
             // No resumption possible: start from the beginning.
             have = 0;
             hasher = Sha256::new();
-            File::create(target).map_err(io_failure)?
+            retry_while_busy(|| File::create(target)).map_err(io_failure)?
         } else {
             return Err(failure(
                 "http_status",
@@ -1387,7 +1406,7 @@ async fn download_file(
             have += chunk.len() as u64;
             if have > file.size {
                 drop(output);
-                let _ = fs::remove_file(target);
+                let _ = retry_while_busy(|| fs::remove_file(target));
                 return Err(failure(
                     "size_mismatch",
                     format!("{} ist größer als erwartet.", file.path),
@@ -1410,7 +1429,7 @@ async fn download_file(
         }
     }
     if hex(&hasher.finalize()) != file.sha256 {
-        let _ = fs::remove_file(target);
+        let _ = retry_while_busy(|| fs::remove_file(target));
         return Err(failure(
             "hash_mismatch",
             format!(
@@ -1438,7 +1457,7 @@ fn network_failure(error: reqwest::Error) -> ModelFailure {
 /// Extracts exactly the files listed in `unpack` and verifies each one while
 /// writing.
 fn unpack_zip(container: &Path, unpack: &Unpack, target: &Path) -> Result<(), ModelFailure> {
-    let file = File::open(container).map_err(io_failure)?;
+    let file = retry_while_busy(|| File::open(container)).map_err(io_failure)?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|error| failure("invalid_package", error.to_string()))?;
     for inner in &unpack.files {
@@ -1456,8 +1475,8 @@ fn unpack_zip(container: &Path, unpack: &Unpack, target: &Path) -> Result<(), Mo
     Ok(())
 }
 
-/// Writes at most `size` bytes and verifies the hash; deletes the file on
-/// mismatch.
+/// Writes at most `size` bytes to a new file and verifies the hash; deletes the
+/// file on mismatch.
 fn write_checked(
     reader: &mut dyn Read,
     target: &Path,
@@ -1467,7 +1486,8 @@ fn write_checked(
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(io_failure)?;
     }
-    let mut output = File::create(target).map_err(io_failure)?;
+    // What an earlier import left behind can be a second name of an installed file.
+    let mut output = File::create_new(target).map_err(io_failure)?;
     let mut hasher = Sha256::new();
     let mut written = 0u64;
     let mut buffer = vec![0u8; 1024 * 1024];
@@ -1499,6 +1519,20 @@ fn write_checked(
     Ok(())
 }
 
+/// Renames the folder of a component. Windows refuses that while another program has
+/// any file in it open; a cancellation ends the wait.
+fn rename_folder(guard: &TaskGuard, from: &Path, to: &Path) -> Result<(), ModelFailure> {
+    let deadline = Instant::now() + FOLDER_TIMEOUT;
+    let may_wait = || !guard.cancelled() && Instant::now() < deadline;
+    retry_busy_while(may_wait, || fs::rename(from, to)).map_err(|error| {
+        if guard.cancelled() {
+            failure("cancelled", "Installation abgebrochen.")
+        } else {
+            io_failure(error)
+        }
+    })
+}
+
 fn write_marker(folder: &Path, marker: &InstallMarker) -> Result<(), ModelFailure> {
     let content =
         serde_json::to_vec_pretty(marker).map_err(|error| failure("io", error.to_string()))?;
@@ -1522,12 +1556,20 @@ fn hash_file(path: &Path) -> io::Result<(Sha256, u64)> {
     Ok((hasher, length))
 }
 
-fn file_matches(path: &Path, size: u64, sha256: &str) -> bool {
+/// Whether the file is the one from the manifest. An error means that another program
+/// did not let us read it, which says nothing about its content.
+fn file_matches(path: &Path, size: u64, sha256: &str) -> io::Result<bool> {
     match fs::metadata(path) {
-        Ok(metadata) if metadata.is_file() && metadata.len() == size => hash_file(path)
-            .map(|(hasher, _)| hex(&hasher.finalize()) == sha256)
-            .unwrap_or(false),
-        _ => false,
+        Ok(metadata) if metadata.is_file() && metadata.len() == size => {
+            match retry_while_busy(|| hash_file(path)) {
+                Ok((hasher, _)) => Ok(hex(&hasher.finalize()) == sha256),
+                // Without the right to read it, the model is of no use here.
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => Ok(false),
+                Err(error) if is_busy(&error) => Err(error),
+                Err(_) => Ok(false),
+            }
+        }
+        _ => Ok(false),
     }
 }
 
@@ -2036,14 +2078,16 @@ mod tests {
             CURRENT_PLATFORM == "windows"
         );
 
-        // Unknown or empty platforms invalidate the manifest.
+        // Unknown or empty platforms invalidate the manifest. Git may check it out
+        // with CRLF.
+        let bundled = MANIFEST_JSON.replace("\r\n", "\n");
         for invalid in [r#"["beos"]"#, "[]"] {
-            let json = MANIFEST_JSON.replacen(
+            let json = bundled.replacen(
                 "\"platforms\": [\n        \"windows\"\n      ]",
                 &format!(r#""platforms": {invalid}"#),
                 1,
             );
-            assert_ne!(json, MANIFEST_JSON);
+            assert_ne!(json, bundled);
             assert!(Manifest::parse(&json).is_err(), "{invalid}");
         }
     }
@@ -2234,10 +2278,11 @@ mod tests {
         let server = serve(vec![("/ner/model.int8.onnx", 200, vec![], model.clone())]);
         let manifest = manifest_for(&server.base, &[("model.int8.onnx", &model)]);
         let root = tempfile::tempdir().unwrap();
-        let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
-        let partial = store.root().join(PARTIAL_DIR).join("ner");
+        let models = root.path().join("models");
+        let partial = models.join(PARTIAL_DIR).join("ner");
         fs::create_dir_all(&partial).unwrap();
         fs::write(partial.join("model.int8.onnx"), &model[..20_000]).unwrap();
+        let store = ModelStore::open(models, manifest).unwrap();
         assert_eq!(store.overview().components[0].state, "partial");
 
         let policy = DownloadPolicy::local_test("test", &["127.0.0.1"]);
@@ -2246,6 +2291,42 @@ mod tests {
         assert_eq!(
             server.requests.lock().unwrap().as_slice(),
             ["/ner/model.int8.onnx ab 20000"]
+        );
+    }
+
+    #[test]
+    fn a_failed_installation_costs_no_second_download() {
+        let model = b"onnx-bytes".repeat(1000);
+        // The archive arrives intact, but its content is not what the manifest expects.
+        let archive = zip_bytes(&[("daten/config.cfg", b"[evil")]);
+        let server = serve(vec![
+            ("/ner/model.int8.onnx", 200, vec![], model.clone()),
+            ("/ner/daten.zip", 200, vec![], archive.clone()),
+        ]);
+        let mut manifest = manifest_for(
+            &server.base,
+            &[("model.int8.onnx", &model), ("daten.zip", &archive)],
+        );
+        manifest.components[0].files[1].unpack = Some(Unpack {
+            prefix: "daten/".into(),
+            files: vec![PlainFile {
+                path: "config.cfg".into(),
+                size: 5,
+                sha256: sha(b"[nlp]"),
+            }],
+        });
+        let root = tempfile::tempdir().unwrap();
+        let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
+        let policy = DownloadPolicy::local_test("test", &["127.0.0.1"]);
+
+        for _attempt in 0..2 {
+            let error = run_download(&store, &policy, &["ner"]).unwrap_err();
+            assert_eq!(error.code, "hash_mismatch");
+            assert!(!store.installed("ner"));
+        }
+        assert_eq!(
+            server.requests.lock().unwrap().as_slice(),
+            ["/ner/model.int8.onnx", "/ner/daten.zip"]
         );
     }
 
@@ -2463,6 +2544,426 @@ mod tests {
         fs::write(models.join("de/config.cfg"), b"[nlp] mehr").unwrap();
         let reopened = ModelStore::open(models, manifest).unwrap();
         assert!(!reopened.installed("de"));
+    }
+
+    /// Windows: another program, such as a virus scanner, has a file of a model open.
+    #[cfg(windows)]
+    mod while_another_program_reads {
+        use super::*;
+        use crate::busy_files::other_program::{
+            closes_soon, opens, opens_for_a_moment, NOTHING, READ, READ_AND_WRITE,
+        };
+
+        const MODEL: &str = "model.int8.onnx";
+        const ARCHIVE: &str = "daten.zip";
+
+        struct Setup {
+            store: ModelStore,
+            server: Server,
+            content: Vec<u8>,
+            archive: Vec<u8>,
+            root: tempfile::TempDir,
+        }
+
+        impl Setup {
+            fn new() -> Self {
+                Self::served_with(200)
+            }
+
+            /// The test server resumes downloads only with status 200.
+            fn served_with(status: u16) -> Self {
+                let content = b"onnx-bytes".repeat(1000);
+                let archive = zip_bytes(&[("daten/config.json", b"{}")]);
+                let server = serve(vec![
+                    ("/ner/model.int8.onnx", status, vec![], content.clone()),
+                    ("/ner/daten.zip", status, vec![], archive.clone()),
+                ]);
+                let mut manifest =
+                    manifest_for(&server.base, &[(MODEL, &content), (ARCHIVE, &archive)]);
+                manifest.components[0].files[1].unpack = Some(Unpack {
+                    prefix: "daten/".into(),
+                    files: vec![PlainFile {
+                        path: "config.json".into(),
+                        size: 2,
+                        sha256: sha(b"{}"),
+                    }],
+                });
+                let root = tempfile::tempdir().unwrap();
+                let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
+                Self {
+                    store,
+                    server,
+                    content,
+                    archive,
+                    root,
+                }
+            }
+
+            fn installed() -> Self {
+                let setup = Self::new();
+                setup.download(|_| {}).expect("Download");
+                setup
+            }
+
+            fn download(&self, on_state: impl Fn(&str) + Send + Sync) -> Result<(), ModelFailure> {
+                let guard = self.store.begin().expect("frei");
+                tauri::async_runtime::block_on(self.store.download(
+                    &guard,
+                    &self.store.select(&["ner".to_string()]).unwrap(),
+                    &DownloadPolicy::local_test("test", &["127.0.0.1"]),
+                    &|event| on_state(&event.state),
+                    &|_| {},
+                ))
+            }
+
+            /// The same model from a package, also over an installed one.
+            fn import(&self, before_install: impl FnOnce()) -> Result<(), ModelFailure> {
+                self.import_model(&self.content, before_install)
+            }
+
+            fn import_model(
+                &self,
+                content: &[u8],
+                before_install: impl FnOnce(),
+            ) -> Result<(), ModelFailure> {
+                let package = self.root.path().join("paket.zip");
+                let entries = [
+                    ("ner/model.int8.onnx", content),
+                    ("ner/daten.zip", &self.archive),
+                ];
+                fs::write(&package, zip_bytes(&entries)).unwrap();
+                let guard = self.store.begin().expect("frei");
+                self.store
+                    .import_package(&guard, &package, &|_| {}, |_| before_install(), |_| {})
+                    .map(|_| ())
+            }
+
+            /// An import whose new model file is opened at once. `opened` gets the file
+            /// and the folder of the previous version. The file is there only for
+            /// milliseconds before its folder gets its final name, so this can take
+            /// several attempts.
+            fn import_read_at_once(
+                &self,
+                opened: impl Fn(File, PathBuf) + Sync,
+            ) -> Result<(), ModelFailure> {
+                let staging = self.store.root().join(STAGING_DIR);
+                let open_new_file = || {
+                    let folders = fs::read_dir(&staging).ok()?;
+                    folders.flatten().find_map(|folder| {
+                        let file = opens(&folder.path().join("new").join(MODEL), READ).ok()?;
+                        Some((file, folder.path().join("old")))
+                    })
+                };
+                for _attempt in 0..100 {
+                    let done = AtomicBool::new(false);
+                    let (caught, result) = std::thread::scope(|scope| {
+                        let other_program = scope.spawn(|| {
+                            while !done.load(Ordering::SeqCst) {
+                                if let Some((file, previous)) = open_new_file() {
+                                    opened(file, previous);
+                                    return true;
+                                }
+                            }
+                            false
+                        });
+                        let result = self.import(|| {});
+                        done.store(true, Ordering::SeqCst);
+                        (other_program.join().unwrap(), result)
+                    });
+                    if caught {
+                        return result;
+                    }
+                }
+                panic!("die andere Anwendung kam nie rechtzeitig");
+            }
+
+            fn requests(&self) -> usize {
+                self.server.requests.lock().unwrap().len()
+            }
+
+            fn started_with(&self, content: &[u8]) {
+                fs::create_dir_all(self.partial().parent().unwrap()).unwrap();
+                fs::write(self.partial(), content).unwrap();
+            }
+
+            fn partial(&self) -> PathBuf {
+                self.partial_file(MODEL)
+            }
+
+            fn partial_file(&self, name: &str) -> PathBuf {
+                self.store.root().join(PARTIAL_DIR).join("ner").join(name)
+            }
+
+            fn model(&self) -> PathBuf {
+                self.store.root().join("ner").join(MODEL)
+            }
+
+            fn marker(&self) -> PathBuf {
+                self.store.root().join("ner").join(INSTALL_MARKER)
+            }
+
+            fn assert_installed(&self) {
+                assert!(self.store.installed("ner"));
+                assert_eq!(fs::read(self.model()).unwrap(), self.content);
+            }
+
+            fn assert_nothing_left(&self) {
+                let staging = self.store.root().join(STAGING_DIR);
+                assert_eq!(fs::read_dir(staging).unwrap().count(), 0);
+                assert!(!self.partial().exists());
+            }
+        }
+
+        /// The previous version was moved away. It is read there for a moment, too.
+        fn read_previous(folder: &Path) {
+            let start = Instant::now();
+            while !folder.exists() && start.elapsed() < FOLDER_TIMEOUT {
+                std::thread::yield_now();
+            }
+            opens_for_a_moment(&folder.join(MODEL), READ);
+        }
+
+        #[test]
+        fn the_download_itself_does_not_hold_up_the_installation() {
+            let setup = Setup::new();
+            let reader = Mutex::new(None);
+            setup
+                .download(|state| {
+                    if state == "installing" {
+                        *reader.lock().unwrap() = opens(&setup.partial(), READ).ok();
+                        opens_for_a_moment(&setup.partial_file(ARCHIVE), NOTHING);
+                    }
+                })
+                .expect("Installation");
+            setup.assert_installed();
+
+            // Its first name could not be deleted; the next start catches up on it.
+            assert!(reader.lock().unwrap().is_some());
+            assert!(setup.partial().exists());
+            drop(reader);
+            let manifest = setup.store.manifest().clone();
+            ModelStore::open(setup.root.path().join("models"), manifest).unwrap();
+            assert!(!setup.partial().exists());
+            setup.assert_installed();
+        }
+
+        #[test]
+        fn the_download_goes_as_soon_as_it_is_free() {
+            let setup = Setup::new();
+            setup
+                .download(|state| {
+                    if state == "installing" {
+                        opens_for_a_moment(&setup.partial(), READ);
+                    }
+                })
+                .expect("Installation");
+            setup.assert_installed();
+            setup.assert_nothing_left();
+        }
+
+        #[test]
+        fn new_files_only_delay_the_installation() {
+            let setup = Setup::new();
+            setup
+                .import_read_at_once(|file, _| closes_soon(file))
+                .expect("Import");
+            setup.assert_installed();
+        }
+
+        #[test]
+        fn a_new_version_waits_for_the_previous_one() {
+            let setup = Setup::installed();
+            setup
+                .import(|| opens_for_a_moment(&setup.model(), READ))
+                .expect("Import");
+            setup.assert_installed();
+            setup.assert_nothing_left();
+        }
+
+        #[test]
+        fn the_previous_version_goes_as_soon_as_it_is_free() {
+            let setup = Setup::installed();
+            setup
+                .import_read_at_once(|file, previous| {
+                    read_previous(&previous);
+                    drop(file);
+                })
+                .expect("Import");
+            setup.assert_installed();
+            setup.assert_nothing_left();
+        }
+
+        #[test]
+        fn a_leftover_import_does_not_lead_into_the_installed_model() {
+            let setup = Setup::new();
+            let leftover = setup.store.root().join(IMPORT_DIR).join("ner").join(MODEL);
+            let reader = Mutex::new(None);
+            setup
+                .import(|| *reader.lock().unwrap() = opens(&leftover, READ_AND_WRITE).ok())
+                .expect("Import");
+            assert!(reader.lock().unwrap().is_some());
+            assert!(leftover.exists());
+
+            let damaged = vec![0; setup.content.len()];
+            assert_eq!(setup.import_model(&damaged, || {}).unwrap_err().code, "io");
+            setup.assert_installed();
+
+            closes_soon(reader.lock().unwrap().take().unwrap());
+            setup.import(|| {}).expect("Import");
+            assert!(!leftover.exists());
+            setup.assert_installed();
+        }
+
+        #[test]
+        fn cancelling_the_wait_keeps_the_download() {
+            let setup = Setup::installed();
+            fs::remove_file(setup.marker()).unwrap();
+            let before = setup.requests();
+            let reader = Mutex::new(None);
+            let start = Instant::now();
+            let error = setup
+                .download(|state| {
+                    if state == "installing" {
+                        *reader.lock().unwrap() = opens(&setup.model(), READ).ok();
+                        setup.store.cancel();
+                    }
+                })
+                .unwrap_err();
+            assert!(reader.lock().unwrap().is_some());
+            assert_eq!(error.code, "cancelled");
+            assert!(start.elapsed() < FOLDER_TIMEOUT);
+            assert_eq!(setup.requests(), before + 2);
+
+            drop(reader);
+            setup.download(|_| {}).expect("neuer Versuch");
+            assert_eq!(setup.requests(), before + 2, "nichts neu geladen");
+            setup.assert_installed();
+        }
+
+        #[test]
+        fn cancelling_the_wait_brings_the_previous_version_back() {
+            let setup = Setup::installed();
+            let reader = Mutex::new(None);
+            let error = setup
+                .import_read_at_once(|file, previous| {
+                    *reader.lock().unwrap() = Some(file);
+                    read_previous(&previous);
+                    setup.store.cancel();
+                })
+                .unwrap_err();
+            assert_eq!(error.code, "cancelled");
+            setup.assert_installed();
+        }
+
+        #[test]
+        fn resuming_waits() {
+            // For reading the started part, for writing the rest, and for starting anew.
+            for (status, others) in [(200, NOTHING), (200, READ), (201, READ)] {
+                let setup = Setup::served_with(status);
+                setup.started_with(&setup.content[..4000]);
+                opens_for_a_moment(&setup.partial(), others);
+                setup.download(|_| {}).expect("Fortsetzen");
+                assert_eq!(
+                    setup.server.requests.lock().unwrap()[0],
+                    "/ner/model.int8.onnx ab 4000"
+                );
+                setup.assert_installed();
+            }
+        }
+
+        #[test]
+        fn discarding_waits() {
+            // Too long, noticed at once.
+            let setup = Setup::new();
+            setup.started_with(&[0; 20_000]);
+            opens_for_a_moment(&setup.partial(), READ);
+            setup.download(|_| {}).expect("Neubeginn");
+            setup.assert_installed();
+
+            // Too long or wrong, noticed only during the download. With 206 the test
+            // server sends everything again.
+            for (status, code) in [(206, "size_mismatch"), (200, "hash_mismatch")] {
+                let setup = Setup::served_with(status);
+                setup.started_with(&[0; 4000]);
+                let error = setup
+                    .download(|state| {
+                        if state == "downloading" {
+                            opens_for_a_moment(&setup.partial(), READ_AND_WRITE);
+                        }
+                    })
+                    .unwrap_err();
+                assert_eq!(error.code, code);
+                assert!(!setup.partial().exists());
+            }
+        }
+
+        #[test]
+        fn removing_waits_or_leaves_the_model_complete() {
+            let setup = Setup::installed();
+            // Its name comes before the marker, so it would be the first to go.
+            let first = setup.store.root().join("ner").join("!");
+            fs::write(&first, b"").unwrap();
+            let reader = opens(&setup.marker(), READ).unwrap();
+            assert_eq!(setup.store.remove("ner").unwrap_err().code, "io");
+            assert!(first.exists());
+            setup.assert_installed();
+            drop(reader);
+
+            for busy in [Setup::marker, Setup::model, Setup::partial] {
+                let setup = Setup::installed();
+                setup.started_with(b"onnx");
+                opens_for_a_moment(&busy(&setup), READ);
+                setup.store.remove("ner").expect("Entfernen");
+                assert!(!setup.store.root().join("ner").exists());
+                assert!(!setup.partial().exists());
+                setup.store.remove("ner").expect("nichts mehr da");
+            }
+        }
+
+        #[test]
+        fn a_model_in_use_is_not_a_damaged_model() {
+            let setup = Setup::installed();
+            let guard = setup.store.begin().unwrap();
+            let reader = opens(&setup.model(), NOTHING).unwrap();
+            assert_eq!(setup.store.verify(&guard).unwrap_err().code, "io");
+            drop(reader);
+            setup.assert_installed();
+
+            for busy in [setup.model(), setup.marker()] {
+                opens_for_a_moment(&busy, NOTHING);
+                assert!(setup.store.verify(&guard).unwrap().is_empty());
+                setup.assert_installed();
+            }
+        }
+
+        /// That does not pass by itself, so the model is downloaded again as before.
+        #[test]
+        fn a_model_without_read_access_counts_as_damaged() {
+            let setup = Setup::installed();
+            let everyone = "*S-1-1-0:(RD)";
+            let denied = std::process::Command::new("icacls")
+                .arg(setup.model())
+                .args(["/deny", everyone])
+                .output()
+                .unwrap();
+            assert!(denied.status.success());
+            let guard = setup.store.begin().unwrap();
+            assert_eq!(setup.store.verify(&guard).unwrap().len(), 1);
+            assert!(!setup.store.installed("ner"));
+        }
+
+        /// Otherwise the download would come from the default source.
+        #[test]
+        fn the_chosen_source_is_not_overlooked() {
+            let setup = Setup::new();
+            let choice = SourceChoice {
+                source: "custom".into(),
+                custom_url: Some("https://modelle.firma.example".into()),
+            };
+            setup.store.set_choice(choice).unwrap();
+            opens_for_a_moment(&setup.store.root().join(SOURCE_FILE), NOTHING);
+            assert_eq!(setup.store.choice().source, "custom");
+        }
     }
 
     #[test]

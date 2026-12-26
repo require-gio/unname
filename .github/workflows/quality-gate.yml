@@ -89,6 +89,52 @@ jobs:
         working-directory: app/src-tauri
         run: cargo test --locked
 
+  # Only Windows refuses to move, replace or delete a file that another program has open,
+  # so the tests for it are skipped or left out everywhere else. The Windows jobs run just
+  # the two test suites: Git checks out CRLF there, and checks that compare bytes fail.
+  sidecar-windows:
+    name: Sidecar – full tests on Windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: sidecar/uv.lock
+
+      - name: Install dependencies from lockfile
+        working-directory: sidecar
+        run: uv sync --frozen --group dev
+
+      - name: Run full sidecar test suite
+        working-directory: sidecar
+        run: uv run --frozen pytest -q
+
+  rust-windows:
+    name: Tauri/Rust – full tests on Windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - name: Run full Rust test suite
+        working-directory: app/src-tauri
+        run: cargo test --locked
+
   synthetic-live-gate:
     name: Three start profiles – with/without master data
     runs-on: ubuntu-24.04

@@ -21,11 +21,10 @@ import os
 import re
 import sqlite3
 import stat
-import subprocess
 import tempfile
 import threading
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -40,6 +39,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from faker import Faker
 
 from . import vault_backup
+from .busy_files import retry_while_busy
 from .languages import PACKS, US_LOCALE
 from .surrogates import invented_date, invented_number
 from .us_recognizers import uses_us_format
@@ -249,6 +249,7 @@ class TokenVault:
         *,
         reserved: dict[str, str] | None = None,
         clashes: Callable[[str], bool] | None = None,
+        agreed: Mapping[str, str] | None = None,
         language: str = "de",
     ) -> PendingMapping:
         """Choose a surrogate name without persisting it.
@@ -265,6 +266,10 @@ class TokenVault:
         Readers could not tell it from a value that was overlooked. It is a
         preference: if no free value turns up, a clashing surrogate is better than
         none. A stored surrogate is returned even if it clashes with this document.
+
+        ``agreed`` maps tokens to the surrogates that the files of an entry already show.
+        They are treated like stored ones, unless another value has got the surrogate
+        meanwhile.
         """
 
         pending = self.prepare_token(entity_type, value)
@@ -274,6 +279,16 @@ class TokenVault:
             existing = mapping.surrogate_for_token(pending.token) if mapping is not None else None
             if existing is not None:
                 return _with_surrogate(pending, existing)
+
+            def free(surrogate: str) -> bool:
+                return taken.get(surrogate, pending.token) == pending.token and (
+                    mapping is None or mapping.surrogate_available(surrogate, token=pending.token)
+                )
+
+            shared = agreed.get(pending.token) if agreed is not None else None
+            if shared is not None and free(shared):
+                taken[shared] = pending.token
+                return _with_surrogate(pending, shared)
             for attempt in range(100):
                 surrogate = self._generate_surrogate(
                     pending.entity_type, pending.token, attempt, value, language
@@ -282,9 +297,7 @@ class TokenVault:
                     continue
                 if _keeps_original(surrogate, pending.entity_type, value):
                     continue
-                if taken.get(surrogate, pending.token) != pending.token:
-                    continue
-                if mapping is None or mapping.surrogate_available(surrogate, token=pending.token):
+                if free(surrogate):
                     taken[surrogate] = pending.token
                     return _with_surrogate(pending, surrogate)
         raise VaultCollisionError("Es konnte kein eindeutiger Deckname erzeugt werden.")
@@ -476,7 +489,7 @@ class TokenVault:
                 self._mapping = None
             # Explicit confirmation includes loss of old mappings.
             # The path is a fixed direct child of the private state folder.
-            self.mapping_path.unlink(missing_ok=True)
+            retry_while_busy(lambda: self.mapping_path.unlink(missing_ok=True))
             new_secret = os.urandom(SECRET_SIZE)
             _atomic_private_write(self.secret_path, new_secret, replace=True)
             self._secret = _load_secret(self.secret_path)
@@ -557,8 +570,19 @@ class TokenVault:
                 self._mapping.close()
                 self._mapping = None
             with _exclusive_file_lock(lock_path):
-                _atomic_private_write(self.secret_path, content.secret, replace=True)
-                _atomic_private_write(self.mapping_path, encrypted, replace=True)
+                # A table can only be read with its own key. It goes first because another program
+                # is more likely to have it open: while we wait for that, nothing has changed yet.
+                table = self.mapping_path
+                previous = retry_while_busy(table.read_bytes) if table.exists() else None
+                _atomic_private_write(table, encrypted, replace=True)
+                try:
+                    _atomic_private_write(self.secret_path, content.secret, replace=True)
+                except Exception:
+                    if previous is None:
+                        retry_while_busy(table.unlink)
+                    else:
+                        _atomic_private_write(table, previous, replace=True)
+                    raise
             self._secret = _load_secret(self.secret_path)
             return self.status()
 
@@ -642,6 +666,8 @@ class _EncryptedSqliteMapping:
         self._connection = sqlite3.connect(":memory:", check_same_thread=False)
         self._connection.execute("PRAGMA foreign_keys = ON")
         self._lock = threading.RLock()
+        # The file as it was loaded last, and how many rows had changed by then.
+        self._in_memory: tuple[bytes, int] | None = None
 
         if self.path.exists():
             with _exclusive_file_lock(self._lock_path):
@@ -661,9 +687,7 @@ class _EncryptedSqliteMapping:
         canonical: str,
         surrogate: str | None = None,
     ) -> None:
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
+        with self._transaction():
             row = self._connection.execute(
                 """
                     SELECT entity_type, normalized_value, canonical, canonical_rank, surrogate
@@ -736,12 +760,7 @@ class _EncryptedSqliteMapping:
                     except sqlite3.IntegrityError as error:
                         raise VaultCollisionError("Deckname ist nicht eindeutig.") from error
             if changed:
-                try:
-                    self._persist()
-                except Exception:
-                    # A failed disk write must not leave a mapping that only exists in RAM.
-                    self._connection.deserialize(snapshot)
-                    raise
+                self._persist()
 
     def remember_many(
         self,
@@ -756,33 +775,27 @@ class _EncryptedSqliteMapping:
         An error on the third value would leave the first two unchanged – a half-commit.
         """
 
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            tokens: set[str] = set()
-            try:
-                for item in items:
-                    self._merge_row(
-                        token=item.token,
-                        entity_type=item.entity_type,
-                        normalized_value=item.normalized_value,
-                        canonical=item.canonical,
-                        surrogate=item.surrogate,
-                        used_at=used_at,
+        tokens: set[str] = set()
+        with self._transaction():
+            for item in items:
+                self._merge_row(
+                    token=item.token,
+                    entity_type=item.entity_type,
+                    normalized_value=item.normalized_value,
+                    canonical=item.canonical,
+                    surrogate=item.surrogate,
+                    used_at=used_at,
+                )
+                tokens.add(item.token)
+                if entry_id is not None:
+                    self._connection.execute(
+                        """
+                        INSERT INTO usage(token, entry_id, used_at) VALUES (?, ?, ?)
+                        ON CONFLICT(token, entry_id) DO UPDATE SET used_at = excluded.used_at
+                        """,
+                        (item.token, entry_id, used_at),
                     )
-                    tokens.add(item.token)
-                    if entry_id is not None:
-                        self._connection.execute(
-                            """
-                            INSERT INTO usage(token, entry_id, used_at) VALUES (?, ?, ?)
-                            ON CONFLICT(token, entry_id) DO UPDATE SET used_at = excluded.used_at
-                            """,
-                            (item.token, entry_id, used_at),
-                        )
-                self._persist()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+            self._persist()
         return len(tokens)
 
     def _merge_row(
@@ -889,24 +902,18 @@ class _EncryptedSqliteMapping:
 
     def touch(self, tokens: set[str] | frozenset[str], *, used_at: str) -> int:
         wanted = sorted(tokens)
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            known = 0
-            try:
-                for start in range(0, len(wanted), 500):
-                    chunk = wanted[start : start + 500]
-                    marks = ",".join("?" * len(chunk))
-                    cursor = self._connection.execute(
-                        f"UPDATE mappings SET last_used_at = ? WHERE token IN ({marks})",
-                        (used_at, *chunk),
-                    )
-                    known += max(cursor.rowcount, 0)
-                if known:
-                    self._persist()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+        known = 0
+        with self._transaction():
+            for start in range(0, len(wanted), 500):
+                chunk = wanted[start : start + 500]
+                marks = ",".join("?" * len(chunk))
+                cursor = self._connection.execute(
+                    f"UPDATE mappings SET last_used_at = ? WHERE token IN ({marks})",
+                    (used_at, *chunk),
+                )
+                known += max(cursor.rowcount, 0)
+            if known:
+                self._persist()
         return known
 
     def last_used(self, token: str) -> str | None:
@@ -1002,24 +1009,16 @@ class _EncryptedSqliteMapping:
             return self._connection.serialize()
 
     def _delete(self, statement: str, parameters: tuple[str, ...]) -> int:
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            try:
-                cursor = self._connection.execute(statement, parameters)
-                removed = max(cursor.rowcount, 0)
-                # Delete usage rows that reference removed mappings;
-                # also clean up orphaned rows from older states.
-                self._connection.execute(
-                    "DELETE FROM usage WHERE token NOT IN (SELECT token FROM mappings)"
-                )
-                if removed:
-                    self._persist()
-                else:
-                    self._connection.commit()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+        with self._transaction():
+            cursor = self._connection.execute(statement, parameters)
+            removed = max(cursor.rowcount, 0)
+            # Delete usage rows that reference removed mappings;
+            # also clean up orphaned rows from older states.
+            self._connection.execute(
+                "DELETE FROM usage WHERE token NOT IN (SELECT token FROM mappings)"
+            )
+            if removed:
+                self._persist()
         return removed
 
     def close(self) -> None:
@@ -1033,6 +1032,10 @@ class _EncryptedSqliteMapping:
 
     def _load(self) -> None:
         payload = _read_private_file(self.path)
+        if self._in_memory == (payload, self._connection.total_changes):
+            # Each invented name asks the vault several times. Decrypting a large vault again
+            # and again would take most of that time.
+            return
         minimum_size = len(DATABASE_HEADER) + NONCE_SIZE + 16
         if len(payload) < minimum_size or not payload.startswith(DATABASE_HEADER):
             raise VaultCryptoError("Unbekanntes oder unvollstaendiges Tresorformat.")
@@ -1048,11 +1051,33 @@ class _EncryptedSqliteMapping:
             raise VaultCryptoError(
                 "Tresor-Zuordnung konnte nicht authentifiziert werden."
             ) from error
+        self._in_memory = None
         _adopt_database(self._connection, serialized)
+        self._in_memory = (payload, self._connection.total_changes)
 
     def _refresh_from_disk(self) -> None:
         if self.path.exists():
             self._load()
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        """Change the table completely or not at all, in memory and on disk."""
+
+        with self._lock, _exclusive_file_lock(self._lock_path):
+            self._refresh_from_disk()
+            snapshot = self._connection.serialize()
+            try:
+                yield
+                # A statement that matches no row opens a transaction as well. Left open,
+                # it would block the next refresh from disk.
+                self._connection.commit()
+            except BaseException:
+                # SQLite does not replace a database while a transaction is open, so the
+                # rollback comes first. It is not enough on its own: if writing the file
+                # fails, ``_persist`` has already committed the change in memory.
+                self._connection.rollback()
+                self._connection.deserialize(snapshot)
+                raise
 
     def _persist(self) -> None:
         self._connection.commit()
@@ -1210,7 +1235,7 @@ def _read_private_file(path: Path, *, max_bytes: int | None = None) -> bytes:
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags)
+        descriptor = retry_while_busy(lambda: os.open(path, flags))
     except FileNotFoundError:
         raise
     except OSError as error:
@@ -1233,7 +1258,7 @@ def _private_file_metadata(path: Path) -> os.stat_result:
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags)
+        descriptor = retry_while_busy(lambda: os.open(path, flags))
     except OSError as error:
         raise VaultCryptoError("Private Tresordatei konnte nicht geoeffnet werden.") from error
     try:
@@ -1265,7 +1290,7 @@ def _exclusive_file_lock(path: Path):
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags, 0o600)
+        descriptor = retry_while_busy(lambda: os.open(path, flags, 0o600))
     except OSError as error:
         raise VaultCryptoError("Tresor-Sperrdatei konnte nicht geoeffnet werden.") from error
     locked = False
@@ -1278,7 +1303,6 @@ def _exclusive_file_lock(path: Path):
         if os.name == "nt":
             import msvcrt
 
-            _secure_windows_path(path, directory=False)
             os.lseek(descriptor, 0, os.SEEK_SET)
             msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
         else:
@@ -1306,34 +1330,11 @@ def _secure_windows_path(path: Path, *, directory: bool) -> None:
 
     if os.name != "nt":
         return
+    from .windows_permissions import allow_only_current_user
+
     try:
-        identity = subprocess.run(
-            ["whoami", "/user", "/fo", "csv", "/nh"],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-        # Output: "DOMAIN\\user","S-1-5-..." — the SID is language-neutral.
-        match = re.search(r'"(S-\d+(?:-\d+)+)"', identity)
-        if match is None:
-            raise ValueError("SID fehlt")
-        permission = "(OI)(CI)F" if directory else "F"
-        subprocess.run(
-            [
-                "icacls",
-                str(path),
-                "/inheritance:r",
-                "/grant:r",
-                f"*{match.group(1)}:{permission}",
-                "/q",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
+        allow_only_current_user(path, directory=directory)
+    except OSError as error:
         raise VaultCryptoError(
             "Private Windows-Dateirechte konnten nicht gesetzt oder geprüft werden."
         ) from error
@@ -1357,15 +1358,13 @@ def _atomic_private_write(path: Path, payload: bytes, *, replace: bool) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
+        # Nothing that can fail may follow: a caller that gets an error relies on the old
+        # file still being in place. The new one keeps the rights set above.
         if replace:
-            os.replace(temporary, path)
+            retry_while_busy(lambda: os.replace(temporary, path))
             temporary = None
         else:
             os.link(temporary, path, follow_symlinks=False)
-        if os.name == "posix":
-            path.chmod(0o600)
-        elif os.name == "nt":
-            _secure_windows_path(path, directory=False)
     finally:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            retry_while_busy(lambda: temporary.unlink(missing_ok=True))

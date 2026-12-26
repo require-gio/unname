@@ -34,6 +34,7 @@ from .diagnostics import DiagnosticsRecorder
 from .draft_jobs import load_job
 from .drafts import DraftError, DraftStore
 from .entries import Entry, EntryStore
+from .entry_surrogates import EntrySurrogates
 from .extraction import DocumentExtractor, ExtractedDocument, LimitedOcrBackend, default_ocr_backend
 from .extraction.ocr import APPLE_VISION, OcrBackend, OcrUnavailableError, ocr_engine_name
 from .hardware import (
@@ -151,6 +152,8 @@ class PhaseOneServices:
         #: should not re-detect what the live preview already detected.
         #: Stored only in memory, few entries.
         self._text_detections: OrderedDict[str, DetectionResult] = OrderedDict()
+        #: Surrogates per entry that the previews show and no save has stored yet.
+        self._entry_surrogates: OrderedDict[str, EntrySurrogates] = OrderedDict()
         #: Staging folder per entry until the shell publishes the saved files
         #: (``POST /entries/{id}/outputs``). Includes folder, timestamp and saved data.
         self._stagings: dict[str, tuple[Path, float, Any]] = {}
@@ -597,6 +600,12 @@ class PhaseOneServices:
                         hook=hook,
                         error_type=type(error).__name__,
                     ),
+                    on_cleanup_delayed=lambda error: self.diagnostics.record(
+                        "jobs_cleanup",
+                        "Ein Arbeitsordner wird spaeter geloescht; eine Datei ist noch geoeffnet.",
+                        severity="warning",
+                        error_type=type(error).__name__,
+                    ),
                 )
                 self._install_loader(self._jobs)
             return self._jobs
@@ -801,6 +810,8 @@ class PhaseOneServices:
             drafts.untombstone(entry_id)
         for entry in removed:
             self.release_staging(entry.id)
+            with self._status_lock:
+                self._entry_surrogates.pop(entry.id, None)
             try:
                 drafts.delete_entry(entry.id)
             except (DraftError, OSError) as error:
@@ -845,6 +856,16 @@ class PhaseOneServices:
         key = self._text_detection_key(text)
         with self._status_lock:
             return self._text_detections.get(key)
+
+    def entry_surrogates(self, entry_id: str) -> EntrySurrogates:
+        """Surrogates that the files of an entry share. Only recent entries are kept."""
+
+        with self._status_lock:
+            surrogates = self._entry_surrogates.setdefault(entry_id, EntrySurrogates())
+            self._entry_surrogates.move_to_end(entry_id)
+            while len(self._entry_surrogates) > 16:
+                self._entry_surrogates.popitem(last=False)
+            return surrogates
 
     def remember_staging(self, entry_id: str, staging: Path, details: Any = None) -> None:
         """Records the provisioning folder of a save; older ones are discarded.
@@ -1474,6 +1495,7 @@ class PhaseOneServices:
         self._restored_files.clear()
         with self._lock:
             self._text_detections.clear()
+            self._entry_surrogates.clear()
             jobs = self._jobs
             self._jobs = None
             vault = self._vault

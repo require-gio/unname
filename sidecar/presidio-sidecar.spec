@@ -13,6 +13,7 @@ Sandbox, and ``onefile`` on Windows, where Tauri expects a single ``externalBin`
 
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from PyInstaller import isolated
@@ -106,8 +107,10 @@ for distribution in (
     "spacy",
     "tokenizers",
     "uvicorn",
-    # Nothing reads these. They bring the license texts of cffi, Pillow and pytesseract.
+    # Nothing reads these. They bring the license texts of cffi, Pillow and pytesseract,
+    # and of tzdata, which only Windows needs.
     "cryptography",
+    "faker",
     "pytesseract",
 ):
     try:
@@ -167,32 +170,40 @@ def is_unused_module(name):
     return name.startswith("faker.providers.") and name not in FAKER_MODULES
 
 
+SOURCE_SUFFIXES = {".py", ".pyi", ".pyx", ".pxd", ".hh", ".c", ".cpp"}
+
+
 def is_unused_file(destination):
     # A Windows path understands the separators of both build platforms.
     path = PureWindowsPath(destination)
     # Country names in other languages; the sidecar reads only the ISO codes.
     if path.parts[:2] == ("pycountry", "locales"):
         return True
-    # Sources of modules that the package contains in compiled form. Presidio's have to
-    # stay: it opens ``nlp_engine/../conf``, which needs the folder to exist.
-    if path.parts[0] == "spacy" and path.suffix in {".py", ".pyi", ".pyx", ".pxd", ".hh", ".c"}:
+    # Sources of modules that the package contains in compiled form. The generated ``.cpp``
+    # files are by far the largest part; only the Windows wheels bring them. What has to
+    # stay: the ``.cu`` files of thinc, which it reads on import, and the sources of
+    # Presidio, which opens ``nlp_engine/../conf`` and needs the folder to exist for that.
+    if path.parts[0] in {"spacy", "thinc"} and path.suffix in SOURCE_SUFFIXES:
         return True
     return is_unused_module(".".join(path.parent.parts))
 
 
 def unlinked_onnx_libraries(binaries):
-    """The second copy of the runtime in the macOS wheel of ONNX Runtime.
+    """The second copy of the runtime in the macOS and Windows wheels of ONNX Runtime.
 
     The Python module contains the whole runtime; the library next to it is meant for
     programs in other languages. It stays as soon as a file of the package links it.
     """
     own = [entry for entry in binaries if PureWindowsPath(entry[0]).parts[0] == "onnxruntime"]
-    linked = {PurePosixPath(name).name for entry in own for name, _path in get_imports(entry[1])}
-    names = {PureWindowsPath(entry[0]).name: entry[0] for entry in own}
+    # Windows ignores the case of a library name.
+    linked = {
+        PurePosixPath(name).name.lower() for entry in own for name, _path in get_imports(entry[1])
+    }
+    names = {PureWindowsPath(entry[0]).name.lower(): entry[0] for entry in own}
     return {
         destination
         for name, destination in names.items()
-        if name.startswith("libonnxruntime.") and name.endswith(".dylib") and name not in linked
+        if re.fullmatch(r"libonnxruntime\..*\.dylib|onnxruntime\.dll", name) and name not in linked
     }
 
 

@@ -20,7 +20,7 @@ import json
 import re
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
@@ -49,6 +49,7 @@ from .entries import (
     FileStatus,
     ManualState,
 )
+from .entry_surrogates import NOT_SHARED, EntrySurrogates, Originals, SharedSurrogates
 from .exporting import ExportValidationError
 from .extraction import DocumentFormat
 from .findings_view import detection_for_profile, question_ids, serialize_detection
@@ -70,6 +71,7 @@ from .placement import TextStyle
 from .processing import (
     FindingKind,
     ManualFinding,
+    ProcessingMode,
     ProcessingResult,
     ReviewAction,
     ReviewDecision,
@@ -994,7 +996,16 @@ def apply_job(
             if revision != record.processing_revision:
                 raise JobNotReadyError("Eine neuere Review-Entscheidung liegt bereits vor.")
             _remember_review(services, record.entry_id, job_id, spec, request.review)
-        result, processing = dry_run(services, text, detection, spec, request.review, areas)
+        surrogates, originals = shared_surrogates(services, record.entry_id, spec)
+        with surrogates.lock:
+            shared = surrogates.for_preview(job_id, originals)
+            result, processing = dry_run(
+                services, text, detection, spec, request.review, areas, shared
+            )
+            with record.lock:
+                # Nobody gets to see an outdated preview, so it must not decide anything.
+                if revision == record.processing_revision:
+                    surrogates.remember(job_id, result.pending_mappings)
         placements = job_placements(services, record, text, result)
         stored = manager.store_processing(job_id, revision, processing, result)
         if not stored:
@@ -1080,6 +1091,44 @@ def review_redactions(record: JobRecord, review: Any) -> RedactionPlan:
         raise WorkflowError("invalid_redaction", "Die Schwärzung passt nicht zur Datei.") from error
 
 
+def shared_surrogates(
+    services: PhaseOneServices, entry_id: str, spec: MaskingSpec
+) -> tuple[EntrySurrogates, Originals]:
+    """The surrogates that the files of an entry share, and what was found in these files.
+
+    The other styles need neither. They get empty objects of their own, so that their
+    previews do not wait for each other.
+    """
+
+    if spec.mode is not ProcessingMode.SURROGATE:
+        return EntrySurrogates(), Originals()
+    return services.entry_surrogates(entry_id), _originals_in_entry(services, entry_id)
+
+
+def _originals_in_entry(services: PhaseOneServices, entry_id: str) -> Originals:
+    """What was found in the files of the entry, whether it gets masked or not.
+
+    Files that are still processing or not loaded are left out: avoiding their values is a
+    preference that a preview does not wait for.
+    """
+
+    manager = services.jobs()
+    files: list[tuple[str, DetectionResult]] = []
+    for item in services.entries().get(entry_id).files:
+        if manager.is_loaded(item.id):
+            with suppress(JobNotFoundError, JobNotReadyError):
+                files.append((manager.get_source_text(item.id), manager.get_result(item.id)))
+
+    def findings() -> Iterator[tuple[str, str]]:
+        # The vault is locked while this runs, which is no time to wait for a file.
+        for text, found in files:
+            detection = detection_for_profile(found, base_profile())
+            for finding in (*detection.confirmed, *detection.suspicious):
+                yield runtime_entity_type(finding.entity_type), text[finding.start : finding.end]
+
+    return Originals(findings())
+
+
 def dry_run(
     services: PhaseOneServices,
     text: str,
@@ -1087,6 +1136,7 @@ def dry_run(
     spec: MaskingSpec,
     review: Any,
     areas: RedactionPlan = NO_REDACTIONS,
+    shared: SharedSurrogates = NOT_SHARED,
 ) -> tuple[ProcessingResult, Any]:
     if review.redactions and not areas.areas:
         raise WorkflowError("invalid_redaction", "Text hat keine Seiten.")
@@ -1119,7 +1169,9 @@ def dry_run(
         placeholder_language=current.general.language,
         placeholder_languages=placeholder_languages,
     )
-    result = services.processor().apply(text, detection, request, commit=False, redactions=areas)
+    result = services.processor().apply(
+        text, detection, request, commit=False, redactions=areas, shared=shared
+    )
     return result, request
 
 
@@ -1467,6 +1519,7 @@ __all__ = [
     "retry_file",
     "resume_interrupted",
     "review_state",
+    "shared_surrogates",
     "storage",
     "submit_files",
     "sync_entry",

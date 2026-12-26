@@ -35,6 +35,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from .busy_files import retry_while_busy
 from .registry import (
     DEFAULT_MIN_LENGTH,
     NormalizedDenyListRecognizer,
@@ -247,19 +248,15 @@ def parse_name_list(name: str, content: bytes, kind: ListKind) -> tuple[str, ...
             ) from error
         raw = [line.strip() for line in text.splitlines()]
     elif suffix in {".csv", ".json"}:
-        # The master-data import reads files; the bytes come here from the shell.
-        # A private short-lived folder holds them for the import.
-        with tempfile.TemporaryDirectory(prefix="unname-list-") as directory:
-            os.chmod(directory, 0o700)
-            path = Path(directory) / f"liste{suffix}"
-            path.write_bytes(content)
-            try:
-                raw = load_registry_values(path, entity=entity)
-            except (RegistryError, UnicodeDecodeError) as error:
-                raise VocabularyValidationError(
-                    "list_format",
-                    "Die Datei enthaelt keine eindeutige Namensspalte oder -liste.",
-                ) from error
+        try:
+            # No copy on disk: it would be plain text, and while another program has it
+            # open, it could not be deleted. Errors do not contain the real file name.
+            raw = load_registry_values(f"liste{suffix}", entity=entity, content=content)
+        except (RegistryError, UnicodeDecodeError) as error:
+            raise VocabularyValidationError(
+                "list_format",
+                "Die Datei enthaelt keine eindeutige Namensspalte oder -liste.",
+            ) from error
     else:
         raise VocabularyValidationError(
             "list_unsupported", "Namenslisten koennen CSV, JSON oder Text sein."
@@ -650,7 +647,7 @@ def _plain_name(name: str) -> str:
 
 def _read_private(path: Path) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    descriptor = retry_while_busy(lambda: os.open(path, flags))
     try:
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
             return stream.read()
@@ -671,7 +668,7 @@ def _atomic_private_write(path: Path, payload: bytes) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        retry_while_busy(lambda: os.replace(temporary, path))
         temporary = None
     except OSError as error:
         raise VocabularyError("Namen & Begriffe konnten nicht gespeichert werden.") from error

@@ -242,10 +242,15 @@ onefile binary that Tauri expects as `externalBin`.
 
 The package leaves out what the sidecar never reads: packages that happen to be
 installed next to it (`EXCLUDED_MODULES` in `presidio-sidecar.spec`), place names
-for phone numbers, country names in other languages, and most Faker locales. The
+for phone numbers, country names in other languages, most Faker locales, the
+sources of spaCy and thinc, and the second copy of ONNX Runtime in its wheel. The
 remaining locales follow the language packs in `languages.py`, so a new language
 brings its own. `tests/test_packaging_assets.py` fails if the sidecar cannot
 start without an excluded module.
+
+Wheels contain different files on each platform. Those of spaCy and thinc bring
+75 MB of generated C++ files on Windows and none on macOS, so a size that was
+measured on one platform says little about the other.
 
 PyInstaller cannot cross-compile; every command must run on the matching
 platform and architecture. On macOS, `--require-signing` demands a Developer ID;

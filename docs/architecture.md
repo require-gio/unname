@@ -60,12 +60,12 @@ marked failed and no partial result is saved. See [spec.md](spec.md#fail-closed)
 | Extraction | `extraction/` (PDF, DOCX, XLSX, CSV, text, images), `extraction/ocr.py` (Tesseract), `extraction/ocr_vision.py` (Apple Vision helper), `docx_preview.py`, `grid_model.py` |
 | Detection | `detection/` (pipeline, GLiNER ONNX, spaCy, suspicion, second opinion), `deterministic_recognizers.py`, `analysis.py`, `base_profile.py`, `profiles.py`, `templates.py`, `vocabulary.py`, `registry.py` (name lists) |
 | Masking | `masking.py`, `catalog.py`, `processing.py`, `assessments.py`, `residual_risk.py` |
-| Vault | `vault.py` (HMAC secret, translation table), `vault_backup.py`, `restore.py`, `restored_files.py` |
+| Vault | `vault.py` (HMAC secret, translation table), `windows_permissions.py` (who may open its files), `vault_backup.py`, `restore.py`, `restored_files.py` |
 | Entries and drafts | `entries.py` (history, encrypted), `drafts.py` (encrypted working state), `draft_jobs.py`, `titles.py`, `workflow.py`, `document_workflow.py`, `jobs.py` |
 | Layout | `layout.py`, `rendering.py`, `placement.py`, `paged_docx.py`, `office_engine.py` |
 | Saving | `saving.py`, `exporting.py`, `protected_pdf.py`, `pdf_content.py`, `pdf_picture.py`, `audit.py` |
 | Hidden text in saved copies | `hidden_text.py` (comparison with the review), `pdf_hidden.py` (around the pages), `pdf_unseen.py` (on the pages), `pdf_jpeg.py` (notes in pictures), `docx_hidden.py`, `xlsx_hidden.py` |
-| Runtime | `config.py`, `runtime.py`, `workers.py`, `hardware.py`, `qos.py`, `security.py`, `handshake.py`, `diagnostics.py`, `resources.py` |
+| Runtime | `config.py`, `runtime.py`, `workers.py`, `hardware.py`, `qos.py`, `security.py`, `handshake.py`, `diagnostics.py`, `resources.py`, `busy_files.py` (files that another program has open) |
 
 ## Data at rest
 
@@ -89,6 +89,13 @@ The shell resolves the latest save from the local sidecar, reopens a selected
 folder through its bookmark and checks the published files against the saved
 size and SHA-256. A batch download publishes the archive only after every
 member passes. These actions leave the draft and export history unchanged.
+
+Windows does not replace or delete a file while another program, such as a virus
+scanner or a backup, has it open. The sidecar (`busy_files.py`) and the shell
+(`busy_files.rs`) wait up to two seconds for each of their files before they report
+an error. A new store has to do the same. Windows does not rename a folder either
+while a file in it is open. The shell waits up to 30 seconds for the folder of a
+model, because another program may take that long to read the largest one.
 
 ### Vault: determinism without storage
 

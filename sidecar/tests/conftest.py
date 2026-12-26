@@ -16,3 +16,10 @@ def _fresh_model_inventory() -> Iterator[None]:
     resources.invalidate_model_components()
     yield
     resources.invalidate_model_components()
+
+
+@pytest.fixture
+def late_close(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests that close a file from a timer: on a loaded computer it runs late."""
+
+    monkeypatch.setattr("presidio_sidecar.busy_files.BUSY_TIMEOUT_SECONDS", 30)

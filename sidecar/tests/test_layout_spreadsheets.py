@@ -387,19 +387,21 @@ def test_large_sheet_comes_in_fast_slices(
     _large_xlsx(path, 10_000)
     job = _submit(client, path, _XLSX)
 
-    started = time.perf_counter()
+    # Processor time: the limits are about our own work, not about what else runs.
+    # Next to a second test run, the same grid took 8 s once and 15 s another time.
+    started = time.process_time()
     layout = client.get(f"/jobs/{job}/layout", headers=AUTH).json()
-    built = time.perf_counter() - started
+    built = time.process_time() - started
     (sheet,) = layout["sheets"]
     assert (sheet["rows"], sheet["cols"]) == (10_000, 8)
 
     slices = []
     for first in range(0, 10_000, 500):
-        started = time.perf_counter()
+        started = time.process_time()
         body = client.get(
             f"/jobs/{job}/layout/sheets/0?rows={first}-{first + 499}", headers=AUTH
         ).json()
-        slices.append(time.perf_counter() - started)
+        slices.append(time.process_time() - started)
         assert len(body["cells"]) == 500 * 8
         assert body["cells"][0][:2] == [first, 0]
     print(

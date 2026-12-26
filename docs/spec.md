@@ -447,11 +447,17 @@ apart in the result. So the label says "contains invented names", the review
 report notes it, and invented names are restored only on explicit request.
 
 A new invented name for a person contains no part of the real one. Invented names
-also avoid the other names masked in the document, unless a long table uses up
-almost all of them. Once stored, an invented name stays the same in every
-document, even if a later one masks a name that it contains. The PDF check
-accepts that ([detection.md](detection.md#repetitions)). Only a stored name that
-contains its own original gives way to a code.
+also avoid the other names in the document and those found so far in the other
+files of its entry, unless a long table uses up almost all of them. Once stored,
+an invented name stays the same in every document, even if a later one masks a
+name that it contains. The PDF check accepts that
+([detection.md](detection.md#repetitions)). Only a stored name that contains its
+own original gives way to a code.
+
+The files of an entry share their invented values before anything is stored. The
+first file that shows a value decides, even if the next one is in another
+language. Saving writes what the previews showed, unless another entry has stored
+a different invented value for the same original in the meantime.
 
 Numbers, IDs and access data get an invented value of the same shape instead of
 a name ([surrogates.py](../sidecar/src/presidio_sidecar/surrogates.py)). Short
@@ -464,7 +470,8 @@ Dates get an invented date in the same format, three to ten years off (more only
 if the vault runs out of free dates). So the rough period stays recognizable, but
 order and intervals between dates do not. An invented date can equal a real one
 elsewhere, therefore it is restored only for the entry it comes from, never equals
-another date of the same document, and gives way to a code if a stored one would.
+another date of the same document, and gives way to a code if one that was chosen
+for another document would.
 
 **Removed in PDFs.** The spot must be removed from the content stream
 (`apply_redactions()` in PyMuPDF), not covered with a black rectangle. A
@@ -1064,7 +1071,9 @@ board in light and dark with no findings.
   distribution on the signature. See
   [download-xpc/README.md](../download-xpc/README.md).
 - A job-isolated random folder in the cache; a job leaves memory after a short
-  idle time and its working folder is deleted.
+  idle time and its working folder is deleted. Windows refuses this while a file
+  in it is open; the folder is then deleted within seconds of the file becoming
+  free.
 - **Drafts:** original, extraction and detection of every file stay until the
   entry is deleted or its retention period ends – encrypted (AES-256-GCM, block
   by block, one key per entry, wrapped with a master key of its own), in the app
