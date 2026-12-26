@@ -80,8 +80,9 @@ The package contains no models. The shell downloads them during first-run setup
 - **Download:** `reqwest` with `rustls` only in `models.rs`, only HTTPS, only to
   the hosts of the source (also on redirects), resumable, size and SHA-256 per
   file. A deviating file is discarded; a component is installed only once it is
-  fully verified, by atomic rename. The HTTP client lives only as long as the
-  download.
+  fully verified, by atomic rename. The download stays until then, so a failed
+  installation does not cost a second one. The HTTP client lives only as long as
+  the download.
 - **Gate:** until name detection and a language pack are ready, the sidecar
   reports `setup_required` and the shell keeps `can_upload` blocked. While the
   sidecar still starts, a release build reports `setup_required` from the
@@ -312,7 +313,7 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Saving uses a daily local export folder or a chosen directory and never overwrites a copy. Job data stays out of backups. | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
 | A recall regression gate per starter profile and master data condition | [quality-gate.yml](../.github/workflows/quality-gate.yml), [gate.py](../scripts/quality/gate.py) | `node scripts/check.mjs` |
 | History entries carry a random, immutable short reference; migrating the history schema neither extends a retention period nor writes non-atomically | [entries.py](../sidecar/src/presidio_sidecar/entries.py) | `test_entry_references.py`, `test_api_v2.py`, `history.spec.ts` |
-| A file that another program has open for a moment does not make saving fail on Windows | [busy_files.py](../sidecar/src/presidio_sidecar/busy_files.py) | `test_busy_files.py`, `test_jobs.py`, `test_drafts.py` |
+| A file that another program has open for a moment does not make saving or installing a model fail on Windows | [busy_files.py](../sidecar/src/presidio_sidecar/busy_files.py), [busy_files.rs](../app/src-tauri/src/busy_files.rs) | `test_busy_files.py`, `test_jobs.py`, `test_drafts.py`, `cargo test` on Windows |
 | Acceptance criteria are traceable to concrete tests; manifest, tests and specification stay identical | [spec-11.json](../acceptance/spec-11.json) | `test_acceptance_manifest.py` |
 | Text reaches 4.5:1 in light and dark; axe (WCAG 2.1 AA) with no findings on every board; focus order follows the picture | [tokens.css](../app/src/lib/styles/tokens.css), [ReviewView.svelte](../app/src/lib/features/review/ReviewView.svelte) | `contrast.spec.ts`, `npm run test:smoke` |
 | Person and company master data stay separate and encrypted | [registry.py](../sidecar/src/presidio_sidecar/registry.py) | `test_registry.py`, `test_registry_crypto.py` |

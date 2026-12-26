@@ -91,9 +91,11 @@ size and SHA-256. A batch download publishes the archive only after every
 member passes. These actions leave the draft and export history unchanged.
 
 Windows does not replace or delete a file while another program, such as a virus
-scanner or a backup, has it open. The sidecar waits up to two seconds for each of
-its files (`busy_files.py`) before it reports an error. A new store has to do the
-same.
+scanner or a backup, has it open. The sidecar (`busy_files.py`) and the shell
+(`busy_files.rs`) wait up to two seconds for each of their files before they report
+an error. A new store has to do the same. Windows does not rename a folder either
+while a file in it is open. The shell waits up to 30 seconds for the folder of a
+model, because another program may take that long to read the largest one.
 
 ### Vault: determinism without storage
 

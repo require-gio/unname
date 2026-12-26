@@ -8,6 +8,7 @@
 mod activity;
 mod api_scheme;
 mod app_window;
+mod busy_files;
 mod clipboard;
 mod diagnostics;
 #[cfg(target_os = "macos")]
@@ -345,7 +346,8 @@ async fn models_verify(app: tauri::AppHandle) -> Result<VerifyReport, ModelFailu
     models::shell::verify(app).await
 }
 
-#[tauri::command]
+/// Not on the main thread: it may have to wait for a file in use.
+#[tauri::command(async)]
 fn models_remove(app: tauri::AppHandle, component: String) -> Result<ModelsOverview, ModelFailure> {
     models::shell::remove(&app, &component)
 }

@@ -32,6 +32,7 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::busy_files::{persist_when_free, retry_while_busy};
 use crate::diagnostics::{DiagnosticsLog, Severity};
 use crate::finder;
 use crate::inputs::{self, Part};
@@ -463,7 +464,7 @@ async fn save_into(
             // assignments in the table remain — a renewed attempt writes the
             // same short codes.
             for (_, path) in &published {
-                if let Err(remove) = fs::remove_file(path) {
+                if let Err(remove) = retry_while_busy(|| fs::remove_file(path)) {
                     log::warn!("Teilweise gespeicherte Datei blieb liegen: {remove}");
                 }
             }
@@ -726,7 +727,7 @@ fn persist_unique(
 ) -> Result<PathBuf, String> {
     for number in 1..=MAX_DUPLICATES {
         let candidate = directory.join(numbered(name, number));
-        match temporary.persist_noclobber(&candidate) {
+        match persist_when_free(temporary, |file| file.persist_noclobber(&candidate)) {
             Ok(_) => return Ok(candidate),
             Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
                 temporary = error.file;
@@ -932,8 +933,7 @@ pub(crate) fn write_atomically(path: &Path, content: &[u8]) -> Result<(), String
     io::Write::write_all(&mut temporary, content)
         .and_then(|()| temporary.as_file().sync_all())
         .map_err(|error| format!("Die Datei ließ sich nicht schreiben: {error}"))?;
-    temporary
-        .persist(path)
+    persist_when_free(temporary, |file| file.persist(path))
         .map_err(|error| format!("Die Datei ließ sich nicht speichern: {}", error.error))?;
     Ok(())
 }
@@ -1132,6 +1132,13 @@ mod tests {
             }
             let mut request = vec![0; length];
             reader.read_exact(&mut request).unwrap();
+            let request: Value = serde_json::from_slice(&request).unwrap();
+            // A virus scanner looks at a copy as soon as it is there.
+            #[cfg(windows)]
+            if let Some(copy) = request["files"][0]["path"].as_str() {
+                use crate::busy_files::other_program::{opens_for_a_moment, READ};
+                opens_for_a_moment(Path::new(copy), READ);
+            }
             let body = body.to_string();
             write!(
                 stream,
@@ -1139,7 +1146,7 @@ mod tests {
                 body.len()
             )
             .unwrap();
-            serde_json::from_slice(&request).unwrap()
+            request
         }
 
         let root = tempfile::tempdir().unwrap();
@@ -1307,5 +1314,27 @@ mod tests {
 
         assert_eq!(fs::read_to_string(&path).expect("read"), "Prüfbericht\n");
         assert_eq!(fs::read_dir(root.path()).expect("list").count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn saving_waits_for_another_program() {
+        use crate::busy_files::other_program::{opens_for_a_moment, READ, READ_AND_WRITE};
+
+        let root = tempfile::tempdir().expect("tempdir");
+        // It reads the file that is replaced …
+        let path = root.path().join("source.json");
+        fs::write(&path, b"alt").expect("existing");
+        opens_for_a_moment(&path, READ);
+        write_atomically(&path, b"neu").expect("replace");
+        assert_eq!(fs::read(&path).expect("read"), b"neu");
+
+        // … or a copy that is complete but has no name yet.
+        let mut copy = tempfile::NamedTempFile::new_in(root.path()).expect("copy");
+        io::Write::write_all(&mut copy, b"kopie").expect("write");
+        opens_for_a_moment(copy.path(), READ_AND_WRITE);
+        let published = persist_unique(copy, root.path(), "Rechnung.pdf").expect("publish");
+        assert_eq!(fs::read(published).expect("read"), b"kopie");
+        assert_eq!(fs::read_dir(root.path()).expect("list").count(), 2);
     }
 }
