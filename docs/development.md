@@ -159,7 +159,9 @@ The test layers:
 
 On Windows the sidecar tests that need something only macOS or Linux has (POSIX file
 modes, Unix sockets, a script with a shebang, Apple Vision) are skipped and say so; all
-others have to pass there, too.
+others have to pass there, too. The tests for Windows file permissions and for files that
+another program has locked run only on Windows. `quality-gate.yml` runs the sidecar and the
+shell tests there, so a pull request covers them even if you work on a Mac.
 
 `npm run test:smoke:update` regenerates the reference images; renaming a test
 should rename its PNGs with `git mv` instead.
@@ -266,7 +268,8 @@ signed package with the real sandbox.
 
 - `build-guard.yml` – builds with the guard against external assets.
 - `quality-gate.yml` – the detection quality gate, the full sidecar suite with
-  Ruff, and the Rust suite with `fmt` and warning-free Clippy.
+  Ruff, and the Rust suite with `fmt` and warning-free Clippy. Both suites also run
+  on Windows, there without Ruff, `fmt` and Clippy.
 - `bundle-inputs.yml` – builds the portable Tesseract and the bundle inputs (by
   hand), and publishes the Windows Tesseract as the release
   `bundle-inputs-<run id>` for `release.yml`.
