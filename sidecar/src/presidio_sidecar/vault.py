@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from faker import Faker
 
 from . import vault_backup
+from .busy_files import retry_while_busy
 from .languages import PACKS, US_LOCALE
 from .surrogates import invented_date, invented_number
 from .us_recognizers import uses_us_format
@@ -475,7 +476,7 @@ class TokenVault:
                 self._mapping = None
             # Explicit confirmation includes loss of old mappings.
             # The path is a fixed direct child of the private state folder.
-            self.mapping_path.unlink(missing_ok=True)
+            retry_while_busy(lambda: self.mapping_path.unlink(missing_ok=True))
             new_secret = os.urandom(SECRET_SIZE)
             _atomic_private_write(self.secret_path, new_secret, replace=True)
             self._secret = _load_secret(self.secret_path)
@@ -556,8 +557,19 @@ class TokenVault:
                 self._mapping.close()
                 self._mapping = None
             with _exclusive_file_lock(lock_path):
-                _atomic_private_write(self.secret_path, content.secret, replace=True)
-                _atomic_private_write(self.mapping_path, encrypted, replace=True)
+                # A table can only be read with its own key. It goes first because another program
+                # is more likely to have it open: while we wait for that, nothing has changed yet.
+                table = self.mapping_path
+                previous = retry_while_busy(table.read_bytes) if table.exists() else None
+                _atomic_private_write(table, encrypted, replace=True)
+                try:
+                    _atomic_private_write(self.secret_path, content.secret, replace=True)
+                except Exception:
+                    if previous is None:
+                        retry_while_busy(table.unlink)
+                    else:
+                        _atomic_private_write(table, previous, replace=True)
+                    raise
             self._secret = _load_secret(self.secret_path)
             return self.status()
 
@@ -1217,7 +1229,7 @@ def _read_private_file(path: Path, *, max_bytes: int | None = None) -> bytes:
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags)
+        descriptor = retry_while_busy(lambda: os.open(path, flags))
     except FileNotFoundError:
         raise
     except OSError as error:
@@ -1240,7 +1252,7 @@ def _private_file_metadata(path: Path) -> os.stat_result:
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags)
+        descriptor = retry_while_busy(lambda: os.open(path, flags))
     except OSError as error:
         raise VaultCryptoError("Private Tresordatei konnte nicht geoeffnet werden.") from error
     try:
@@ -1272,7 +1284,7 @@ def _exclusive_file_lock(path: Path):
     if hasattr(os, "O_NOFOLLOW"):
         flags |= os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags, 0o600)
+        descriptor = retry_while_busy(lambda: os.open(path, flags, 0o600))
     except OSError as error:
         raise VaultCryptoError("Tresor-Sperrdatei konnte nicht geoeffnet werden.") from error
     locked = False
@@ -1341,7 +1353,7 @@ def _atomic_private_write(path: Path, payload: bytes, *, replace: bool) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         if replace:
-            os.replace(temporary, path)
+            retry_while_busy(lambda: os.replace(temporary, path))
             temporary = None
         else:
             os.link(temporary, path, follow_symlinks=False)
@@ -1351,4 +1363,4 @@ def _atomic_private_write(path: Path, payload: bytes, *, replace: bool) -> None:
             _secure_windows_path(path, directory=False)
     finally:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            retry_while_busy(lambda: temporary.unlink(missing_ok=True))
