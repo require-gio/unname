@@ -1778,21 +1778,29 @@ mod tests {
         let connection =
             SidecarConnection::unix(socket.path().to_path_buf(), "geheim".to_string()).unwrap();
         tauri::async_runtime::block_on(async {
-            probe_health(&connection).await.unwrap();
+            // The client returns a connection to its pool in the background. The next
+            // request can be faster and opens another one, so allow a few attempts.
+            let mut opened = 0;
+            let mut reused = false;
+            for _ in 0..50 {
+                probe_health(&connection).await.unwrap();
+                let now = accepted.load(Ordering::SeqCst);
+                reused = now == opened;
+                if reused {
+                    break;
+                }
+                opened = now;
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert!(reused, "kurz hintereinander: gepoolt");
+            tokio::time::sleep(POOL_IDLE_TIMEOUT + Duration::from_millis(700)).await;
             probe_health(&connection).await.unwrap();
             assert_eq!(
                 accepted.load(Ordering::SeqCst),
-                1,
-                "kurz hintereinander: gepoolt"
+                opened + 1,
+                "nach der Ruhezeit: neu verbunden"
             );
-            tokio::time::sleep(POOL_IDLE_TIMEOUT + Duration::from_millis(700)).await;
-            probe_health(&connection).await.unwrap();
         });
-        assert_eq!(
-            accepted.load(Ordering::SeqCst),
-            2,
-            "nach der Ruhezeit: neu verbunden"
-        );
     }
 
     #[test]

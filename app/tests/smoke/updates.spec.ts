@@ -151,6 +151,8 @@ test('cancelling a restart preserves unsaved text and leaves the verified update
 	const confirm = page.getByRole('alertdialog', { name: 'unname neu starten?' });
 	await expect(confirm).toBeVisible();
 	await confirm.getByRole('button', { name: 'Abbrechen' }).click();
+	// The closing dialog stays in the page for a moment, with a button of the same name.
+	await expect(confirm).toHaveCount(0);
 	await expect(restart).toBeEnabled();
 	await expect(page.getByLabel('Ihr Text')).toHaveValue('Entwurf');
 	expect(capture.commands.some(({ command }) => command === 'install_update')).toBe(false);
