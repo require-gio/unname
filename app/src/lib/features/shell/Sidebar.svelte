@@ -36,6 +36,8 @@
 	const onStart = $derived(page.route.id === '/(app)');
 	const activeEntry = $derived(page.params.id);
 
+	const updateButton = $derived(updates.info?.platform === 'windows' && !updates.fromStore);
+
 	const onHistory = $derived(page.route.id === '/(app)/history');
 	const currentSection = $derived(onHistory ? parseScope(page.url.searchParams.get('view')) : null);
 	const counter = $derived(historyCounts(history.entries));
@@ -156,7 +158,7 @@
 			<RecentEntries rows={last} active={activeEntry} status={lastState} />
 		</div>
 		<div class="border-t border-line pt-2">
-			{#if updates.info?.platform === 'windows'}<UpdateButton placement="sidebar" />{/if}
+			{#if updateButton}<UpdateButton placement="sidebar" />{/if}
 			<button
 				type="button"
 				aria-haspopup="dialog"
@@ -197,7 +199,7 @@
 			{/each}
 		</nav>
 		<span class="flex-1"></span>
-		{#if updates.info?.platform === 'windows'}<UpdateButton placement="compact" />{/if}
+		{#if updateButton}<UpdateButton placement="compact" />{/if}
 		<IconButton
 			label={t('sidebar.settings')}
 			icon="settings"

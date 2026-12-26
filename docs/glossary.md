@@ -34,7 +34,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Maskierung | masking | |
 | Deckname / erfundener Name | surrogate | UI: "invented names"; also invented numbers and IDs |
 | Einstellungen | settings | |
-| App-Update | app update | A new desktop app release on GitHub. |
+| App-Update | app update | A new desktop app release on GitHub, or in the Microsoft Store for the Store version. |
 | Titelleiste | title bar | |
 | Einrichtung | setup | route `/einrichtung` → `/setup` |
 | Modelle | models | |

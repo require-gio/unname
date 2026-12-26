@@ -55,6 +55,9 @@ export const en: Record<MessageKey, Message> = {
 	'updates.check': 'Check for updates',
 	'updates.checking': 'Checking for updates…',
 	'updates.source': 'New versions are published on GitHub Releases.',
+	'updates.store.text': 'The Microsoft Store installs updates for you.',
+	'updates.store.open': 'Open in Microsoft Store',
+	'updates.store.openFailed': 'Could not open the Microsoft Store.',
 	'updates.onLaunch': 'Check for updates on launch',
 	'updates.privacy':
 		'unname checks GitHub for the latest version. Your documents stay on this device. You choose when to download and install updates.',

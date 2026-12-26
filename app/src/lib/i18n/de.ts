@@ -64,6 +64,9 @@ export const de = {
 	'updates.check': 'Nach Updates suchen',
 	'updates.checking': 'Suche nach Updates …',
 	'updates.source': 'Neue Versionen finden Sie auf GitHub Releases.',
+	'updates.store.text': 'Updates erhalten Sie über den Microsoft Store.',
+	'updates.store.open': 'Im Microsoft Store öffnen',
+	'updates.store.openFailed': 'Der Microsoft Store konnte nicht geöffnet werden.',
 	'updates.onLaunch': 'Beim Start nach Updates suchen',
 	'updates.privacy':
 		'unname fragt bei GitHub nach der neuesten Version. Ihre Dokumente bleiben auf diesem Gerät. Sie entscheiden, wann Sie das Update laden und installieren.',

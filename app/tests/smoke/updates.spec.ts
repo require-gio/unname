@@ -70,6 +70,34 @@ test('Windows uses the sidebar and shares status and the startup opt-in with Set
 	expect(checks).toBe(2);
 });
 
+test('a Microsoft Store install leaves updates to the Store', async ({ context, page }) => {
+	const { capture } = await harness(context, {
+		updates(command) {
+			if (command === 'update_info') return { platform: 'windows', version: '1.0.0', store: true };
+		}
+	});
+	// Opted in earlier with an installer version; the Store version ignores it.
+	await context.addInitScript(() => localStorage.setItem('unname.checkUpdatesOnLaunch', 'yes'));
+	await open(page);
+	const sidebar = page.getByRole('complementary');
+	await sidebar.getByRole('button', { name: 'Einstellungen' }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Installierte Version 1.0.0')).toBeVisible();
+	await expect(dialog.getByText('Updates erhalten Sie über den Microsoft Store.')).toBeVisible();
+	await expect(dialog.getByRole('switch', { name: 'Beim Start nach Updates suchen' })).toHaveCount(
+		0
+	);
+	await dialog.getByRole('button', { name: 'Im Microsoft Store öffnen' }).click();
+	await expect
+		.poll(() => capture.commands.some(({ command }) => command === 'open_store'))
+		.toBe(true);
+	await page.keyboard.press('Escape');
+	await expect(sidebar.getByRole('button', { name: 'Nach Updates suchen' })).toHaveCount(0);
+	await sidebar.getByRole('button', { name: 'Seitenleiste einklappen' }).click();
+	await expect(sidebar.getByRole('button', { name: 'Nach Updates suchen' })).toHaveCount(0);
+	expect(capture.commands.some(({ command }) => command === 'check_update')).toBe(false);
+});
+
 test('a failed download allows retry and an unsigned release opens only GitHub', async ({
 	context,
 	page

@@ -271,6 +271,7 @@ export async function harness(
 						case 'download_update':
 						case 'install_update':
 						case 'open_releases':
+						case 'open_store':
 							return (runtime.__update__ as (name: string) => Promise<unknown>)(command);
 						case 'sidecar_status':
 							return snapshot();

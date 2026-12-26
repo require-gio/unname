@@ -16,6 +16,7 @@ mod entry_lifecycle;
 mod finder;
 mod inputs;
 mod menu;
+mod microsoft_store;
 mod models;
 mod platform_security;
 mod restoring;
@@ -451,6 +452,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             updates::update_info,
+            microsoft_store::open_store,
             updates::check_update,
             updates::download_update,
             updates::install_update,

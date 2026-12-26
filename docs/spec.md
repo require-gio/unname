@@ -1093,6 +1093,8 @@ before allowing installation. Applying an update waits for the user's restart
 action and a successful draft flush. On macOS an independent installer XPC
 service outside the app sandbox verifies and exchanges only its enclosing
 app bundle. See [releasing.md](releasing.md).
+The Microsoft Store version leaves updates to the Store and never contacts
+GitHub for them.
 
 **Model download.** The detection models are too large for the installer. They
 are downloaded exactly when the user starts it in first-run setup or under
