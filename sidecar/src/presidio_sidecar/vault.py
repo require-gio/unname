@@ -24,7 +24,7 @@ import stat
 import tempfile
 import threading
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -249,6 +249,7 @@ class TokenVault:
         *,
         reserved: dict[str, str] | None = None,
         clashes: Callable[[str], bool] | None = None,
+        agreed: Mapping[str, str] | None = None,
         language: str = "de",
     ) -> PendingMapping:
         """Choose a surrogate name without persisting it.
@@ -265,6 +266,10 @@ class TokenVault:
         Readers could not tell it from a value that was overlooked. It is a
         preference: if no free value turns up, a clashing surrogate is better than
         none. A stored surrogate is returned even if it clashes with this document.
+
+        ``agreed`` maps tokens to the surrogates that the files of an entry already show.
+        They are treated like stored ones, unless another value has got the surrogate
+        meanwhile.
         """
 
         pending = self.prepare_token(entity_type, value)
@@ -274,6 +279,16 @@ class TokenVault:
             existing = mapping.surrogate_for_token(pending.token) if mapping is not None else None
             if existing is not None:
                 return _with_surrogate(pending, existing)
+
+            def free(surrogate: str) -> bool:
+                return taken.get(surrogate, pending.token) == pending.token and (
+                    mapping is None or mapping.surrogate_available(surrogate, token=pending.token)
+                )
+
+            shared = agreed.get(pending.token) if agreed is not None else None
+            if shared is not None and free(shared):
+                taken[shared] = pending.token
+                return _with_surrogate(pending, shared)
             for attempt in range(100):
                 surrogate = self._generate_surrogate(
                     pending.entity_type, pending.token, attempt, value, language
@@ -282,9 +297,7 @@ class TokenVault:
                     continue
                 if _keeps_original(surrogate, pending.entity_type, value):
                     continue
-                if taken.get(surrogate, pending.token) != pending.token:
-                    continue
-                if mapping is None or mapping.surrogate_available(surrogate, token=pending.token):
+                if free(surrogate):
                     taken[surrogate] = pending.token
                     return _with_surrogate(pending, surrogate)
         raise VaultCollisionError("Es konnte kein eindeutiger Deckname erzeugt werden.")
@@ -674,9 +687,7 @@ class _EncryptedSqliteMapping:
         canonical: str,
         surrogate: str | None = None,
     ) -> None:
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
+        with self._transaction():
             row = self._connection.execute(
                 """
                     SELECT entity_type, normalized_value, canonical, canonical_rank, surrogate
@@ -749,12 +760,7 @@ class _EncryptedSqliteMapping:
                     except sqlite3.IntegrityError as error:
                         raise VaultCollisionError("Deckname ist nicht eindeutig.") from error
             if changed:
-                try:
-                    self._persist()
-                except Exception:
-                    # A failed disk write must not leave a mapping that only exists in RAM.
-                    self._connection.deserialize(snapshot)
-                    raise
+                self._persist()
 
     def remember_many(
         self,
@@ -769,33 +775,27 @@ class _EncryptedSqliteMapping:
         An error on the third value would leave the first two unchanged – a half-commit.
         """
 
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            tokens: set[str] = set()
-            try:
-                for item in items:
-                    self._merge_row(
-                        token=item.token,
-                        entity_type=item.entity_type,
-                        normalized_value=item.normalized_value,
-                        canonical=item.canonical,
-                        surrogate=item.surrogate,
-                        used_at=used_at,
+        tokens: set[str] = set()
+        with self._transaction():
+            for item in items:
+                self._merge_row(
+                    token=item.token,
+                    entity_type=item.entity_type,
+                    normalized_value=item.normalized_value,
+                    canonical=item.canonical,
+                    surrogate=item.surrogate,
+                    used_at=used_at,
+                )
+                tokens.add(item.token)
+                if entry_id is not None:
+                    self._connection.execute(
+                        """
+                        INSERT INTO usage(token, entry_id, used_at) VALUES (?, ?, ?)
+                        ON CONFLICT(token, entry_id) DO UPDATE SET used_at = excluded.used_at
+                        """,
+                        (item.token, entry_id, used_at),
                     )
-                    tokens.add(item.token)
-                    if entry_id is not None:
-                        self._connection.execute(
-                            """
-                            INSERT INTO usage(token, entry_id, used_at) VALUES (?, ?, ?)
-                            ON CONFLICT(token, entry_id) DO UPDATE SET used_at = excluded.used_at
-                            """,
-                            (item.token, entry_id, used_at),
-                        )
-                self._persist()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+            self._persist()
         return len(tokens)
 
     def _merge_row(
@@ -902,24 +902,18 @@ class _EncryptedSqliteMapping:
 
     def touch(self, tokens: set[str] | frozenset[str], *, used_at: str) -> int:
         wanted = sorted(tokens)
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            known = 0
-            try:
-                for start in range(0, len(wanted), 500):
-                    chunk = wanted[start : start + 500]
-                    marks = ",".join("?" * len(chunk))
-                    cursor = self._connection.execute(
-                        f"UPDATE mappings SET last_used_at = ? WHERE token IN ({marks})",
-                        (used_at, *chunk),
-                    )
-                    known += max(cursor.rowcount, 0)
-                if known:
-                    self._persist()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+        known = 0
+        with self._transaction():
+            for start in range(0, len(wanted), 500):
+                chunk = wanted[start : start + 500]
+                marks = ",".join("?" * len(chunk))
+                cursor = self._connection.execute(
+                    f"UPDATE mappings SET last_used_at = ? WHERE token IN ({marks})",
+                    (used_at, *chunk),
+                )
+                known += max(cursor.rowcount, 0)
+            if known:
+                self._persist()
         return known
 
     def last_used(self, token: str) -> str | None:
@@ -1015,24 +1009,16 @@ class _EncryptedSqliteMapping:
             return self._connection.serialize()
 
     def _delete(self, statement: str, parameters: tuple[str, ...]) -> int:
-        with self._lock, _exclusive_file_lock(self._lock_path):
-            self._refresh_from_disk()
-            snapshot = self._connection.serialize()
-            try:
-                cursor = self._connection.execute(statement, parameters)
-                removed = max(cursor.rowcount, 0)
-                # Delete usage rows that reference removed mappings;
-                # also clean up orphaned rows from older states.
-                self._connection.execute(
-                    "DELETE FROM usage WHERE token NOT IN (SELECT token FROM mappings)"
-                )
-                if removed:
-                    self._persist()
-                else:
-                    self._connection.commit()
-            except Exception:
-                self._connection.deserialize(snapshot)
-                raise
+        with self._transaction():
+            cursor = self._connection.execute(statement, parameters)
+            removed = max(cursor.rowcount, 0)
+            # Delete usage rows that reference removed mappings;
+            # also clean up orphaned rows from older states.
+            self._connection.execute(
+                "DELETE FROM usage WHERE token NOT IN (SELECT token FROM mappings)"
+            )
+            if removed:
+                self._persist()
         return removed
 
     def close(self) -> None:
@@ -1072,6 +1058,26 @@ class _EncryptedSqliteMapping:
     def _refresh_from_disk(self) -> None:
         if self.path.exists():
             self._load()
+
+    @contextmanager
+    def _transaction(self) -> Iterator[None]:
+        """Change the table completely or not at all, in memory and on disk."""
+
+        with self._lock, _exclusive_file_lock(self._lock_path):
+            self._refresh_from_disk()
+            snapshot = self._connection.serialize()
+            try:
+                yield
+                # A statement that matches no row opens a transaction as well. Left open,
+                # it would block the next refresh from disk.
+                self._connection.commit()
+            except BaseException:
+                # SQLite does not replace a database while a transaction is open, so the
+                # rollback comes first. It is not enough on its own: if writing the file
+                # fails, ``_persist`` has already committed the change in memory.
+                self._connection.rollback()
+                self._connection.deserialize(snapshot)
+                raise
 
     def _persist(self) -> None:
         self._connection.commit()
@@ -1352,15 +1358,13 @@ def _atomic_private_write(path: Path, payload: bytes, *, replace: bool) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
+        # Nothing that can fail may follow: a caller that gets an error relies on the old
+        # file still being in place. The new one keeps the rights set above.
         if replace:
             retry_while_busy(lambda: os.replace(temporary, path))
             temporary = None
         else:
             os.link(temporary, path, follow_symlinks=False)
-        if os.name == "posix":
-            path.chmod(0o600)
-        elif os.name == "nt":
-            _secure_windows_path(path, directory=False)
     finally:
         if temporary is not None:
             retry_while_busy(lambda: temporary.unlink(missing_ok=True))

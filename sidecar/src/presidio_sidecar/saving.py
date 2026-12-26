@@ -70,6 +70,7 @@ from .workflow import (
     review_for_detection,
     review_redactions,
     review_state,
+    shared_surrogates,
     sync_entry,
 )
 
@@ -209,29 +210,42 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
     try:
         with ExitStack() as leases:
             prepared: list[_Prepared] = []
-            for item in saveable:
-                try:
-                    record = leases.enter_context(manager.lease(item.id))
-                    detection = detection_for_profile(manager.get_result(item.id), profile)
-                    text = manager.get_source_text(item.id)
-                except (JobNotFoundError, JobNotReadyError) as error:
-                    raise SaveError(
-                        "files_expired",
-                        "Die Daten einer Datei sind abgelaufen.",
-                        file_id=item.id,
-                    ) from error
-                review = submitted.get(item.id) or _stored_review(entry, item.id, text, detection)
-                review = review.model_copy(update={"unresolved": "mask"})
-                result, _ = dry_run(
-                    services, text, detection, spec, review, review_redactions(record, review)
-                )
-                plan = output_plan(
-                    item.name,
-                    document_format=item.format,
-                    ocr_used=item.ocr_used,
-                    language=language,
-                )
-                prepared.append(_Prepared(item, record, text, detection, review, result, plan))
+            surrogates, originals = shared_surrogates(services, entry_id, spec)
+            # Keep it for all files: a preview in between could choose differently for a file
+            # that is still to come.
+            with surrogates.lock:
+                for item in saveable:
+                    try:
+                        record = leases.enter_context(manager.lease(item.id))
+                        detection = detection_for_profile(manager.get_result(item.id), profile)
+                        text = manager.get_source_text(item.id)
+                    except (JobNotFoundError, JobNotReadyError) as error:
+                        raise SaveError(
+                            "files_expired",
+                            "Die Daten einer Datei sind abgelaufen.",
+                            file_id=item.id,
+                        ) from error
+                    review = submitted.get(item.id) or _stored_review(
+                        entry, item.id, text, detection
+                    )
+                    review = review.model_copy(update={"unresolved": "mask"})
+                    result, _ = dry_run(
+                        services,
+                        text,
+                        detection,
+                        spec,
+                        review,
+                        review_redactions(record, review),
+                        surrogates.for_save(originals),
+                    )
+                    surrogates.remember(item.id, result.pending_mappings)
+                    plan = output_plan(
+                        item.name,
+                        document_format=item.format,
+                        ocr_used=item.ocr_used,
+                        language=language,
+                    )
+                    prepared.append(_Prepared(item, record, text, detection, review, result, plan))
 
             irreversible = any(part.result.facts.has_irreversible_changes for part in prepared)
             # Confirmation applies to the masking it was given for; changing method or style
