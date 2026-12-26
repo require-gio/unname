@@ -9,18 +9,22 @@ at the start of each unit. To ensure all three see the same order and IDs,
 there is only this one pass.
 
 Text of a paragraph is the run view of python-docx (runs and runs in
-hyperlinks, ``w:tab`` as ``\\t``, ``w:br`` as ``\\n``); the offsets of
-the replacements refer to exactly this text.
+hyperlinks, ``w:tab`` as ``\\t``, ``w:br`` as ``\\n``) and the text of its
+formulas; the offsets of the replacements refer to exactly this text.
+python-docx does not see text inside of smart tags or simple fields. So
+all three open a file with :func:`open_docx`, which takes them away.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Final
 
 from .models import SegmentKind
 
+_COMPATIBILITY: Final = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 _STORY_ATTRIBUTES = (
     "header",
     "first_page_header",
@@ -29,6 +33,14 @@ _STORY_ATTRIBUTES = (
     "first_page_footer",
     "even_page_footer",
 )
+
+
+#: Word shows the text inside of these like any other. Links are here because they can be in
+#: one of the others, and the others in them.
+_AROUND_TEXT: Final = ("hyperlink", "smartTag", "customXml", "fldSimple", "dir", "bdo")
+_ABOUT_THEMSELVES: Final = frozenset({"smartTagPr", "customXmlPr", "fldData"})
+#: The letters of these fonts are pictures, such as a box to tick.
+_PICTURE_FONT: Final = re.compile(r"symbol|ding|marlett|mt extra", re.IGNORECASE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,16 +65,120 @@ class DocxUnit:
         return "\n" if has_text else ""
 
 
+def open_docx(source: Any, *, as_before: bool = False) -> Any:
+    """Opens a Word file so that all text that Word shows is in the runs of its paragraphs.
+
+    Earlier versions of the app did not see the text inside of smart tags, simple fields and
+    formulas. ``as_before`` leaves it out, for a review that has never shown it.
+    """
+
+    from docx import Document
+    from docx.oxml.ns import qn
+
+    document = Document(source)
+    tags = [qn(f"w:{name}") for name in (*_AROUND_TEXT, "ruby", "sym")]
+    tags.append(f"{{{_COMPATIBILITY}}}AlternateContent")
+    if as_before:
+        tags += (qn("m:oMathPara"), qn("m:oMath"))
+    link = qn("w:hyperlink")
+    for part in document.part.package.iter_parts():
+        root = getattr(part, "element", None)
+        if root is None:
+            continue
+        # The inner ones first, so that they can still see what is around them.
+        for element in reversed(tuple(root.iter(*tags))):
+            content = _shown_content(element)
+            if content is not None:
+                was_seen = element.tag == link and not any(element.iterancestors(link))
+                replace_element(element, content if was_seen or not as_before else [])
+        # A formula can only have usual text in a link or a tag.
+        for run in tuple(root.iterfind(f".//{qn('m:oMath')}//{qn('w:r')}")):
+            run.tag = qn("m:r")
+    return document
+
+
+def _shown_content(element: Any) -> list[Any] | None:
+    """What Word shows of an element around some text, or None if it has to stay."""
+
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    name = _name(element)
+    if name == "AlternateContent":
+        # The same content for several programs. The last one is for those that know no other.
+        texts = [content for content in element if content.find(f".//{qn('w:t')}") is not None]
+        return list(texts[-1]) if texts else None
+    if name == "ruby":
+        runs = element.iterfind(f"{qn('w:rubyBase')}/{qn('w:r')}")
+        return [child for run in runs for child in run if child.tag != qn("w:rPr")]
+    if name == "sym":
+        character = _character(element.get(qn("w:char"), ""))
+        if not character.isprintable() or _PICTURE_FONT.search(element.get(qn("w:font"), "")):
+            return None
+        text = OxmlElement("w:t")
+        text.text = character
+        return [text]
+    return [child for child in element if _name(child) not in _ABOUT_THEMSELVES]
+
+
+def replace_element(element: Any, content: list[Any]) -> None:
+    """Puts other elements in the place of this one."""
+
+    parent = element.getparent()
+    place = parent.index(element)
+    parent[place : place + 1] = content
+
+
+def _name(element: Any) -> str:
+    """The name of an element without its namespace. A comment has a function as its tag."""
+
+    return str(element.tag).rpartition("}")[2]
+
+
+def _character(code: str) -> str:
+    """The character with this number. A wrong number gives a line break, which is no sign."""
+
+    try:
+        return chr(int(code, 16))
+    except (ValueError, OverflowError):
+        return "\n"
+
+
+class _FormulaRun:
+    """A piece of a formula, with the same view of its text as a run of python-docx."""
+
+    def __init__(self, element: Any) -> None:
+        self._r = element
+
+    @property
+    def text(self) -> str:
+        return "".join(part.text or "" for part in self._parts())
+
+    @text.setter
+    def text(self, value: str) -> None:
+        first, *others = self._parts()
+        first.text = value
+        for part in others:
+            self._r.remove(part)
+
+    def _parts(self) -> list[Any]:
+        return [child for child in self._r if _name(child) == "t"]
+
+
 def docx_paragraph_runs(paragraph: Any) -> tuple[Any, ...]:
-    """Runs of a paragraph, including those in hyperlinks – the view for export."""
+    """Runs of a paragraph, including those in links and formulas – the view for export."""
+
+    from docx.oxml.ns import qn
+    from docx.text.run import Run
 
     runs: list[Any] = []
-    for item in paragraph.iter_inner_content():
-        nested_runs = getattr(item, "runs", None)
-        if nested_runs is None:
-            runs.append(item)
-        else:
-            runs.extend(nested_runs)
+    for child in paragraph._p:  # noqa: SLF001 - python-docx does not show formulas.
+        if child.tag == qn("w:r"):
+            runs.append(Run(child, paragraph))
+        elif child.tag == qn("w:hyperlink"):
+            runs.extend(Run(run, paragraph) for run in child.iterchildren(qn("w:r")))
+        elif child.tag in (qn("m:oMath"), qn("m:oMathPara")):
+            runs.extend(_FormulaRun(run) for run in child.iter(qn("m:r")))
     return tuple(runs)
 
 
@@ -233,6 +349,50 @@ def _table_units(
     return units
 
 
+_REVISION_NAMES: Final = frozenset(
+    {
+        "ins",
+        "del",
+        "delText",
+        "moveFrom",
+        "moveTo",
+        "moveFromRangeStart",
+        "moveFromRangeEnd",
+        "moveToRangeStart",
+        "moveToRangeEnd",
+        "customXmlInsRangeStart",
+        "customXmlInsRangeEnd",
+        "customXmlDelRangeStart",
+        "customXmlDelRangeEnd",
+        "cellIns",
+        "cellDel",
+        "cellMerge",
+        "conflictIns",
+        "conflictDel",
+    }
+)
+
+
+def docx_has_revision_markup(document: Any) -> bool:
+    """Detect tracked changes that python-docx hides from the review."""
+
+    from docx.oxml.ns import qn
+
+    # DrawingML starts a path with a:moveTo. Word uses w:moveTo for moved text.
+    drawing_move_to = qn("a:moveTo")
+    for part in document.part.package.parts:
+        root = getattr(part, "element", None)
+        if root is None:
+            continue
+        for element in root.iter("*"):
+            if element.tag == drawing_move_to:
+                continue
+            name = _name(element)
+            if name in _REVISION_NAMES or name.endswith("PrChange"):
+                return True
+    return False
+
+
 #: Notes that Word creates in every ``footnotes.xml``/``endnotes.xml``: the
 #: separator lines above the notes. They carry no text from the document.
 _SEPARATOR_NOTE_TYPES = frozenset({"separator", "continuationSeparator", "continuationNotice"})
@@ -279,9 +439,12 @@ def _first_with_text(units: list[DocxUnit]) -> int | None:
 __all__ = [
     "DocxUnit",
     "docx_has_notes",
+    "docx_has_revision_markup",
     "docx_paragraph_runs",
     "docx_paragraph_text",
     "docx_story_containers",
     "docx_units",
     "iter_docx_paragraphs",
+    "open_docx",
+    "replace_element",
 ]

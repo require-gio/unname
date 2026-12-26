@@ -4,6 +4,7 @@
 	import { cn } from '#lib/utils.js';
 	import HelpButton from '#lib/ui/HelpButton.svelte';
 	import GateBanner from './GateBanner.svelte';
+	import { updates } from '#lib/state/updates.svelte.js';
 	import Sidebar from './Sidebar.svelte';
 
 	/**
@@ -20,7 +21,12 @@
 	const ownHelp = $derived(fullArea || page.route.id === '/(app)/entry/[id]/restore');
 </script>
 
-<div class="flex h-svh min-h-0 bg-bg text-ink">
+<div
+	class={cn(
+		'flex min-h-0 bg-bg text-ink',
+		updates.info?.platform === 'macos' ? 'h-[calc(100svh-2.5rem)]' : 'h-svh'
+	)}
+>
 	<Sidebar />
 	<main
 		class={cn(

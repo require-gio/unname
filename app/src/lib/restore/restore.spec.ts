@@ -71,7 +71,7 @@ describe('Counting', () => {
 		expect(status.replaced).toBe(6);
 		expect(status.origin).toEqual([
 			{ kind: 'here', text: '5 von hier' },
-			{ kind: 'other', text: '1 aus »Mietvertrag (Scan)«' }
+			{ kind: 'other', text: 'Einer aus »Mietvertrag (Scan)«' }
 		]);
 		expect(status.unknown).toBe(1);
 		expect(status.noCode).toBe(false);
@@ -91,7 +91,7 @@ describe('Counting', () => {
 		expect(status.origin.map((part) => part.text)).toEqual([
 			'3 aus »Angebot«',
 			'2 aus »Brief«',
-			'1 aus weiteren Einträgen',
+			'Einer aus weiteren Einträgen',
 			'3 aus früheren Einträgen'
 		]);
 		expect(status.changed).toBe(2);
@@ -109,7 +109,7 @@ describe('File', () => {
 			source: { name: 'Zahlungserinnerung_Entwurf.docx', format: 'docx', size_bytes: 24 * 1024 },
 			counts: counts({ restored: 7, unknown: 1 })
 		} as RestoreFileResponse;
-		expect(fileMeta(file, t)).toBe('von der KI · 24 KB · 8 Codes gefunden');
+		expect(fileMeta(file, t)).toBe('von der KI, 24 KB, 8 Codes gefunden');
 	});
 
 	it('translates error codes from the shell and sidecar into sentences', () => {

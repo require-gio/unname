@@ -27,7 +27,7 @@ from .drafts import (
     EntryDrafts,
 )
 from .entries import EntryNotFoundError
-from .extraction import DocumentFormat, ExtractedDocument, ExtractionError, structured_payload
+from .extraction import DocumentFormat, ExtractedDocument
 from .jobs import (
     AnalysisRunner,
     Extractor,
@@ -300,12 +300,6 @@ def load_job(
     key = store.draft_key(entry.id)
     if key is None:
         raise JobNotFoundError("Diese Datei hat keinen Arbeitsstand (Altbestand).")
-    profile = base_profile()
-
-    def structured(text: str, document_format: DocumentFormat) -> Any:
-        return structured_payload(
-            text, document_format, structured_data=profile.pipeline.structured_data
-        )
 
     try:
         drafts = services.drafts().open(entry.id, key)
@@ -313,14 +307,12 @@ def load_job(
         if manifest.file_id != file_id:
             raise JobUnavailableError("Das Manifest gehoert zu einer anderen Datei.")
         document = (
-            drafts.read_extraction(file_id, structured=structured)
-            if manifest.state in {"extracted", "detected"}
-            else None
+            drafts.read_extraction(file_id) if manifest.state in {"extracted", "detected"} else None
         )
         result = drafts.read_detection(file_id) if manifest.state == "detected" else None
     except DraftDeletedError as error:
         raise JobNotFoundError("Der Eintrag wird gerade geloescht.") from error
-    except (DraftError, ExtractionError) as error:
+    except DraftError as error:
         raise JobUnavailableError("Der Arbeitsstand der Datei ist nicht lesbar.") from error
 
     write_source = _source_writer(drafts, file_id)
@@ -343,7 +335,7 @@ def load_job(
     if manifest.state in {"failed", "cancelled"}:
         return RestoredJob(**common, status=manifest.state, error_code=manifest.error_code)
     # Still running when the sidecar ended: continue there where the state ends (E-AS3).
-    runner = services.analyzer_for_profile(profile)
+    runner = services.analyzer_for_profile(base_profile())
     pipeline = pipeline_fingerprint(services)
     return RestoredJob(
         **common,

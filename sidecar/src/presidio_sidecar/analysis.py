@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,11 +17,13 @@ from .detection import (
     FindingSource,
     apply_rule_context,
 )
+from .detection.columns import with_column_findings
 from .detection.language import segment_languages
 from .detection.models import LanguageSegment
 from .detection.word_classes import TermCheck
 from .deterministic_recognizers import create_deterministic_recognizers
 from .diagnostics import DiagnosticsRecorder
+from .extraction.models import TextSegment
 from .profiles import Profile, runtime_entity_type
 from .registry import MasterDataRegistry
 
@@ -79,7 +81,10 @@ class PlainTextAnalyzer:
         text: str,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
+        """``layout`` holds the document's word boxes and table cells, if any."""
+
         progress("master_data")
         master_findings = _run_recognizers(
             text,
@@ -88,11 +93,7 @@ class PlainTextAnalyzer:
         )
 
         progress("rules")
-        rule_findings = _run_recognizers(
-            text,
-            self.deterministic_recognizers,
-            source=FindingSource.RULE,
-        )
+        rule_findings = _run_rules(text, self.deterministic_recognizers, layout)
 
         _report_interim(progress, (*master_findings, *rule_findings))
         with self._ner_lock:
@@ -116,6 +117,7 @@ class PlainTextAnalyzer:
         sentence_starters: Iterable[str] | None = None,
         languages: LanguageAnalysis | None = None,
         term_check: TermCheck | None = None,
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         """Applies profile filter before overlap and suspicion check.
 
@@ -160,14 +162,14 @@ class PlainTextAnalyzer:
         )
 
         progress("rules")
-        rule_findings = _run_recognizers(
+        rule_findings = _run_rules(
             text,
             (
                 deterministic_recognizers
                 if deterministic_recognizers is not None
                 else self.deterministic_recognizers
             ),
-            source=FindingSource.RULE,
+            layout,
         )
         base_findings = tuple(
             finding
@@ -296,8 +298,11 @@ class ProfileAnalyzer:
         text: str,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         profile_options: dict[str, object] = {}
+        if layout:
+            profile_options["layout"] = layout
         if self.deterministic_recognizers is not None:
             profile_options["deterministic_recognizers"] = self.deterministic_recognizers
         if self.sentence_starters is not None:
@@ -329,6 +334,23 @@ def _report_interim(progress: Callable[[str], None], findings: Iterable[Finding]
     interim = getattr(progress, "interim", None)
     if callable(interim):
         interim(tuple(findings))
+
+
+def _run_rules(
+    text: str,
+    recognizers: Iterable[EntityRecognizer],
+    layout: Sequence[TextSegment],
+) -> tuple[Finding, ...]:
+    """Rules on the text, then on the columns of forms and tables."""
+
+    recognizers = tuple(recognizers)
+    fields = [
+        column_field()
+        for recognizer in recognizers
+        if callable(column_field := getattr(recognizer, "column_field", None))
+    ]
+    findings = _run_recognizers(text, recognizers, source=FindingSource.RULE)
+    return with_column_findings(text, findings, layout, fields)
 
 
 def _run_recognizers(

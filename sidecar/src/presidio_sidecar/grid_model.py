@@ -206,10 +206,10 @@ def _color(color: Any) -> str | None:
 
 def _xlsx_grid(job_id: str, document: ExtractedDocument, source_path: Path) -> GridModel | None:
     try:
-        from openpyxl import load_workbook
+        from .xlsx_hidden import open_workbook
 
         # Normal mode: merged cells and dimensions are missing in ``read_only`` mode.
-        workbook = load_workbook(source_path, read_only=False, data_only=True, keep_links=False)
+        workbook = open_workbook(source_path, data_only=True)
     except Exception as error:
         raise LayoutError("Die XLSX-Datei laesst sich nicht mehr oeffnen.") from error
 

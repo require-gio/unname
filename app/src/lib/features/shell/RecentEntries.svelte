@@ -9,8 +9,7 @@
 	 * "Zuletzt erstellt": the most recently created entries (plan 3.3), at
 	 * most three — the sidebar passes them in (`recentEntries`). Sorted by
 	 * creation time only; opening or renaming never reorders them. Two lines
-	 * each: title and time, then day, extent and reference. The reference
-	 * never shrinks, so it stays readable when the title is cut.
+	 * each: title and extent, then day and time.
 	 */
 	let {
 		rows,
@@ -61,19 +60,14 @@
 									current ? 'font-semibold' : 'font-medium'
 								)}>{row.title}</span
 							>
-							<time datetime={row.entry.created_at} class="shrink-0 text-caption text-subtle"
-								>{row.created.time}</time
-							>
-						</span>
-						<span class="flex items-baseline gap-1.5 text-caption text-subtle">
-							<span class="min-w-0 truncate">{row.created.day} · {row.extent}</span>
 							<span
-								class={cn(
-									'shrink-0 font-mono text-fine text-muted',
-									row.referenceIsFallback && 'max-w-24 truncate'
-								)}>#{row.reference}</span
+								class="max-w-[56%] shrink-0 truncate text-caption text-subtle"
+								title={row.extent}>{row.extent}</span
 							>
 						</span>
+						<time datetime={row.entry.created_at} class="text-caption text-subtle">
+							{row.created.day}, {row.created.time}
+						</time>
 					</a>
 				</li>
 			{/each}

@@ -16,9 +16,7 @@ import {
 	inParagraphs,
 	maskedPlaces,
 	withSelection,
-	maskedShare,
 	originalSegments,
-	percent,
 	type SegmentInput
 } from './segments.js';
 import {
@@ -148,13 +146,20 @@ describe('Review state', () => {
 				],
 				manual: [
 					{ entity_type: 'PERSON', start: 90, end: 94 },
-					{ entity_type: 'PERSON', start: 1, end: 2, corrects_finding_id: 'f_alt' }
+					{ entity_type: 'PERSON', start: 1, end: 2, corrects_finding_id: 'f_alt' },
+					// Left from a longer original: the sidecar would refuse this place.
+					{ entity_type: 'PERSON', start: TEXT.length - 2, end: TEXT.length + 3 }
 				]
 			},
-			FINDINGS
+			FINDINGS,
+			TEXT
 		);
 		expect(status.decisions).toEqual({ f_sample: { action: 'reject', by: 'user' } });
-		expect(status.manual).toEqual([{ id: 'm_90_94_PERSON', type: 'PERSON', start: 90, end: 94 }]);
+		// Without its finding, a corrected boundary still masks its place.
+		expect(status.manual).toEqual([
+			{ id: 'm_90_94_PERSON', type: 'PERSON', start: 90, end: 94 },
+			{ id: 'm_1_2_PERSON', type: 'PERSON', start: 1, end: 2 }
+		]);
 	});
 
 	it('sends decisions with source and masks when uncertain', () => {
@@ -162,6 +167,7 @@ describe('Review state', () => {
 		expect(asReview(status)).toEqual({
 			decisions: [{ finding_id: 'f_wachtel', action: 'accept', by: 'ai-suggestion' }],
 			manual: [],
+			redactions: [],
 			unresolved: 'mask'
 		});
 	});
@@ -252,6 +258,22 @@ describe('Questions', () => {
 		expect(openQuestions(entschieden).map((question) => question.number)).toEqual([2]);
 	});
 
+	it('does not ask about a place that was marked by hand', () => {
+		const wachtelhuber = TEXT.indexOf('Wachtelhuber');
+		const marked = (start: number, end: number) =>
+			fromSaved({ manual: [{ entity_type: 'PERSON', start, end }] }, FINDINGS, TEXT);
+		const asked = (status: ReviewState) =>
+			questions(FINDINGS, status, active).map((question) => question.finding.id);
+
+		expect(asked(marked(WACHTEL.start, WACHTEL.end))).toEqual(['f_sample']);
+		expect(asked(marked(WACHTEL.start - 4, WACHTEL.end + 4))).toEqual(['f_sample']);
+		// The mark covers only a part: the rest of the place is still a question.
+		expect(asked(marked(wachtelhuber, WACHTEL.end))).toEqual(['f_wachtel', 'f_sample']);
+		// A decision that was made stays visible and can be changed.
+		const kept = decide(marked(WACHTEL.start, WACHTEL.end), 'f_wachtel', 'reject');
+		expect(asked(kept)).toEqual(['f_wachtel', 'f_sample']);
+	});
+
 	it('jumps to next open question and loops', () => {
 		const list = questions(FINDINGS, EMPTY_STATE, active);
 		expect(nextOpen(list, null)?.finding.id).toBe('f_wachtel');
@@ -286,17 +308,18 @@ describe('Second opinion', () => {
 	const PATTERN_AI = { ...PATTERN, assessment: assessment('reject', false, 'term', 0.04) };
 
 	it('starts without saved state using AI decision', () => {
-		const status = fromSaved(null, [HOFER, WACHTEL_AI, PATTERN_AI]);
+		const status = fromSaved(null, [HOFER, WACHTEL_AI, PATTERN_AI], TEXT);
 		expect(status.decisions).toEqual({
 			f_wachtel: { action: 'accept', by: 'ai-suggestion' }
 		});
 		// A saved state overrides everything – even if AI was reversed.
 		const umgekehrt = fromSaved(
 			{ decisions: [{ finding_id: 'f_wachtel', action: 'reject', by: 'user' }], manual: [] },
-			[WACHTEL_AI]
+			[WACHTEL_AI],
+			TEXT
 		);
 		expect(umgekehrt.decisions).toEqual({ f_wachtel: { action: 'reject', by: 'user' } });
-		expect(fromSaved(null, FINDINGS)).toBe(EMPTY_STATE);
+		expect(fromSaved(null, FINDINGS, TEXT)).toBe(EMPTY_STATE);
 	});
 
 	it('reads suggestion, safety and rationale from assessment', () => {
@@ -310,7 +333,7 @@ describe('Second opinion', () => {
 		expect(term.safety).toBeCloseTo(0.96);
 		expect(t(term.sentence)).toBe('Wahrscheinlich ein Begriff, kein Name');
 		expect(t('ai.rationale', { short: t(term.short), percent: 96 })).toBe(
-			'Begriff, kein Name · 96 %'
+			'Begriff, kein Name (96 %)'
 		);
 		const uncertain = aiView({
 			...PATTERN,
@@ -322,7 +345,7 @@ describe('Second opinion', () => {
 	});
 
 	it('shows AI decisions as decisions with origin', () => {
-		const status = fromSaved(null, [WACHTEL_AI, PATTERN_AI]);
+		const status = fromSaved(null, [WACHTEL_AI, PATTERN_AI], TEXT);
 		const list = questions([WACHTEL_AI, PATTERN_AI], status, active);
 		expect(list.map((question) => question.decision?.by)).toEqual(['ai-suggestion', undefined]);
 		expect(asReview(status).decisions).toEqual([
@@ -334,6 +357,21 @@ describe('Second opinion', () => {
 describe('Segments of the review view', () => {
 	// In doubt masked: both open questions also appear in the answer.
 	const result = apply([code(HOFER), code(ADDRESS), code(LEITNER), code(WACHTEL), code(PATTERN)]);
+
+	it('keeps decided findings navigable alongside blacked-out words', () => {
+		const area = { page: 0, x0: 0.1, y0: 0.1, x1: 0.4, y1: 0.5 };
+		const saved = fromSaved({ redactions: [area] }, FINDINGS, TEXT);
+		const status = decide(saved, 'f_leitner', 'reject');
+		expect(asReview(status).redactions).toEqual([area]);
+		const answer = apply([code(HOFER), code(ADDRESS), code(WACHTEL), code(PATTERN)]);
+		answer.text = answer.text.replace('Herrn', '•••••');
+		const segments = resultSegments(input(status, answer));
+		expect(segments.find((s) => s.id === 'f_leitner')).toMatchObject({
+			text: LEITNER.text,
+			source: { start: LEITNER.start, end: LEITNER.end }
+		});
+		expect(segments.map((s) => s.text).join('')).toContain('••••• Markus Leitner');
+	});
 
 	it('shows codes in result, open questions in original and retained categories', () => {
 		const segments = resultSegments(input(EMPTY_STATE, result));
@@ -429,6 +467,64 @@ describe('Segments of the review view', () => {
 		expect(fremd.find((s) => s.text === '[B]')?.hand).toBeUndefined();
 	});
 
+	describe('when a new detection meets a mark', () => {
+		const mark = (start: number, end: number, type = 'PERSON') =>
+			fromSaved({ manual: [{ entity_type: type, start, end }] }, FINDINGS, TEXT);
+		const at = (segments: Segment[], start: number) =>
+			segments.find((s) => s.source && s.source.start <= start && start < s.source.end);
+
+		it('shows the mark instead of the finding in it', () => {
+			const status = mark(HOFER.start, HOFER.end);
+			const answer = apply([{ ...code(HOFER), id: 'f_mark' }]);
+			for (const segments of [
+				resultSegments(input(status, answer)),
+				originalSegments(input(status, answer)),
+				originalSegments(input(status, null))
+			]) {
+				expect(at(segments, HOFER.start)).toMatchObject({ id: status.manual[0].id, manual: true });
+				expect(segments.some((s) => s.id === 'f_hofer')).toBe(false);
+			}
+		});
+
+		it('shows a finding and the mark that reaches beyond it as one place', () => {
+			const frau = TEXT.indexOf('Frau');
+			const status = mark(frau, HOFER.start + 'Sabine'.length);
+			const answer = apply([{ ...code(HOFER), start: frau }]);
+			for (const view of [resultSegments, originalSegments]) {
+				const segments = view(input(status, answer));
+				expect(at(segments, frau)).toMatchObject({
+					id: 'f_hofer',
+					source: { start: frau, end: HOFER.end }
+				});
+				expect(segments.some((s) => s.manual)).toBe(false);
+			}
+		});
+
+		it('does not hide a mark behind text that stays readable', () => {
+			const inz = LINZ.start + 1;
+			const status = mark(inz, LINZ.end);
+			const answer = apply([
+				{ id: 'f_mark', start: inz, end: LINZ.end, type: 'PERSON', text: '[Name]' }
+			]);
+			for (const result of [answer, null]) {
+				const segments = originalSegments(input(status, result));
+				expect(at(segments, inz)).toMatchObject({ kind: 'masked-original', text: 'inz' });
+				expect(segments.some((s) => s.id === 'f_linz')).toBe(false);
+			}
+		});
+	});
+
+	it('offers the category under which the sidecar masks a repetition', () => {
+		// "Linz" was found as a place, but is masked as the company it is elsewhere.
+		const answer = apply([{ ...code(LINZ, '[Firma]'), type: 'ORGANIZATION' }]);
+		answer.applied_findings[0].category = 'organizations';
+		for (const view of [resultSegments, originalSegments]) {
+			const place = view(input(EMPTY_STATE, answer)).find((s) => s.id === 'f_linz');
+			expect(place?.category).toBe('organizations');
+			expect(['placeholder', 'masked-original']).toContain(place?.kind);
+		}
+	});
+
 	it('marks in the original what will be masked, and shows prediction without answer', () => {
 		const segments = originalSegments(input(EMPTY_STATE, null));
 		expect(segmentText(segments)).toBe(TEXT);
@@ -456,18 +552,10 @@ describe('Segments of the review view', () => {
 		expect(inParagraphs([], [])).toEqual([[]]);
 	});
 
-	it('counts masked places without open questions and calculates share of text', () => {
+	it('counts masked places without open questions', () => {
 		const list = questions(FINDINGS, EMPTY_STATE, active);
 		expect(maskedPlaces(result, list)).toBe(3);
-		const share = maskedShare(result, TEXT.length);
-		const erwartet =
-			['Sabine Hofer', 'Mozartgasse 7', 'Markus Leitner', 'Gebrüdern Wachtelhuber', 'Muster']
-				.map((value) => value.length)
-				.reduce((a, b) => a + b) / TEXT.length;
-		expect(share).toBeCloseTo(erwartet);
-		expect(percent(share)).toBe(String(Math.round(erwartet * 100)));
-		expect(percent(0.004)).toBe('< 1');
-		expect(percent(0)).toBe('0');
+		expect(maskedPlaces(null, list)).toBe(0);
 	});
 });
 
@@ -571,7 +659,7 @@ describe('Menu at a single location', () => {
 	it('offers "Only here" and "Keep all names" for a code', () => {
 		const menu = codeMenu({ kind: 'code', text: '<<X>>', category: 'names' }, context, t);
 		expect(menu).toEqual({
-			title: 'Name · 3 Stellen',
+			title: 'Name (3 Stellen)',
 			entries: [
 				{ label: 'Nur hier behalten', action: 'onlyHere' },
 				{ label: 'Alle Namen behalten', action: 'categoryFrom' }
@@ -586,7 +674,7 @@ describe('Menu at a single location', () => {
 			t
 		);
 		expect(menu?.entries.map((e) => e.action)).toEqual(['onlyHere']);
-		expect(menu?.title).toBe('Konto- oder Ausweisdaten · 1 Stelle');
+		expect(menu?.title).toBe('Konto- oder Ausweisdaten (eine Stelle)');
 	});
 
 	it('recognizes kept places, questions, categories and addenda', () => {
@@ -624,30 +712,33 @@ describe('Detection runs', () => {
 		expect(
 			fileMeta(pdf, { status: 'review', counts: { names: 12, addresses: 3 }, questions: 2 }, t)
 		).toEqual({
-			text: '1 Seite · 15 Stellen gefunden',
+			text: '15 Stellen gefunden',
 			questions: '2 brauchen Ihren Blick'
 		});
 		expect(fileMeta(pdf, { status: 'review', counts: {}, questions: 0 }, t).text).toBe(
-			'1 Seite · 0 Stellen gefunden · keine Fragen'
+			'0 Stellen gefunden, keine Fragen'
 		);
 		const scan = { name: 'Vollmacht_Scan.jpg', pages: null, format: 'jpg' };
 		expect(
 			fileMeta(scan, { status: 'processing', counts: { names: 3 }, questions: null }, t)
 		).toEqual({
-			text: 'Foto eines Dokuments · bisher 3 Stellen gefunden'
+			text: 'Foto eines Dokuments, bisher 3 Stellen gefunden'
 		});
 	});
 
 	it('counts "Bisher gefunden" in catalog order without zeros', () => {
-		expect(previousFound({ names: 12, finance_ids: 3, dates: 0 }, t)).toEqual([
+		expect(previousFound({ names: 12, finance_ids: 3, addresses: 1, dates: 0 }, t)).toEqual([
 			{ num: 3, label: 'Konto-, Ausweis- & Zugangsdaten' },
-			{ num: 12, label: 'Namen' }
+			{ num: 12, label: 'Namen' },
+			{ num: 1, label: 'Eine Anschrift' }
 		]);
 	});
 
 	it('names masking and protected copy name', () => {
-		expect(maskingLine('reversible', false, true, t)).toBe('Maskierung: reversibel (Ihr Standard)');
-		expect(maskingLine('irreversible', false, false, t)).toBe('Maskierung: irreversibel');
+		expect(maskingLine('reversible', false, true, t)).toBe(
+			'Maskierung: Pseudonymisierung (Ihr Standard)'
+		);
+		expect(maskingLine('irreversible', false, false, t)).toBe('Maskierung: Anonymisierung');
 		expect(protectedName('Rechnung.pdf')).toBe('Rechnung_geschützt.pdf');
 	});
 

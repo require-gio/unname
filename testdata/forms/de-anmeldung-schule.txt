@@ -1,0 +1,15 @@
+Anmeldeformular Musikschule   Schuljahr 2026/27
+Angaben zum Kind
+Familienname [[person|Wachtelhuber]]   Vorname [[person|Fridolin]]
+Geburtsort [[location|Schärding]]   Staatsangehörigkeit Österreich
+Erstsprache Deutsch   Religionsbekenntnis ohne
+Angaben zu den Erziehungsberechtigten
+Mutter [[person|Leopoldine Wachtelhuber]]   Beruf Tischlermeisterin
+Vater [[person|Gebhard Wachtelhuber]]   Erreichbarkeit vormittags
+Wohnadresse Innlände 22   Postleitzahl 4780   Wohnort [[location|Schärding]]
+Notfallkontakt [[person|Oma Hilde]]   Telefonnummer 07712 55 03
+Gewünschtes Instrument   Querflöte   Unterrichtsform Einzelunterricht
+Schulgeldermäßigung beantragt   Einkommensnachweis beigelegt
+Fotoerlaubnis   Datenschutzerklärung gelesen
+Unterschrift Erziehungsberechtigte   Ort und Datum
+Bearbeitungsvermerk   Aufnahme bestätigt   Direktorin [[person|Annelore Pühringer]]

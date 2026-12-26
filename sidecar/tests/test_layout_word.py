@@ -197,7 +197,7 @@ def test_preview_drops_links_relationships_fields_and_metadata(
     assert "shop@moebelhaus-beispiel.at" in body
 
 
-def test_preview_bookmark_ids_do_not_collide(tmp_path: Path) -> None:
+def test_preview_has_only_its_own_bookmarks(tmp_path: Path) -> None:
     document = Document()
     paragraph = document.add_paragraph("Mit Lesezeichen")
     for tag in ("w:bookmarkStart", "w:bookmarkEnd"):
@@ -208,12 +208,9 @@ def test_preview_bookmark_ids_do_not_collide(tmp_path: Path) -> None:
         paragraph._p.append(element)  # noqa: SLF001
     document.add_paragraph("Zweiter")
     preview = Document(io.BytesIO(build_docx_preview(_write(tmp_path, _save(document)))))
-    ids = [
-        element.get(qn("w:id"))
-        for element in preview.element.body.iter(qn("w:bookmarkStart"))
-        if element.get(qn("w:name")).startswith("unn_u")
-    ]
-    assert ids == ["8", "9"]
+    starts = list(preview.element.body.iter(qn("w:bookmarkStart")))
+    assert [element.get(qn("w:name")) for element in starts] == ["unn_u0", "unn_u1"]
+    assert len({element.get(qn("w:id")) for element in starts}) == 2
 
 
 def test_preview_refuses_a_file_that_no_longer_matches(
@@ -281,7 +278,15 @@ def test_api_serves_flow_layout_and_the_preview_from_memory(
     assert client.delete(f"/jobs/{job}", headers=AUTH).status_code == 204
     assert services.job_memory().size == 0
     assert not services.jobs().is_loaded(job)
-    assert client.get(f"/jobs/{job}/layout/document", headers=AUTH).content == response.content
+    again = client.get(f"/jobs/{job}/layout/document", headers=AUTH).content
+    assert _parts(again) == _parts(response.content)
+
+
+def _parts(docx: bytes) -> dict[str, bytes]:
+    """The content of the file. The bytes also contain the time at which it was written."""
+
+    with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
 
 
 def test_api_has_no_preview_for_fixed_pages(

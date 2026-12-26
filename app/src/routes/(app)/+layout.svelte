@@ -15,6 +15,7 @@
 		menuTexts
 	} from '#lib/sidecar/system.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
+	import { updates } from '#lib/state/updates.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { help } from '#lib/state/help.svelte.js';
 	import { historyView } from '#lib/state/history-view.svelte.js';
@@ -80,7 +81,11 @@
 				() => toast.error(t('entry.flushFailed'))
 			),
 			listenMenu((action) => {
-				if (action === 'settings') settings.open();
+				if (updates.phase === 'installing') return;
+				if (action === 'check_update') {
+					if (updates.phase === 'ready') settings.open();
+					else void updates.check();
+				} else if (action === 'settings') settings.open();
 				else if (action === 'help') help.toggle();
 				else onStartPage(action === 'open_folder' ? 'folder' : 'files');
 			}),

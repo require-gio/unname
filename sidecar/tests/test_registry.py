@@ -147,15 +147,19 @@ def test_minimum_length_three_is_enforced(tmp_path: Path) -> None:
         MasterDataRegistry(tmp_path / "other.enc", generate_registry_key(), min_length=2)
 
 
-def test_registry_file_is_encrypted_and_created_with_0600_permissions(
-    tmp_path: Path,
-) -> None:
+def test_registry_file_is_encrypted(tmp_path: Path) -> None:
     registry = _registry(tmp_path)
     registry.reimport(_write_sources(tmp_path))
 
     payload = (tmp_path / "registry.enc").read_bytes()
     assert b"Josef" not in payload
     assert b"Tischlerei" not in payload
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX-Dateirechte")
+def test_registry_file_is_created_with_0600_permissions(tmp_path: Path) -> None:
+    _registry(tmp_path).reimport(_write_sources(tmp_path))
+
     assert (tmp_path / "registry.enc").stat().st_mode & 0o777 == 0o600
 
 

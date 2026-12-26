@@ -1,0 +1,16 @@
+Lohnzettel und Beitragsgrundlagennachweis   Zeitraum 01.01. bis 31.12.2026
+Arbeitgeberin [[organization|Gasthof Zirbenwirt KG]]
+Dienstnehmer [[person|Lorenz Pfandlsteiner]]
+Versicherungsnummer 3148 220791   Geschlecht männlich
+Soziale Stellung Arbeiter   Vollzeitbeschäftigung ja
+Alleinverdienerabsetzbetrag nein   Pendlerpauschale ja   Pendlereuro 48,00
+Bruttobezüge Kennzahl 210   31.402,18
+Steuerfreie Bezüge Kennzahl 215   512,00
+Sonstige Bezüge Kennzahl 220   5.233,70
+Einbehaltene Dienstnehmerbeiträge Kennzahl 230   4.810,33
+Übrige Abzüge   Gewerkschaftsbeitrag   314,02
+Steuerpflichtige Bezüge Kennzahl 245   20.532,13
+Anrechenbare Lohnsteuer Kennzahl 260   1.977,41
+Betriebliche Vorsorgekasse Leitzahl 71200
+Ausgestellt von [[person|Notburga Rainalter]] Personalverrechnung
+Wohnsitzfinanzamt [[location|Kitzbühel]]

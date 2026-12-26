@@ -5,9 +5,8 @@
 	import { cn } from '#lib/utils.js';
 
 	/**
-	 * A decided entry in the question bar (board “components”):
-	 * “Pattern · stays – Change”. When the local AI decides, the value gets a dotted line
-	 * and a rationale.
+	 * A decision by the local AI has a dotted underline and a rationale
+	 * to distinguish it from the user's own decisions.
 	 */
 	let {
 		value,
@@ -19,7 +18,6 @@
 	}: {
 		value: string;
 		result: 'masked' | 'keep';
-		/** “Wood type, no name · 97 %” – only for AI decisions. */
 		rationale?: string;
 		byAi?: boolean;
 		/** Button label; default “Change”. */
@@ -34,13 +32,14 @@
 		<span>
 			<span class={cn('font-semibold', byAi && 'border-b-[1.5px] border-dotted border-ai-line')}
 				>{value}</span
-			><span class="text-muted"
-				>{` · ${t(result === 'masked' ? 'question.isMasked' : 'question.staysAsIs')}`}</span
+			>
+			<span class="text-muted"
+				>{t(result === 'masked' ? 'question.isMasked' : 'question.staysAsIs')}</span
 			>
 		</span>
 		{#if rationale}<span class="text-caption text-subtle">{rationale}</span>{/if}
 	</span>
-	<Button variant="link" size="sm" class="py-1.5 text-meta" onclick={onaction}>
+	<Button variant="link" size="sm" class="relative z-10 py-1.5 text-meta" onclick={onaction}>
 		{action ?? t('common.change')}
 	</Button>
 </div>

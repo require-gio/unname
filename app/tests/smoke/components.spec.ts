@@ -57,16 +57,17 @@ test.describe('operation', () => {
 
 	test('MaskingControl follows spec rules', async ({ page }) => {
 		const menu = page.getByTestId('masking-review');
-		const all = menu.getByRole('switch', { name: 'Anonymisieren' });
+		const all = menu.getByRole('switch', { name: 'Absolute Anonymisierung' });
 		const places = menu.getByRole('button', { name: /^\+?\s*Orte/ });
 
-		await expect(all).not.toBeChecked();
+		await expect(all).toHaveCount(0);
 		await expect(places).toHaveAttribute('aria-pressed', 'false');
 
-		// Turn on: irreversible and all categories.
+		await menu.getByRole('radio', { name: /^Anonymisierung/ }).click();
+		await expect(all).not.toBeChecked();
 		await all.click();
 		await expect(all).toBeChecked();
-		await expect(menu.getByRole('radio', { name: /Irreversibel/ })).toBeChecked();
+		await expect(menu.getByRole('radio', { name: /Anonymisierung/ })).toBeChecked();
 		await expect(places).toHaveAttribute('aria-pressed', 'true');
 
 		// Deselecting a category also toggles its derived switch.
@@ -75,8 +76,8 @@ test.describe('operation', () => {
 
 		// Switching method resets to default.
 		await places.click();
-		await menu.getByRole('radio', { name: /Reversibel/ }).click();
-		await expect(all).not.toBeChecked();
+		await menu.getByRole('radio', { name: /Pseudonymisierung/ }).click();
+		await expect(all).toHaveCount(0);
 		await expect(places).toHaveAttribute('aria-pressed', 'false');
 
 		// Locked categories stay on.
@@ -123,7 +124,7 @@ test.describe('operation', () => {
 		await expect(page.getByRole('note')).toHaveCount(5);
 		const notizId = await target.getAttribute('aria-describedby');
 		expect(notizId).toMatch(/^coachmark-\d+$/);
-		await expect(page.locator(`#${notizId}`)).toContainText('wiederherstellbar bleiben');
+		await expect(page.locator(`#${notizId}`)).toContainText('lokalen Übersetzungstabelle');
 
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('note')).toHaveCount(4);

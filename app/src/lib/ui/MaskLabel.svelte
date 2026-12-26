@@ -28,6 +28,6 @@
 >
 	<Icon name={display.icon} size={13} strokeWidth={2.1} />
 	{t(display.text)}{#if inventedNames && label === 'reversible'}<span class="font-medium"
-			>{`· ${t('label.inventedNames')}`}</span
+			>({t('label.inventedNames')})</span
 		>{/if}
 </span>

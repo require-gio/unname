@@ -7,12 +7,17 @@ conditional logic nor a second copy of their lists in Python.
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..languages import DEFAULT_DOCUMENT_LANGUAGE, pack
+from ..languages import DEFAULT_DOCUMENT_LANGUAGE, pack, packs
 from ..resources import wordlists_directory
+
+#: An ending is either the whole word or has at least this many letters before
+#: it. "Rathgeber" would be four letters and "-geber", so the lists name those
+#: compounds one by one.
+_MIN_LETTERS_BEFORE_ENDING = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +25,54 @@ class LanguageWordlists:
     language: str
     business_terms: frozenset[str]
     sentence_starters: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class LabelWords:
+    """Vocabulary of field labels and headings (``stopwords/*_label_words.txt``).
+
+    Both mappings say whether an entry can end a label. "Nummer" can;
+    "Versicherung" and "Services" cannot, because company names end that way.
+    """
+
+    words: Mapping[str, bool]
+    endings: Mapping[str, bool]
+
+    def is_label(self, words: Iterable[str]) -> bool:
+        """Every word is known, and the last one can end a label.
+
+        One unknown word is enough for a no: it may be the name next to the
+        label ("Karteninhaber Maier").
+        """
+
+        roles = [self._can_end_label(word) for word in words]
+        return bool(roles) and None not in roles and roles[-1] is True
+
+    def knows(self, word: str) -> bool:
+        """The word is in the vocabulary, no matter where in a label."""
+
+        return self._can_end_label(word) is not None
+
+    def _can_end_label(self, word: str) -> bool | None:
+        """``None`` means that the word is unknown."""
+
+        term = normalize_term(word).replace("’", "'").removesuffix("'s")
+        if "-" not in term or term in self.words:
+            return self._lookup(term)
+        # "Karten-Hotline": every part has to be known, the last one decides.
+        # An ending must not swallow the name before it ("Maier-Nummer"). Single
+        # letters ("E-Mail-Adresse") carry no name.
+        parts = [self._lookup(part) for part in term.split("-") if len(part) > 1]
+        return parts[-1] if parts and None not in parts else None
+
+    def _lookup(self, term: str) -> bool | None:
+        if term in self.words:
+            return self.words[term]
+        # The first hit is the longest ending: "-versicherung" before "-sicherung".
+        for start in (0, *range(_MIN_LETTERS_BEFORE_ENDING, len(term))):
+            if term[start:] in self.endings:
+                return self.endings[term[start:]]
+        return None
 
 
 def normalize_term(value: str) -> str:
@@ -75,6 +128,41 @@ def load_sentence_starters(
 
     selected = pack(language)
     return _load_override(path, wordlists_directory() / selected.sentence_starters_file)
+
+
+def parse_label_words(lines: Iterable[str]) -> LabelWords:
+    """Read the notation explained at the top of ``stopwords/de_label_words.txt``."""
+
+    words: dict[str, bool] = {}
+    endings: dict[str, bool] = {}
+    for line in lines:
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        can_end_label = not entry.startswith("+")
+        entry = entry.removeprefix("+")
+        target = endings if entry.startswith("-") else words
+        stem, _, suffixes = entry.removeprefix("-").partition("/")
+        for suffix in ("", *suffixes.split(",")):
+            term = normalize_term(stem + suffix)
+            # If two lists disagree, the one that keeps more suspicions wins.
+            target[term] = can_end_label and target.get(term, True)
+    return LabelWords(words=words, endings=endings)
+
+
+def load_label_words() -> LabelWords:
+    """The label words of all languages together.
+
+    The other lists follow the language of the paragraph. Forms do not: they
+    put two languages side by side ("Kontonummer / Account Number").
+    """
+
+    directory = wordlists_directory()
+    return parse_label_words(
+        line
+        for language in packs()
+        for line in (directory / language.label_words_file).read_text(encoding="utf-8").splitlines()
+    )
 
 
 def load_language_wordlists(language: str = DEFAULT_DOCUMENT_LANGUAGE) -> LanguageWordlists:

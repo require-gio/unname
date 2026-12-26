@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { Attachment } from 'svelte/attachments';
 	import type { IconName } from './icons.js';
 
 	export interface SegmentOption<W extends string> {
@@ -6,7 +7,9 @@
 		label: string;
 		icon?: IconName;
 		subline?: string;
+		example?: string;
 		title?: string;
+		attachment?: Attachment<HTMLElement>;
 	}
 </script>
 
@@ -17,7 +20,7 @@
 
 	/**
 	 * Horizontal choice of a few options.
-	 * Example: Dokumente | Text, Hell | Dunkel | System, Reversibel | Irreversibel …
+	 * Example: Dokumente | Text, Hell | Dunkel | System …
 	 *
 	 * Implemented as a radio group: arrow keys change selection, Tab leaves the group.
 	 *
@@ -34,6 +37,7 @@
 		variant = 'light',
 		size = 'md',
 		onlyActiveBeschriftet = false,
+		iconsOnly = false,
 		onwechsel,
 		class: className
 	}: {
@@ -43,6 +47,7 @@
 		variant?: 'light' | 'bar' | 'map';
 		size?: 'sm' | 'md' | 'lg';
 		onlyActiveBeschriftet?: boolean;
+		iconsOnly?: boolean;
 		onwechsel?: (value: T) => void;
 		class?: string;
 	} = $props();
@@ -61,7 +66,7 @@
 		variant === 'bar'
 			? 'h-9.5 gap-2 rounded-md px-2.75 text-label text-bar-muted hover:text-bar-ink aria-checked:bg-bar-on aria-checked:font-semibold aria-checked:text-bar-on-ink'
 			: variant === 'map'
-				? 'min-h-13 gap-2.5 rounded-md border border-transparent px-3 py-2 text-left text-ink aria-checked:border-line-strong aria-checked:bg-surface aria-checked:shadow-raised'
+				? 'min-h-13 justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-2 text-left text-ink aria-checked:border-line-strong aria-checked:bg-surface aria-checked:shadow-raised'
 				: cn(
 						'font-medium text-muted hover:text-ink aria-checked:bg-surface aria-checked:font-semibold aria-checked:text-ink aria-checked:shadow-raised',
 						size === 'lg' && 'gap-2 rounded-sm px-4.5 py-2.25 text-body',
@@ -83,12 +88,14 @@
 	{#each options as option (option.value)}
 		<RadioGroup.Item
 			value={option.value}
+			{@attach option.attachment}
 			title={option.title}
-			aria-label={onlyActiveBeschriftet ? option.label : undefined}
+			aria-label={onlyActiveBeschriftet || iconsOnly ? option.label : undefined}
 			class={cn(
 				'inline-flex min-w-0 cursor-pointer items-center font-sans transition-colors',
 				variant !== 'map' && 'whitespace-nowrap',
-				field
+				field,
+				iconsOnly && 'px-2'
 			)}
 		>
 			{#snippet children({ checked })}
@@ -112,8 +119,15 @@
 					{#if option.icon}
 						<Icon name={option.icon} size={iconSize} strokeWidth={1.8} />
 					{/if}
-					{#if !onlyActiveBeschriftet || checked}
+					{#if !iconsOnly && (!onlyActiveBeschriftet || checked)}
 						<span>{option.label}</span>
+						{#if option.example}
+							<span
+								aria-hidden="true"
+								class="rounded-xs bg-chip px-1.5 py-px font-mono text-fine font-medium text-ink-2"
+								>{option.example}</span
+							>
+						{/if}
 					{/if}
 				{/if}
 			{/snippet}

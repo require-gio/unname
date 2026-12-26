@@ -1,4 +1,4 @@
-"""Deterministic Presidio recognizers for German and Austrian data.
+"""Deterministic Presidio recognizers for German, Austrian and US data.
 
 Presidio 2.2.364 ships the required German recognizers but does not
 activate them in the standard registry. This module instantiates the
@@ -57,7 +57,10 @@ from presidio_analyzer.predefined_recognizers import (
     UrlRecognizer,
 )
 
+from .detection.columns import ColumnField
 from .detection.context import GERMAN_STREET_SUFFIXES
+from .languages import COUNTRIES, packs
+from .us_recognizers import UsInvoiceRecognizer
 
 __all__ = [
     "BUILT_IN_ENTITY_TYPES",
@@ -104,6 +107,15 @@ BUILT_IN_ENTITY_TYPES = frozenset(
 )
 CUSTOM_ENTITY_TYPES = frozenset(
     {
+        "US_SSN",
+        "US_ITIN",
+        "US_EIN",
+        "US_TIN",
+        "US_BANK_NUMBER",
+        "ABA_ROUTING_NUMBER",
+        "US_PASSPORT",
+        "US_DRIVER_LICENSE",
+        "US_ZIP",
         "AT_UID",
         "AT_SVNR",
         "AT_FIRMENBUCH",
@@ -220,19 +232,27 @@ def _identifies_device(value: str) -> bool:
 #: month/year or day.month.year, single or as a range
 #: ("05/2024 – 07/2025"). libphonenumber reads this for DE as a landline number.
 _DATE_LIKE_PHONE = re.compile(
-    r"(?:\d{1,2}[./])?(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}"
+    # The US matcher can start inside a range, e.g. "2018 – 01/2022".
+    r"(?:(?:\d{1,2}[./])?(?:0?[1-9]|1[0-2])[./])?(?:19|20)\d{2}"
     r"(?:\s*[-–—]\s*(?:\d{1,2}[./])?(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2})?"
 )
 #: Score of a valid number in international notation
 #: ("+49 177 …", "0043 …"): Data and article numbers never start this way.
 INTERNATIONAL_PHONE_SCORE = 0.95
+_WRITTEN_COUNTRY_CODES = frozenset(
+    {
+        phonenumbers.CountryCodeSource.FROM_NUMBER_WITH_PLUS_SIGN,
+        phonenumbers.CountryCodeSource.FROM_NUMBER_WITH_IDD,
+    }
+)
 
 
 class RegionalPhoneRecognizer(PhoneRecognizer):
-    """Also limits explicit international numbers to profile regions.
+    """Limits numbers without a country code to the profile regions.
 
-    Additionally discards dates that libphonenumber reads as numbers,
-    and accepts valid numbers with country codes without asking.
+    A valid number with a country code counts from anywhere: the code already says
+    that it is a phone number, and documents name contacts abroad. Additionally
+    discards dates that libphonenumber reads as numbers.
     """
 
     def analyze(
@@ -247,21 +267,35 @@ class RegionalPhoneRecognizer(PhoneRecognizer):
             nlp_artifacts=nlp_artifacts,
         )
         allowed = frozenset(self.supported_regions)
-        fallback_region = next(iter(self.supported_regions))
         filtered: list[RecognizerResult] = []
         for result in results:
             value = text[result.start : result.end]
             if _DATE_LIKE_PHONE.fullmatch(value.strip("()[] ")):
                 continue
-            try:
-                parsed = phonenumbers.parse(value, fallback_region)
-            except phonenumbers.NumberParseException:
-                continue
-            if phonenumbers.region_code_for_number(parsed) not in allowed:
-                continue
-            if value.lstrip("( ").startswith(("+", "00")) and phonenumbers.is_valid_number(parsed):
-                result.score = max(result.score, INTERNATIONAL_PHONE_SCORE)
-            filtered.append(result)
+            # A domestic number needs the region that matched it. Parsing every
+            # result with the first region loses US numbers alongside DE and AT.
+            for region in self.supported_regions:
+                try:
+                    parsed = phonenumbers.parse(value, region, keep_raw_input=True)
+                except phonenumbers.NumberParseException:
+                    continue
+                regional = phonenumbers.region_code_for_number(parsed) in allowed
+                international = (
+                    parsed.country_code_source in _WRITTEN_COUNTRY_CODES
+                    and phonenumbers.is_valid_number(parsed)
+                )
+                if not regional and not international:
+                    continue
+                # Digits alone ("0041446681800") can also be an article number. With all
+                # countries allowed that is common enough to ask instead of deciding.
+                if (
+                    international
+                    and value.lstrip("( ").startswith(("+", "00"))
+                    and (regional or not value.isdigit())
+                ):
+                    result.score = max(result.score, INTERNATIONAL_PHONE_SCORE)
+                filtered.append(result)
+                break
         return filtered
 
 
@@ -466,6 +500,9 @@ class AtCompanyRegisterRecognizer(PatternRecognizer):
         return numeric_value > 0 and check_letter == self._CHECK_LETTERS[numeric_value % 17]
 
 
+_BIC_LABEL = r"\bBIC(?:[ -]?CODE)?|\bSWIFT(?:[ -]?CODE)?"
+
+
 class BicRecognizer(PatternRecognizer):
     """Detects 8- and 11-digit BIC/SWIFT codes."""
 
@@ -533,8 +570,7 @@ class BicRecognizer(PatternRecognizer):
             regex_flags=regex_flags,
         )
         label = re.compile(
-            r"(?:\bBIC(?:[ -]?CODE)?|\bSWIFT(?:[ -]?CODE)?)"
-            r"\s*(?:[:#=]\s*|\s+)$",
+            rf"(?:{_BIC_LABEL})\s*(?:[:#=]\s*|\s+)$",
             re.IGNORECASE,
         )
         return [
@@ -542,6 +578,28 @@ class BicRecognizer(PatternRecognizer):
             for result in results
             if label.search(text[max(0, result.start - 32) : result.start])
         ]
+
+    def column_field(self) -> ColumnField:
+        """The same label and code test for a code that stands below its label."""
+
+        code = re.compile(self.PATTERNS[0].regex, re.IGNORECASE)
+
+        def accepts(value: str) -> bool:
+            return (
+                code.fullmatch(value) is not None
+                and self.validate_result(value) is not False
+                and not self.invalidate_result(value)
+            )
+
+        return ColumnField(
+            entity_type="BIC",
+            label=re.compile(
+                rf"{_LEFT_WORD_BOUNDARY}(?:{_BIC_LABEL}){_RIGHT_WORD_BOUNDARY}",
+                re.IGNORECASE,
+            ),
+            accepts=accepts,
+            detector=self.name,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -611,13 +669,16 @@ _CUSTOMER_VALUE = (
 )
 
 
+_CUSTOMER_VALUE_PATTERN = re.compile(_CUSTOMER_VALUE, re.IGNORECASE)
+
+
 def _customer_pattern(labels: Iterable[str]) -> _CapturePattern:
     label = "(?:" + "|".join(dict.fromkeys(labels)) + ")"
     return _CapturePattern(
         "Kundennummer nach Feldbezeichner",
         re.compile(
             rf"(?<!\w){label}\s*"
-            rf"(?:(?:lautet|ist|is)\s+|[:#=]\s*|-\s+|\s+){_CUSTOMER_VALUE}"
+            rf"(?:(?:lautet|ist|is)\s+|(?:#:?|[:=])\s*|-\s+|\s+){_CUSTOMER_VALUE}"
             rf"(?![\w/-])",
             re.IGNORECASE,
         ),
@@ -640,12 +701,24 @@ class CustomerNumberRecognizer(_CaptureGroupRecognizer):
         *,
         labels: Iterable[str] | None = None,
     ) -> None:
+        self._labels = tuple(dict.fromkeys(labels if labels is not None else _CUSTOMER_LABELS))
         if labels is not None:
-            self.CAPTURE_PATTERNS = (_customer_pattern(labels),)
+            self.CAPTURE_PATTERNS = (_customer_pattern(self._labels),)
         super().__init__(
             supported_entities=["CUSTOMER_NUMBER"],
             supported_language=supported_language,
             context=["kundennummer", "kunden-nr", "debitor", "customer id"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and values for a number that stands below its label."""
+
+        label = "|".join(self._labels)
+        return ColumnField(
+            entity_type="CUSTOMER_NUMBER",
+            label=re.compile(rf"(?<!\w)(?:{label})(?!\w)", re.IGNORECASE),
+            accepts=lambda value: _CUSTOMER_VALUE_PATTERN.fullmatch(value) is not None,
+            detector=self.name,
         )
 
 
@@ -740,15 +813,27 @@ _CASE_LABELS: tuple[str, ...] = (
 )
 
 
+_CASE_VALUE = (
+    r"(?P<value>(?=[A-Z0-9./_-]{3,40}(?![A-Z0-9/_-]))"
+    r"(?=[A-Z0-9./_-]*\d)[A-Z0-9][A-Z0-9./_-]{1,38}[A-Z0-9])"
+)
+_CASE_VALUE_PATTERN = re.compile(_CASE_VALUE, re.IGNORECASE)
+#: Court file numbers with spaces: "3 O 123/24", "VIII ZR 12/20", "L 3 AS 5/21",
+#: "123 Js 4567/23" and, in Austria, "4 Ob 12/24x".
+_COURT_FILE_NUMBER = re.compile(
+    r"(?<![\w/-])(?:[A-Z][ \u00a0])?(?:\d{1,4}|[IVX]{1,5})[ \u00a0]"
+    r"[A-Z][A-Za-z-]{0,9}(?:[ \u00a0]?\([A-Za-z]{1,6}\))?[ \u00a0]"
+    r"\d{1,6}/\d{2,4}[a-z]?(?:-\d{1,4})?(?:\.[A-Z]{1,3})?(?![\w/-])"
+)
+
+
 def _case_pattern(labels: Iterable[str]) -> _CapturePattern:
     label = "(?:" + "|".join(dict.fromkeys(labels)) + ")"
     return _CapturePattern(
         "Aktenzeichen nach Feldbezeichner",
         re.compile(
             rf"(?<!\w){label}\s*"
-            r"(?:[:#=]\s*|-\s+|\s+)"
-            r"(?P<value>(?=[A-Z0-9./_-]{3,40}(?![A-Z0-9/_-]))"
-            r"(?=[A-Z0-9./_-]*\d)[A-Z0-9][A-Z0-9./_-]{1,38}[A-Z0-9])"
+            rf"(?:(?:#:?|[:=])\s*|-\s+|\s+){_CASE_VALUE}"
             r"(?![\w/-])",
             re.IGNORECASE,
         ),
@@ -767,12 +852,25 @@ class CaseNumberRecognizer(_CaptureGroupRecognizer):
         *,
         labels: Iterable[str] | None = None,
     ) -> None:
+        self._labels = tuple(dict.fromkeys(labels if labels is not None else _CASE_LABELS))
         if labels is not None:
-            self.CAPTURE_PATTERNS = (_case_pattern(labels),)
+            self.CAPTURE_PATTERNS = (_case_pattern(self._labels),)
         super().__init__(
             supported_entities=["CASE_NUMBER"],
             supported_language=supported_language,
             context=["aktenzeichen", "az", "geschäftszahl", "gz"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and values for a number that stands below its label."""
+
+        label = "|".join(self._labels)
+        return ColumnField(
+            entity_type="CASE_NUMBER",
+            label=re.compile(rf"(?<!\w)(?:{label})(?!\w)", re.IGNORECASE),
+            accepts=lambda value: _CASE_VALUE_PATTERN.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=_COURT_FILE_NUMBER,
         )
 
 
@@ -814,6 +912,7 @@ class MonthNameDateRecognizer(LocalRecognizer):
             supported_entities=["DATE_TIME"],
             supported_language=supported_language,
             name="MonthNameDateRecognizer",
+            context=["date", "due", "dob", "datum"],
         )
 
     def load(self) -> None:
@@ -969,7 +1068,7 @@ class StreetAddressRecognizer(LocalRecognizer):
 
 
 #: Countries with their own recognizers for numbers and IDs.
-SUPPORTED_COUNTRIES: tuple[str, ...] = ("DE", "AT")
+SUPPORTED_COUNTRIES = COUNTRIES
 
 
 def create_deterministic_recognizers(
@@ -985,15 +1084,13 @@ def create_deterministic_recognizers(
     fixed. Otherwise, the recognizer is completely excluded from the registry.
 
     ``countries`` selects national numbers and IDs; without ``phone_regions``, the same
-    countries also apply to phone numbers. ``languages`` selects language packs for
-    month names and field labels (``None``: all).
+    countries also apply to phone numbers written without a country code. ``languages``
+    selects language packs for month names and field labels (``None``: all).
     """
-    from .languages import packs
-
     normalized_countries = tuple(dict.fromkeys(country.strip().upper() for country in countries))
     unknown = set(normalized_countries) - set(SUPPORTED_COUNTRIES)
     if not normalized_countries or unknown:
-        raise ValueError("countries muss Laender aus DE, AT nennen.")
+        raise ValueError("countries muss Länder aus DE, AT, US nennen.")
     normalized_phone_regions = tuple(
         dict.fromkeys(
             region.strip().upper()
@@ -1031,6 +1128,9 @@ def create_deterministic_recognizers(
                 "phone",
                 "mobile",
                 "cell",
+                "telephone",
+                "cellphone",
+                "toll free",
             ],
         ),
         IdentifyingIpRecognizer(supported_language="de"),
@@ -1046,6 +1146,9 @@ def create_deterministic_recognizers(
                 "rechnungsdatum",
                 "termin",
                 "zeitpunkt",
+                "date",
+                "due",
+                "dob",
             ],
         ),
         MonthNameDateRecognizer(months),
@@ -1084,6 +1187,8 @@ def create_deterministic_recognizers(
                 AtCompanyRegisterRecognizer(),
             )
         )
+    if "US" in normalized_countries:
+        recognizers.append(UsInvoiceRecognizer())
     if enable_de_plz and germany:
         recognizers.append(ContextualDePlzRecognizer())
     return tuple(recognizers)

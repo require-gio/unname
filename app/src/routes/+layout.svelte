@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import UpdateWindow from '#lib/features/shell/UpdateWindow.svelte';
 	import CoachMarks from '#lib/ui/CoachMarks.svelte';
 	import Toaster from '#lib/ui/Toaster.svelte';
 	import favicon from '#lib/assets/favicon.svg';
@@ -48,5 +49,6 @@
 <ModeWatcher />
 <Toaster />
 <CoachMarks />
+<UpdateWindow />
 
 {@render children()}

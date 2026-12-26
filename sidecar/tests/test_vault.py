@@ -6,6 +6,7 @@ import os
 import re
 import stat
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ import pytest
 import presidio_sidecar.vault as vault_module
 from presidio_sidecar.vault import (
     ROTATION_WARNING,
+    PendingMapping,
     TokenVault,
     VaultCollisionError,
     VaultCryptoError,
@@ -273,6 +275,147 @@ def test_mapping_write_error_is_not_left_as_ram_only_success(
         assert restarted.deanonymize_tokens(token).text == "Erika Musterfrau"
     finally:
         restarted.close()
+
+
+def _rejected_mappings(vault: TokenVault, reason: str) -> list[PendingMapping]:
+    """The first one could be stored; only the second one, or the disk, refuses."""
+
+    max_mustermann = vault.prepare_token("PERSON", "Max Mustermann")
+    first = replace(max_mustermann, surrogate="Eva Huber")
+    if reason == "two names for one value":
+        return [first, replace(max_mustermann, surrogate="Georgina Oliver")]
+    hans_meier = vault.prepare_token("PERSON", "Hans Meier")
+    if reason == "one name for two values":
+        return [first, replace(hans_meier, surrogate="Eva Huber")]
+    return [first, hans_meier]
+
+
+@pytest.mark.parametrize("stored", [True, False], ids=["existing file", "no file yet"])
+@pytest.mark.parametrize(
+    ("reason", "error"),
+    [
+        ("two names for one value", VaultCollisionError),
+        ("one name for two values", VaultCollisionError),
+        ("the file cannot be replaced", PermissionError),
+    ],
+)
+def test_failed_commit_leaves_the_vault_as_it_was(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reason: str,
+    error: type[Exception],
+    stored: bool,
+) -> None:
+    def content() -> bytes | None:
+        return vault.mapping_path.read_bytes() if vault.mapping_path.exists() else None
+
+    def refuse(*_args: object) -> None:
+        raise PermissionError("Die Datei wird verwendet.")
+
+    state = tmp_path / "state"
+    vault = TokenVault(state)
+    try:
+        earlier = vault.prepare_token("PERSON", "Erika Musterfrau")
+        if stored:
+            vault.commit([earlier], entry_id="earlier")
+        before = content()
+        rejected = _rejected_mappings(vault, reason)
+        if error is PermissionError:
+            monkeypatch.setattr(vault_module.os, "replace", refuse)
+        with pytest.raises(error):
+            vault.commit(rejected, entry_id="rejected")
+        monkeypatch.undo()
+
+        assert content() == before
+        assert vault.status().mapping_count == int(stored)
+        later = vault.prepare_token("PERSON", "Max Beispiel")
+        vault.commit([later], entry_id="later")
+    finally:
+        vault.close()
+
+    # Nothing of the rejected commit may reach the disk with the next one.
+    restarted = TokenVault(state)
+    try:
+        known = restarted.lookup({item.token for item in (earlier, later, *rejected)})
+        assert known.keys() == ({earlier.token, later.token} if stored else {later.token})
+        assert [origin for origin, _ in known[later.token].origins] == ["later"]
+    finally:
+        restarted.close()
+
+
+def test_replacing_the_file_is_the_last_step_of_a_commit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An error after it would report a failure although the mappings are stored."""
+
+    replace_file = os.replace
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError("Die Datei wird verwendet.")
+
+    def replace_and_lose_access(source: Path, target: Path) -> None:
+        replace_file(source, target)
+        monkeypatch.setattr(vault_module, "_secure_windows_path", refuse)
+        monkeypatch.setattr(Path, "chmod", refuse)
+
+    vault = TokenVault(tmp_path / "state")
+    try:
+        pending = vault.prepare_token("PERSON", "Erika Musterfrau")
+        monkeypatch.setattr(vault_module.os, "replace", replace_and_lose_access)
+        assert vault.commit([pending]) == 1
+        monkeypatch.undo()
+        assert vault.deanonymize_tokens(pending.token).text == "Erika Musterfrau"
+    finally:
+        vault.close()
+
+
+def test_surrogate_taken_by_another_instance_meanwhile_is_replaced(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = tmp_path / "state"
+    first, second = TokenVault(state), TokenVault(state)
+    try:
+        taken = first.prepare_surrogate("PERSON", "Max Mustermann").surrogate
+        assert taken is not None
+        mapping = first._mapping_store()
+        available = mapping.surrogate_available
+
+        def available_until_checked(surrogate: str, *, token: str) -> bool:
+            result = available(surrogate, token=token)
+            if surrogate == taken:
+                other = second.prepare_token("PERSON", "Hans Meier")
+                second.commit([replace(other, surrogate=taken)])
+            else:
+                # After the refusal, the first instance has to read the changed file, which an
+                # open transaction would prevent.
+                second.commit([second.prepare_token("PERSON", "Tom Huber")])
+            return result
+
+        monkeypatch.setattr(mapping, "surrogate_available", available_until_checked)
+        _, surrogate = first.surrogate_for("PERSON", "Max Mustermann")
+        restored = first.deanonymize_surrogates(f"{taken}; {surrogate}")
+        assert restored.text == "Hans Meier; Max Mustermann"
+    finally:
+        first.close()
+        second.close()
+
+
+def test_using_an_unknown_code_does_not_block_the_vault(tmp_path: Path) -> None:
+    """The UPDATE matches no row, but opens a transaction like any other."""
+
+    state = tmp_path / "state"
+    vault, other = TokenVault(state), TokenVault(state)
+    try:
+        vault.token_for("PERSON", "Erika Musterfrau", reversible=True)
+        assert vault.touch({"<<PERSON_deadbeef>>"}) == 0
+        # The vault has to read the changed file, which an open transaction would prevent.
+        token = other.token_for("PERSON", "Max Mustermann", reversible=True)
+        assert vault.deanonymize_tokens(token).text == "Max Mustermann"
+    finally:
+        vault.close()
+        other.close()
 
 
 def test_two_vault_instances_merge_mappings_without_last_writer_loss(

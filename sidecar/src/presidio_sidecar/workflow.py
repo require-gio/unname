@@ -20,7 +20,7 @@ import json
 import re
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
@@ -49,6 +49,7 @@ from .entries import (
     FileStatus,
     ManualState,
 )
+from .entry_surrogates import NOT_SHARED, EntrySurrogates, Originals, SharedSurrogates
 from .exporting import ExportValidationError
 from .extraction import DocumentFormat
 from .findings_view import detection_for_profile, question_ids, serialize_detection
@@ -70,6 +71,7 @@ from .placement import TextStyle
 from .processing import (
     FindingKind,
     ManualFinding,
+    ProcessingMode,
     ProcessingResult,
     ReviewAction,
     ReviewDecision,
@@ -77,6 +79,7 @@ from .processing import (
     finding_id,
 )
 from .profiles import ProfileRuleViolation, runtime_entity_type
+from .redactions import NO_REDACTIONS, RedactionPlan, plan_redactions
 from .services import PhaseOneServices
 from .titles import TitleSource, documents_title, text_title
 
@@ -250,7 +253,11 @@ def replace_file(
         )
         review = {key: value for key, value in current.review.items() if key != file_id}
         if file_id in current.review:
-            review[new_file.id] = current.review[file_id]
+            stored = current.review[file_id]
+            # A different original may have a completely different page layout.
+            review[new_file.id] = (
+                stored.model_copy(update={"redactions": ()}) if changed else stored
+            )
         return current.model_copy(
             update={
                 "files": files,
@@ -582,7 +589,40 @@ def migrate_review(
         if (span := spans.get(item.finding_id)) is not None and same(*span)
     )
     manual = tuple(item for item in review.manual if same_utf16(item.start, item.end))
-    return FileReview(decisions=decisions, manual=manual), True
+    return FileReview(decisions=decisions, manual=manual, redactions=review.redactions), True
+
+
+def review_for_detection(review: FileReview, text: str, detection: DetectionResult) -> FileReview:
+    """The stored review without the places that the current detection no longer has.
+
+    After "Detect again", the stored state names findings of the previous detection until
+    the app applies its state again. A corrected boundary whose finding is gone stays as a
+    mark of its own, because its place would become readable otherwise. Marks behind the
+    end of the text belong to an original that was replaced by a shorter one. The app does
+    the same (``fromSaved``).
+    """
+
+    length = utf16_offset(text, len(text))
+    known = {
+        finding_id(finding, kind=kind)
+        for kind, findings in (
+            (FindingKind.CONFIRMED, detection.confirmed),
+            (FindingKind.SUSPICIOUS, detection.suspicious),
+        )
+        for finding in findings
+    }
+    return review.model_copy(
+        update={
+            "decisions": tuple(item for item in review.decisions if item.finding_id in known),
+            "manual": tuple(
+                item
+                if item.corrects_finding_id is None or item.corrects_finding_id in known
+                else item.model_copy(update={"corrects_finding_id": None})
+                for item in review.manual
+                if item.end <= length
+            ),
+        }
+    )
 
 
 # -- Storage ---------------------------------------------------------------
@@ -949,13 +989,23 @@ def apply_job(
         detection = detection_for_profile(manager.get_result(job_id), profile)
         text = manager.get_source_text(job_id)
         spec: MaskingSpec = request.masking
+        areas = review_redactions(record, request.review)
         # Decisions are permanent even if preview or dry-run fails or the app crashes
         # (ensures consistent state).
         with record.lock:
             if revision != record.processing_revision:
                 raise JobNotReadyError("Eine neuere Review-Entscheidung liegt bereits vor.")
             _remember_review(services, record.entry_id, job_id, spec, request.review)
-        result, processing = dry_run(services, text, detection, spec, request.review)
+        surrogates, originals = shared_surrogates(services, record.entry_id, spec)
+        with surrogates.lock:
+            shared = surrogates.for_preview(job_id, originals)
+            result, processing = dry_run(
+                services, text, detection, spec, request.review, areas, shared
+            )
+            with record.lock:
+                # Nobody gets to see an outdated preview, so it must not decide anything.
+                if revision == record.processing_revision:
+                    surrogates.remember(job_id, result.pending_mappings)
         placements = job_placements(services, record, text, result)
         stored = manager.store_processing(job_id, revision, processing, result)
         if not stored:
@@ -1034,13 +1084,62 @@ def job_placements(
         return []
 
 
+def review_redactions(record: JobRecord, review: Any) -> RedactionPlan:
+    try:
+        return plan_redactions(review.redactions, record.extracted_document, record.source_path)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise WorkflowError("invalid_redaction", "Die Schwärzung passt nicht zur Datei.") from error
+
+
+def shared_surrogates(
+    services: PhaseOneServices, entry_id: str, spec: MaskingSpec
+) -> tuple[EntrySurrogates, Originals]:
+    """The surrogates that the files of an entry share, and what was found in these files.
+
+    The other styles need neither. They get empty objects of their own, so that their
+    previews do not wait for each other.
+    """
+
+    if spec.mode is not ProcessingMode.SURROGATE:
+        return EntrySurrogates(), Originals()
+    return services.entry_surrogates(entry_id), _originals_in_entry(services, entry_id)
+
+
+def _originals_in_entry(services: PhaseOneServices, entry_id: str) -> Originals:
+    """What was found in the files of the entry, whether it gets masked or not.
+
+    Files that are still processing or not loaded are left out: avoiding their values is a
+    preference that a preview does not wait for.
+    """
+
+    manager = services.jobs()
+    files: list[tuple[str, DetectionResult]] = []
+    for item in services.entries().get(entry_id).files:
+        if manager.is_loaded(item.id):
+            with suppress(JobNotFoundError, JobNotReadyError):
+                files.append((manager.get_source_text(item.id), manager.get_result(item.id)))
+
+    def findings() -> Iterator[tuple[str, str]]:
+        # The vault is locked while this runs, which is no time to wait for a file.
+        for text, found in files:
+            detection = detection_for_profile(found, base_profile())
+            for finding in (*detection.confirmed, *detection.suspicious):
+                yield runtime_entity_type(finding.entity_type), text[finding.start : finding.end]
+
+    return Originals(findings())
+
+
 def dry_run(
     services: PhaseOneServices,
     text: str,
     detection: DetectionResult,
     spec: MaskingSpec,
     review: Any,
+    areas: RedactionPlan = NO_REDACTIONS,
+    shared: SharedSurrogates = NOT_SHARED,
 ) -> tuple[ProcessingResult, Any]:
+    if review.redactions and not areas.areas:
+        raise WorkflowError("invalid_redaction", "Text hat keine Seiten.")
     decisions = tuple(
         ReviewDecision(item.finding_id, ReviewAction(item.action)) for item in review.decisions
     )
@@ -1070,7 +1169,9 @@ def dry_run(
         placeholder_language=current.general.language,
         placeholder_languages=placeholder_languages,
     )
-    result = services.processor().apply(text, detection, request, commit=False)
+    result = services.processor().apply(
+        text, detection, request, commit=False, redactions=areas, shared=shared
+    )
     return result, request
 
 
@@ -1078,6 +1179,7 @@ def review_state(review: Any) -> FileReview:
     """The empty review state of a file as stored in the entry."""
 
     return FileReview(
+        redactions=tuple(review.redactions),
         decisions=tuple(
             DecisionState(finding_id=item.finding_id, action=item.action, by=item.by)
             for item in review.decisions
@@ -1355,6 +1457,10 @@ def audit_decisions(
                 origin="user",
             )
         )
+    decisions.extend(
+        AuditDecision(entity_type="AREA", action=AuditAction.ADD_MANUAL, mode="mask", origin="user")
+        for _ in review.redactions
+    )
     return tuple(decisions)
 
 
@@ -1413,6 +1519,7 @@ __all__ = [
     "retry_file",
     "resume_interrupted",
     "review_state",
+    "shared_surrogates",
     "storage",
     "submit_files",
     "sync_entry",

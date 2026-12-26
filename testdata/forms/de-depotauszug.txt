@@ -1,0 +1,12 @@
+Depotauszug per 30.06.2026   Depotnummer 7004 118 2
+Depotinhaber [[person|Ulrike Mandelstam]]   Verfügungsberechtigt [[person|Caspar Mandelstam]]
+Wertpapierbezeichnung   Stück   Einstandskurs   Kurswert   Anteil am Depot
+Aktienfonds Welt thesaurierend   118,000   41,20   5.910,44
+Staatsanleihe Laufzeit 2031   5.000,00   99,10   4.955,00
+Gesamtwert Wertpapiere   10.865,44
+Nicht realisierter Gewinn   1.048,84
+Steuerliche Angaben   Freistellungsauftrag erteilt   Verlustverrechnungstopf Aktien   0,00
+Anlegerprofil ausgewogen   Risikoklasse 3   Anlagehorizont langfristig
+Laufende Kosten   Depotgebühr   Transaktionskosten   Bestandsprovision
+Anlageberater [[person|Thilo Wernecke]]   Nächster Beratungstermin   nach Vereinbarung
+Ausführungsplatz   Handelstag   Schlusskurs

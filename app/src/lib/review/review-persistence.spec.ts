@@ -34,6 +34,18 @@ function storedEntry(): Entry {
 }
 
 describe('confirmation before closing after a failed preview', () => {
+	it('requires the exact page and bounds of each rectangle to be stored', () => {
+		const area = { page: 1, x0: 0.1, y0: 0.1, x1: 0.4, y1: 0.5 };
+		const draft = { ...request, review: { ...request.review, redactions: [area] } };
+		const entry = storedEntry();
+		expect(reviewIsStored(draft, entry, 'file')).toBe(false);
+		entry.review!.file.redactions = [{ ...area, page: 0 }];
+		expect(reviewIsStored(draft, entry, 'file')).toBe(false);
+		entry.review!.file.redactions = [{ ...area }];
+		expect(reviewIsStored(draft, entry, 'file')).toBe(true);
+		expect(reviewIsStored(request, entry, 'file')).toBe(false);
+	});
+
 	it('accepts equivalent durable decisions regardless of order and default fields', () => {
 		expect(reviewIsStored(request, storedEntry(), 'file')).toBe(true);
 	});

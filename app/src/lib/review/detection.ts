@@ -31,15 +31,14 @@ export function phasesText(
 }
 
 export interface FileMeta {
-	/** "1 page · 15 findings" */
 	text: string;
 	/** "2 need your review" — highlighted, only for completed files with questions. */
 	questions?: string;
 }
 
 /**
- * Meta line for a file: size, findings, questions. While detection runs it says
- * "previously … found"; for images the page count is shown as "photo of a document".
+ * Show page counts during detection. Once a file is ready for review, focus
+ * on findings and questions. Images always carry a photo label.
  */
 export function fileMeta(
 	file: Pick<EntryFile, 'name' | 'pages' | 'format'>,
@@ -48,15 +47,16 @@ export function fileMeta(
 ): FileMeta {
 	const parts: string[] = [];
 	if (fileKind(file.name).kind === 'image') parts.push(t('file.photo'));
-	else if (file.pages) parts.push(t('file.pages', { n: file.pages }));
+	else if (status?.status !== 'review' && file.pages)
+		parts.push(t('file.pages', { n: file.pages }));
 	const found = Object.values(status?.counts ?? {}).reduce((sum, n) => sum + n, 0);
 	const running = status?.status === 'processing' || status?.status === 'queued';
 	if (running && found > 0) parts.push(t('file.previousFound', { n: found }));
 	if (!running && status?.status === 'review') parts.push(t('file.found', { n: found }));
 	const questions = status?.status === 'review' ? status.questions : null;
-	if (questions === null || questions === undefined) return { text: parts.join(' · ') };
-	if (questions === 0) return { text: [...parts, t('file.questions', { n: 0 })].join(' · ') };
-	return { text: parts.join(' · '), questions: t('file.questions', { n: questions }) };
+	if (questions === null || questions === undefined) return { text: parts.join(', ') };
+	if (questions === 0) return { text: [...parts, t('file.questions', { n: 0 })].join(', ') };
+	return { text: parts.join(', '), questions: t('file.questions', { n: questions }) };
 }
 
 /** "previously found": categories in catalog order, without zeros. */
@@ -64,10 +64,12 @@ export function previousFound(
 	totals: ProgressResponse['totals'] | undefined,
 	t: Translator
 ): { num: number; label: string }[] {
-	return CATALOG.filter((category) => (totals?.[category.id] ?? 0) > 0).map((category) => ({
-		num: totals![category.id],
-		label: t(`category.${category.id as CategoryId}`)
-	}));
+	return CATALOG.flatMap((category) => {
+		const id = category.id as CategoryId;
+		const num = totals?.[id] ?? 0;
+		if (!num) return [];
+		return [{ num, label: num === 1 ? t(`detection.single.${id}`) : t(`category.${id}`) }];
+	});
 }
 
 /** "Masking: reversible (your default)". */
@@ -77,13 +79,7 @@ export function maskingLine(
 	standard: boolean,
 	t: Translator
 ): string {
-	const kind = t(
-		all
-			? 'detection.kind.all'
-			: method === 'reversible'
-				? 'detection.kind.reversible'
-				: 'detection.kind.irreversible'
-	);
+	const kind = t(all ? 'masking.all' : `masking.${method}`);
 	return t(standard ? 'detection.masking.standard' : 'detection.masking', { kind });
 }
 

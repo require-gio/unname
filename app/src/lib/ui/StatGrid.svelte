@@ -15,7 +15,9 @@
 			<li
 				class="inline-flex items-baseline gap-2 rounded-full border border-line bg-surface px-3.5 py-2"
 			>
-				<span class="font-serif text-heading leading-none tabular-nums">{value.num}</span>
+				{#if value.num !== 1}
+					<span class="font-serif text-heading leading-none tabular-nums">{value.num}</span>
+				{/if}
 				<span class="text-muted">{value.label}</span>
 			</li>
 		{/each}

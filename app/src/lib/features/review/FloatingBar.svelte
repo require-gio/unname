@@ -11,9 +11,7 @@
 	import { ZOOM_LEVELS, zoomStep, type ZoomLevel } from './zoom.js';
 
 	/**
-	 * Dark floating bar below the document:
-	 * result · side-by-side · original, masking menu with kind and count, zoom.
-	 * Stays dark in both modes.
+	 * The floating bar for view, masking and zoom stays dark in both themes.
 	 *
 	 * For fixed pages a “page width” toggle is added. Clicking the zoom display
 	 * fills the column; −/+ returns to the fixed steps.
@@ -25,6 +23,8 @@
 		zoom = $bindable(),
 		pageWidth = $bindable(false),
 		pageWidthPossible = false,
+		cursor = $bindable('select'),
+		canRedact = false,
 		menuOpen = $bindable(false),
 		kind,
 		kindIcon,
@@ -37,8 +37,10 @@
 		pageWidth?: boolean;
 		/** Only fixed pages have a “page width” toggle. */
 		pageWidthPossible?: boolean;
+		cursor?: 'select' | 'redact';
+		canRedact?: boolean;
 		menuOpen?: boolean;
-		/** Selected kind: Reversible, Irreversible or “mask all”. */
+		/** Localised name of the selected masking method. */
 		kind: string;
 		kindIcon: IconName;
 		places: number;
@@ -68,6 +70,21 @@
 		}
 	]);
 
+	const cursors = $derived([
+		{
+			value: 'select',
+			label: t('review.cursor.select'),
+			title: t('review.cursor.select'),
+			icon: 'select'
+		},
+		{
+			value: 'redact',
+			label: t('review.cursor.redact'),
+			title: t('review.cursor.notice'),
+			icon: 'redact'
+		}
+	] as const);
+
 	const wide = $derived(pageWidthPossible && pageWidth);
 
 	function level(direction: 1 | -1): void {
@@ -93,6 +110,24 @@
 		onlyActiveBeschriftet
 	/>
 	<span aria-hidden="true" class="mx-1 h-5.5 w-px bg-bar-line"></span>
+	{#if canRedact}
+		<Segmented
+			variant="bar"
+			label={t('review.cursor')}
+			options={cursors}
+			bind:value={cursor}
+			iconsOnly
+		/>
+		<span aria-hidden="true" class="mx-1 h-5.5 w-px bg-bar-line"></span>
+		{#if cursor === 'redact'}
+			<span
+				role="status"
+				class="pointer-events-none absolute bottom-full left-1/2 mb-2 w-max max-w-full -translate-x-1/2 rounded-md bg-bar px-3 py-2 text-center text-meta whitespace-normal text-bar-ink shadow-float"
+			>
+				{t('review.cursor.notice')}
+			</span>
+		{/if}
+	{/if}
 	<Popover
 		bind:open={menuOpen}
 		label={t('masking.title')}
@@ -109,12 +144,11 @@
 					kind,
 					places: t('code.places', { n: places })
 				})}
-				class="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[11px] bg-bar-raised px-3 text-label text-bar-ink hover:bg-bar-on/15"
-				{@attach coachmark(3, 'help.review.menu', { page: 'top' })}
+				class="inline-flex h-9.5 cursor-pointer items-center gap-2 rounded-[11px] bg-bar-raised pr-4 pl-3 text-label text-bar-ink hover:bg-bar-on/15"
+				{@attach coachmark(3, 'help.masking.methods', { page: 'top' })}
 			>
-				<span class="text-bar-muted">{t('masking.title')}</span>
 				<Icon name={kindIcon} size={15} strokeWidth={1.9} />
-				<span class="font-semibold">{kind}</span>
+				<span class={cn('font-semibold', canRedact && '@max-[740px]/viewer:sr-only')}>{kind}</span>
 				<span
 					class="rounded-full bg-bar-on/15 px-1.75 py-px text-fine font-semibold text-bar-ink tabular-nums"
 					>{places}</span

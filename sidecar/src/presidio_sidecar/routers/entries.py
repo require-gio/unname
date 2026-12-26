@@ -82,8 +82,6 @@ def build_router(services: PhaseOneServices) -> APIRouter:
             if isinstance(error, saving.SaveError) and error.file_id is not None:
                 detail["file_id"] = error.file_id
             status = HTTP_409_CONFLICT if error.code in _CONFLICTS else 422
-            if error.code == "pdf_check_failed":
-                status = HTTP_503_SERVICE_UNAVAILABLE
             raise HTTPException(status_code=status, detail=detail) from error
         except ProfileRuleViolation as error:
             raise HTTPException(

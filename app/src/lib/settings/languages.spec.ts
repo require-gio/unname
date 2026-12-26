@@ -10,6 +10,9 @@ describe('Document languages', () => {
 	});
 
 	it('toggles countries similarly', () => {
+		expect(toggleCountry(['US'], 'AT')).toEqual(['AT', 'US']);
+		expect(toggleCountry(['DE', 'AT'], 'US')).toEqual(['DE', 'AT', 'US']);
+		expect(toggleCountry(['US'], 'US')).toBeNull();
 		expect(toggleCountry(['AT'], 'DE')).toEqual(['DE', 'AT']);
 		expect(toggleCountry(['DE', 'AT'], 'DE')).toEqual(['AT']);
 		expect(toggleCountry(['DE'], 'DE')).toBeNull();

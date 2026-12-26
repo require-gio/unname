@@ -27,6 +27,7 @@
 	import { t } from '#lib/state/i18n.svelte.js';
 	import type { Segment } from '#lib/ui/segments.js';
 	import Page from './Page.svelte';
+	import type { RedactionTool } from './RedactionLayer.svelte';
 
 	/**
 	 * Fixed pages – PDF, scan, image – displayed as they appear.
@@ -49,6 +50,7 @@
 		original,
 		result,
 		placements,
+		tool,
 		active,
 		fill = false,
 		scale,
@@ -64,6 +66,7 @@
 		/** Segments of the result; without Apply response same as `original`. */
 		result: readonly Segment[];
 		placements?: readonly PlacementOut[];
+		tool?: RedactionTool;
 		active?: string;
 		fill?: boolean;
 		scale?: unknown;
@@ -263,6 +266,8 @@
 					{page}
 					total={map.pages.length}
 					title={t('review.page.original', number)}
+					{tool}
+					original
 					markings={onPage(links, page.index)}
 					hidden={hidden.get(page.index) ?? []}
 					selection={selectionBoxen.get(page.index)}
@@ -276,6 +281,8 @@
 				{page}
 				total={map.pages.length}
 				title={mode === 'sideBySide' ? t('review.page.result', number) : undefined}
+				{tool}
+				original={mode === 'original'}
 				markings={onPage(right, page.index)}
 				hidden={hidden.get(page.index) ?? []}
 				selection={selectionBoxen.get(page.index)}

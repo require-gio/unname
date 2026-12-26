@@ -18,6 +18,7 @@ from __future__ import annotations
 from functools import cache
 from typing import Final
 
+from .languages import COUNTRIES
 from .processing import ENTITY_MINIMUM_LEVEL
 from .profiles import Profile, ProfileConfig
 
@@ -46,7 +47,7 @@ def base_profile() -> Profile:
             "pipeline": {
                 "ocr": "auto",
                 "ocr_languages": ["deu", "eng"],
-                "structured_data": "presidio_structured",
+                "structured_data": "strict",
             },
             "execution": {
                 "mode": "balanced",
@@ -56,7 +57,7 @@ def base_profile() -> Profile:
                 "cpu_workers": "auto",
             },
             "entities": {"built_in": sorted(ENTITY_MINIMUM_LEVEL)},
-            "phone_regions": ["DE", "AT"],
+            "phone_regions": COUNTRIES,
             "thresholds": {
                 "default": {"auto_accept": 0.92, "needs_review": 0.55},
                 # Five-digit numbers are mostly amounts and invoice numbers; as postal

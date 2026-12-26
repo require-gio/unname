@@ -1,0 +1,16 @@
+HOMEOWNERS POLICY DECLARATIONS PAGE
+NAMED INSURED [[person|CORDELIA FENWICK]]
+Policy Number HO-44718-02   Policy Period 03/01/2026 to 03/01/2027
+Property Location 18 Juniper Ridge Road   [[location|Bozeman]]
+Mortgagee [[organization|Great Divide Lending LLC]]
+Coverage A Dwelling   $412,000   Coverage B Other Structures   $41,200
+Personal Property   $206,000   Loss of Use   $82,400
+Personal Liability Each Occurrence   $300,000   Medical Payments to Others   $5,000
+All Other Perils Deductible   $1,000   Wind and Hail Deductible   $4,120
+Roof Age 6 Years   Construction Type Frame   Protection Class 4
+Total Annual Premium   $1,684.00   Payment Plan Quarterly
+Applied Discounts   Smoke Detector   Claims Free Renewal
+Additional Interest [[person|Barnaby Fenwick]]
+Licensed Agent [[person|Imogen Castellanos]]   Agency Code 0771
+Countersigned By [[person|Castellanos]]   Issue Date 02/11/2026
+Notice of Cancellation   Right to Appeal

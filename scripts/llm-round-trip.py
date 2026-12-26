@@ -236,6 +236,7 @@ def mask_scan(zufall: random.Random) -> tuple[str, dict[str, tuple[str, str]], i
     from presidio_sidecar.extraction import DocumentExtractor
     from presidio_sidecar.processing import (
         AppliedFinding,
+        DocumentEdits,
         FindingKind,
         ProcessingMode,
         Reversibility,
@@ -285,12 +286,7 @@ def mask_scan(zufall: random.Random) -> tuple[str, dict[str, tuple[str, str]], i
             )
         output_text += text[cursor:]
 
-        @dataclass(frozen=True)
-        class Result:
-            text: str
-            applied_findings: tuple[AppliedFinding, ...]
-
-        result = Result(output_text, tuple(angewandt))
+        result = DocumentEdits(output_text, tuple(angewandt))
         placements = plan_placements(
             document_obj2, text, result, lambda page: pdf_page_geometry(path, page)
         )
@@ -301,7 +297,7 @@ def mask_scan(zufall: random.Random) -> tuple[str, dict[str, tuple[str, str]], i
             target,
             document=document_obj2,
             source_text=text,
-            processing=result,  # type: ignore[arg-type]
+            processing=result,
             ocr_backend=ocr,
             pdf_ocr_dpi=150,
         )

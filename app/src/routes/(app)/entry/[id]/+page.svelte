@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
 	import SavedView from '#lib/features/saved/SavedView.svelte';
 	import DetectionView from '#lib/features/review/DetectionView.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -33,19 +34,28 @@
 	// instead of waiting for the next cycle.
 	$effect(() => {
 		void sidecarGate.connection;
-		if (id) return view.open(id);
+		if (id) return view.open(id, page.state.inputs);
 	});
 
 	const entry = $derived(view.id === id ? view.entry : null);
 	$effect(() => {
-		if (!entry || !view.viewLoaded || restoredEntry === id) return;
-		restoredEntry = id;
+		// Keep watching the entry until polling reports a reviewable batch.
+		// Explicit navigation to the overview and cancellation must stay there.
 		if (
-			page.url.searchParams.get('overview') !== '1' &&
-			entryTarget(entry, view.view) === 'review'
-		) {
-			void goto(resolve('/(app)/entry/[id]/review', { id }), { replace: true, reset: false });
+			!entry ||
+			!view.viewLoaded ||
+			restoredEntry === id ||
+			page.url.searchParams.get('overview') === '1' ||
+			entryTarget(entry, view.view) !== 'review' ||
+			entry.files?.some((file) => file.status === 'cancelled')
+		)
+			return;
+		restoredEntry = id;
+		const inputs = view.inputs;
+		if (inputs && (inputs.rejected.length || inputs.skipped || inputs.shortened)) {
+			toast(t('entry.partialImport'));
 		}
+		void goto(resolve('/(app)/entry/[id]/review', { id }), { replace: true, reset: false });
 	});
 	const meta = $derived(entry ? historyMeta(entry, t) : null);
 	const backTarget = $derived(resolve('/(app)/entry/[id]/restore', { id }));
@@ -67,7 +77,7 @@
 		<p role="alert" class="text-lead text-red-ink">{t('entry.error')}</p>
 	</div>
 {:else if entry?.kind === 'documents' && entry.status === 'saved'}
-	<SavedView {entry} />
+	{#key entry.id}<SavedView {entry} />{/key}
 {:else if entry?.kind === 'documents'}
 	<DetectionView />
 {:else if entry}
@@ -78,7 +88,10 @@
 				{entry.title}
 			</h1>
 			<p class="text-lead text-muted">
-				{meta?.text} · {t('entry.created', { time: timePoint(new Date(entry.created_at)) })}
+				<span class="block">{meta?.text}</span>
+				<span class="text-label"
+					>{t('entry.created', { time: timePoint(new Date(entry.created_at)) })}</span
+				>
 			</p>
 		</header>
 		<Card gap="lg" class="items-start gap-4">

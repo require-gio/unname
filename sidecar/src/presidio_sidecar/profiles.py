@@ -122,8 +122,6 @@ class RefreshMode(StrEnum):
 class ProcessingMode(StrEnum):
     TOKEN_DETERMINISTIC = "token_deterministic"
     SURROGATE = "surrogate"
-    ENCRYPT = "encrypt"
-    HASH = "hash"
     PLACEHOLDER = "placeholder"
     MASK = "mask"
     REMOVE = "remove"
@@ -133,7 +131,6 @@ REVERSIBLE_PROCESSING_MODES = frozenset(
     {
         ProcessingMode.TOKEN_DETERMINISTIC,
         ProcessingMode.SURROGATE,
-        ProcessingMode.ENCRYPT,
     }
 )
 
@@ -142,8 +139,6 @@ class PolicyMode(StrEnum):
     INHERIT = "inherit"
     TOKEN_DETERMINISTIC = "token_deterministic"
     SURROGATE = "surrogate"
-    ENCRYPT = "encrypt"
-    HASH = "hash"
     PLACEHOLDER = "placeholder"
     MASK = "mask"
     REMOVE = "remove"
@@ -154,7 +149,6 @@ REVERSIBLE_POLICY_MODES = frozenset(
         PolicyMode.INHERIT,
         PolicyMode.TOKEN_DETERMINISTIC,
         PolicyMode.SURROGATE,
-        PolicyMode.ENCRYPT,
     }
 )
 
@@ -256,7 +250,14 @@ class MasterDataConfig(StrictModel):
 class PipelineConfig(StrictModel):
     ocr: OcrMode
     ocr_languages: tuple[str, ...] = ()
-    structured_data: Literal["presidio_structured", "direct"] | None = None
+    structured_data: Literal["strict", "direct"] | None = None
+
+    @field_validator("structured_data", mode="before")
+    @classmethod
+    def accept_former_name(cls, value: object) -> object:
+        # Assets staged by an earlier package build still use this name, and in
+        # development the sidecar prefers them to the profiles of the repository.
+        return "strict" if value == "presidio_structured" else value
 
     @field_validator("ocr_languages")
     @classmethod

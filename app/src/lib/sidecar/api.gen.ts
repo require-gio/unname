@@ -220,13 +220,17 @@ export interface FileOutput {
 	format?: string | null;
 	sha256?: string | null;
 	size_bytes?: number;
+	saved_as_text?: boolean;
 	from_scan?: boolean;
 	readback_failed?: boolean;
 	scan_text_layer?: boolean;
+	picture_pages?: number;
+	blackened_codes?: number;
 	label?: ('reversible' | 'irreversible' | 'anonymous') | null;
 	contains_surrogates?: boolean;
 	protection_level?: number;
 	masked?: number;
+	redacted_areas?: number;
 	masked_by_category?: {
 		[k: string]: number;
 	};
@@ -252,8 +256,22 @@ export interface FileOutput {
  * via the `definition` "FileReview".
  */
 export interface FileReview {
+	redactions?: RedactionArea[];
 	decisions?: DecisionState[];
 	manual?: ManualState[];
+}
+/**
+ * Fractions of the displayed (rotated) page, independent of viewer zoom.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "RedactionArea".
+ */
+export interface RedactionArea {
+	page: number;
+	x0: number;
+	y0: number;
+	x1: number;
+	y1: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
@@ -718,6 +736,7 @@ export interface ApplyRequest {
  * via the `definition` "ReviewIn".
  */
 export interface ReviewIn {
+	redactions?: RedactionArea[];
 	decisions?: ReviewDecisionIn[];
 	manual?: ManualFindingIn[];
 	unresolved?: 'mask' | 'keep';
@@ -790,7 +809,7 @@ export interface AppliedFindingOut {
 	category: string | null;
 	source: string;
 	mode: string;
-	reversibility: 'none' | 'vault' | 'key';
+	reversibility: 'none' | 'vault';
 	original_start: number;
 	original_end: number;
 	output_start: number;
@@ -941,7 +960,7 @@ export interface MaskingDefaults {
  * ``languages``: languages to check documents in; the first is the default
  * for sections without a detectable language. ``per_paragraph``:
  * detect language per paragraph instead of once per document.
- * ``countries``: numeric IDs and IDs of countries to recognize –
+ * ``countries``: countries whose phone and ID formats are recognized –
  * independent of language. ``placeholders_in_document_language``:
  * placeholders and invented names in the paragraph's language instead of the app's.
  *
@@ -957,7 +976,7 @@ export interface DocumentLanguageSettings {
 	/**
 	 * @minItems 1
 	 */
-	countries?: ['DE' | 'AT', ...('DE' | 'AT')[]];
+	countries?: ['DE' | 'AT' | 'US', ...('DE' | 'AT' | 'US')[]];
 	placeholders_in_document_language?: boolean;
 }
 /**

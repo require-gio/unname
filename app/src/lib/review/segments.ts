@@ -1,7 +1,13 @@
 import { categoryForType } from '#lib/masking/catalog.js';
 import type { Segment, SegmentKind } from '#lib/ui/segments.js';
 import type { AppliedFindingOut, ApplyResult, FindingOut } from '#lib/sidecar/api.gen.js';
-import { categoryBy, type Section, type Question, type ReviewState } from './state.js';
+import {
+	categoryBy,
+	findingsAtMarks,
+	type Section,
+	type Question,
+	type ReviewState
+} from './state.js';
 
 /**
  * Text views for the review view (spec §2, board “3 · review”).
@@ -31,8 +37,8 @@ export interface SegmentInput {
 	categoryActive: (category: string) => boolean;
 }
 
-/** Modes whose replacement appears as code (same width); everything else as placeholder. */
-const CODE_MODI = new Set(['token_deterministic', 'encrypt', 'hash']);
+/** The mode whose replacement appears as code (same width); everything else as placeholder. */
+const CODE_MODE = 'token_deterministic';
 
 interface Mark {
 	start: number;
@@ -52,10 +58,6 @@ function openNumbers(questions: readonly Question[]): Map<string, number> {
 			.filter((question) => !question.decision)
 			.map((question) => [question.finding.id, question.number])
 	);
-}
-
-function korrigierte(status: ReviewState): Set<string> {
-	return new Set(status.manual.flatMap((entry) => (entry.corrected ? [entry.corrected] : [])));
 }
 
 /**
@@ -87,7 +89,7 @@ function notReplaced(
 function istReplaced(
 	finding: FindingOut,
 	input: SegmentInput,
-	angewandt: ReadonlySet<string> | null
+	angewandt: ReadonlyMap<string, AppliedFindingOut> | null
 ): boolean {
 	if (angewandt) return angewandt.has(finding.id);
 	const decision = input.status.decisions[finding.id];
@@ -134,19 +136,21 @@ function pad(text: string, marken: Mark[], by: number, until: number): Segment[]
 /** Original: source text with markings. */
 export function originalSegments(input: SegmentInput): Segment[] {
 	const numbers = openNumbers(input.questions);
-	const without = korrigierte(input.status);
+	const { replaced, touched } = findingsAtMarks(input.findings, input.status);
 	const angewandt = input.result
-		? new Set(input.result.applied_findings.map((item) => item.finding_id))
+		? new Map(input.result.applied_findings.map((item) => [item.finding_id, item]))
 		: null;
 	const marken: Mark[] = [];
 	for (const finding of input.findings) {
-		if (without.has(finding.id)) continue;
+		if (replaced.has(finding.id)) continue;
+		const applied = angewandt?.get(finding.id);
 		const basis = {
-			start: finding.start,
-			end: finding.end,
+			// With a mark that reaches beyond the finding, both are masked as one place.
+			start: applied?.original_start ?? finding.start,
+			end: applied?.original_end ?? finding.end,
 			id: finding.id,
 			type: finding.type,
-			category: categoryBy(finding)
+			category: applied?.category ?? categoryBy(finding)
 		};
 		const number = numbers.get(finding.id);
 		if (number !== undefined) {
@@ -155,7 +159,8 @@ export function originalSegments(input: SegmentInput): Segment[] {
 			marken.push({ ...basis, kind: 'masked-original', operable: true });
 		} else {
 			const kind = notReplaced(finding, input, numbers);
-			if (kind) marken.push({ ...basis, ...kind });
+			// A kept place must not hide the mark in it.
+			if (kind && !touched.has(finding.id)) marken.push({ ...basis, ...kind });
 		}
 	}
 	for (const entry of input.status.manual) {
@@ -183,7 +188,7 @@ export function resultSegments(input: SegmentInput): Segment[] {
 	const result = input.result;
 	if (!result) return [];
 	const numbers = openNumbers(input.questions);
-	const without = korrigierte(input.status);
+	const { replaced } = findingsAtMarks(input.findings, input.status);
 	const afterId = new Map(input.findings.map((finding) => [finding.id, finding]));
 	const handAfterSection = new Map(
 		input.status.manual.map((entry) => [`${entry.start}:${entry.end}`, entry])
@@ -203,7 +208,7 @@ export function resultSegments(input: SegmentInput): Segment[] {
 
 	const rest: Mark[] = [];
 	for (const finding of input.findings) {
-		if (without.has(finding.id) || angewandtIds.has(finding.id)) continue;
+		if (replaced.has(finding.id) || angewandtIds.has(finding.id)) continue;
 		const kind = notReplaced(finding, input, numbers);
 		if (!kind) continue;
 		rest.push({
@@ -220,11 +225,27 @@ export function resultSegments(input: SegmentInput): Segment[] {
 	const gap = (fromBy: number, fromUntil: number, sourceBy: number, sourceUntil: number) => {
 		if (fromUntil <= fromBy && sourceUntil <= sourceBy) return;
 		const piece = result.text.slice(fromBy, fromUntil);
-		if (piece !== input.text.slice(sourceBy, sourceUntil)) {
-			if (piece) segments.push({ kind: 'plain', text: piece });
+		const source = input.text.slice(sourceBy, sourceUntil);
+		if (piece === source) {
+			segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
 			return;
 		}
-		segments.push(...pad(input.text, rest, sourceBy, sourceUntil));
+		if (input.status.redactions.length) {
+			// A rectangle replaces one Unicode character per bullet. Keep the
+			// original UTF-16 ranges for nearby decisions and sidebar navigation.
+			const before = Array.from(source);
+			const after = Array.from(piece);
+			if (after.length === before.length && after.every((c, i) => c === '•' || c === before[i])) {
+				let offset = 0;
+				for (const segment of pad(input.text, rest, sourceBy, sourceUntil)) {
+					const end = offset + Array.from(segment.text).length;
+					segments.push({ ...segment, text: after.slice(offset, end).join('') });
+					offset = end;
+				}
+				return;
+			}
+		}
+		if (piece) segments.push({ kind: 'plain', text: piece });
 	};
 
 	let fromCursor = 0;
@@ -264,7 +285,8 @@ function replacement(
 	const basis = {
 		id: finding?.id ?? own?.id ?? item.finding_id,
 		type: item.entity_type,
-		category: finding ? categoryBy(finding) : (item.category ?? categoryForType(item.entity_type)),
+		// The sidecar decides: a name repeated from a masked company is masked as a company.
+		category: item.category ?? (finding ? categoryBy(finding) : categoryForType(item.entity_type)),
 		source
 	};
 	const number = finding ? numbers.get(finding.id) : undefined;
@@ -273,7 +295,7 @@ function replacement(
 	}
 	return {
 		...basis,
-		kind: CODE_MODI.has(item.mode) ? 'code' : 'placeholder',
+		kind: item.mode === CODE_MODE ? 'code' : 'placeholder',
 		text: output.slice(item.output_start, item.output_end),
 		original,
 		operable: true,
@@ -362,36 +384,6 @@ export function maskedPlaces(
 	if (!result) return 0;
 	const open = new Set(questions.filter((question) => !question.decision).map((f) => f.finding.id));
 	return result.applied_findings.filter((item) => !open.has(item.finding_id)).length;
-}
-
-/**
- * Share of text that will be masked (E6, spec §9.2) — based on original
- * sections of the apply response, counting overlaps only once.
- */
-export function maskedShare(
-	result: Pick<ApplyResult, 'applied_findings'> | null,
-	textLength: number
-): number {
-	if (!result || textLength <= 0) return 0;
-	const sections = result.applied_findings
-		.map((item) => ({ start: item.original_start, end: item.original_end }))
-		.sort((a, b) => a.start - b.start);
-	let sum = 0;
-	let boundary = 0;
-	for (const section of sections) {
-		const start = Math.max(section.start, boundary);
-		if (section.end > start) sum += section.end - start;
-		boundary = Math.max(boundary, section.end);
-	}
-	return Math.min(1, sum / textLength);
-}
-
-/** "8"; under one percent "< 1", so a remainder never becomes 0. */
-export function percent(share: number): string {
-	if (share <= 0) return '0';
-	const value = share * 100;
-	if (value < 1) return '< 1';
-	return String(Math.round(value));
 }
 
 /**

@@ -83,7 +83,7 @@ def side_units(
     """The text units of a view page in source-text order."""
 
     changes = (
-        sorted(replacement_spans(source_text, processing))
+        sorted(replacement_spans(document, source_text, processing))
         if side == "result" and processing is not None
         else []
     )

@@ -38,6 +38,8 @@ _ALLOWED_MODES: Final = frozenset(
     {
         "token_deterministic",
         "surrogate",
+        # No mode produces these two any more. They stay readable, because an entry
+        # from an earlier version is checked against this list when it is loaded.
         "encrypt",
         "hash",
         "placeholder",

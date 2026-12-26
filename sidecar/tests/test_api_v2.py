@@ -8,7 +8,8 @@ import re
 import stat
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import wait
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,7 +32,7 @@ from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
 from presidio_sidecar.entries import EntryError, EntryStore
-from presidio_sidecar.extraction import DocumentExtractor
+from presidio_sidecar.extraction import DocumentExtractor, TextSegment
 from presidio_sidecar.jobs import JobHooks, JobManager, JobNotFoundError, JobStatus, RestoredJob
 from presidio_sidecar.masking import MaskingSpec
 from presidio_sidecar.processing import ENTITY_MINIMUM_LEVEL, ProtectionLevel
@@ -228,7 +229,7 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
         documents_title(
             [TitleSource("Handwerkerrechnung_Meier.pdf"), TitleSource("Brief_Meier.docx")]
         )
-        == "Rechnung + 1 weitere"
+        == "Rechnung + ein weiteres Dokument"
     )
     assert documents_title([TitleSource("a.pdf"), TitleSource("b.pdf")]) == "2 Dokumente"
     # A detected company name is not a document type.
@@ -321,6 +322,7 @@ class FakeAnalyzer:
         profile: Profile,
         *,
         progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         self.calls += 1
         for phase in ("master_data", "rules"):
@@ -422,12 +424,21 @@ def _entry_with_files(api: Harness, files: dict[str, str]) -> tuple[str, list[st
 
 
 def _wait_ready(api: Harness, entry_id: str) -> dict[str, Any]:
-    deadline = time.monotonic() + 5
+    """Wait until every file is done and its worker has written the draft.
+
+    A worker reports a file as done before it writes the draft. A test that reads
+    the draft or restarts the sidecar must not depend on which of them is faster.
+    """
+
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         progress = api.client.get(f"/entries/{entry_id}/progress", headers=AUTH)
         assert progress.status_code == 200, progress.text
         body = progress.json()
         if body["done"] == body["total"]:
+            jobs = api.services.jobs().jobs_for_entry(entry_id)
+            workers = [job.future for job in jobs if job.future is not None]
+            assert not wait(workers, timeout=30).not_done, "Worker wurde nicht fertig."
             return body
         time.sleep(0.01)
     raise AssertionError("Eintrag wurde nicht fertig.")
@@ -487,7 +498,7 @@ def test_entry_with_multiple_files_shows_progress_and_findings(api: Harness) -> 
 
     entry = api.client.get(f"/entries/{entry_id}", headers=AUTH).json()
     # Use the document type for the title, never the filename.
-    assert entry["title"] == "Rechnung + 1 weitere"
+    assert entry["title"] == "Rechnung + ein weiteres Dokument"
     assert "Hofer" not in entry["title"]
 
     findings = api.client.get(f"/jobs/{file_ids[0]}/findings", headers=AUTH).json()
@@ -833,7 +844,13 @@ def test_ttl_extension_and_intermediate_counting(tmp_path: Path) -> None:
     analyzer = FakeAnalyzer()
 
     class Runner:
-        def analyze(self, text: str, *, progress: Callable[[str], None]) -> DetectionResult:
+        def analyze(
+            self,
+            text: str,
+            *,
+            progress: Callable[[str], None],
+            layout: Sequence[TextSegment] = (),
+        ) -> DetectionResult:
             return analyzer.analyze_for_profile(text, None, progress=progress)  # type: ignore[arg-type]
 
     manager = JobManager(
@@ -887,7 +904,13 @@ def test_idle_time_evicts_jobs_only_from_memory(tmp_path: Path) -> None:
     analyzer = FakeAnalyzer()
 
     class Runner:
-        def analyze(self, text: str, *, progress: Callable[[str], None]) -> DetectionResult:
+        def analyze(
+            self,
+            text: str,
+            *,
+            progress: Callable[[str], None],
+            layout: Sequence[TextSegment] = (),
+        ) -> DetectionResult:
             return analyzer.analyze_for_profile(text, None, progress=progress)  # type: ignore[arg-type]
 
     manager = JobManager(

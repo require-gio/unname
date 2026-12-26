@@ -8,14 +8,13 @@ and returns a full, content-free processing log alongside the cleaned text.
 from __future__ import annotations
 
 import hashlib
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import Final
-
-from presidio_anonymizer.operators import Decrypt, Encrypt, Hash
 
 from .catalog import LANGUAGES, placeholder_for
 from .detection import (
@@ -26,19 +25,28 @@ from .detection import (
     SpanReplacement,
     replace_back_to_front,
 )
-from .detection.pipeline import compact_value, iter_value_occurrences
+from .detection.pipeline import (
+    DUPLICATE_DETECTORS,
+    DUPLICATE_REST_DETECTOR,
+    compact_value,
+    iter_value_occurrences,
+    without_findings,
+)
+from .entry_surrogates import NOT_SHARED, Originals, SharedSurrogates
+from .redactions import NO_REDACTIONS, RedactionPlan
 from .residual_risk import (
     ResidualRiskAnalyzer,
     ResidualRiskClass,
     ResidualRiskResult,
     ResidualRiskStatus,
 )
+from .value_matching import Repetition, is_repetition, marked_rule, repetition_rule
 from .vault import (
     PendingMapping,
     TokenVault,
     canonical_rank,
     normalize_entity_type,
-    normalize_value,
+    shows_original,
 )
 
 
@@ -61,8 +69,6 @@ class UnknownEntityTypeError(ProcessingValidationError):
 class ProcessingMode(StrEnum):
     TOKEN_DETERMINISTIC = "token_deterministic"
     SURROGATE = "surrogate"
-    ENCRYPT = "encrypt"
-    HASH = "hash"
     PLACEHOLDER = "placeholder"
     MASK = "mask"
     REMOVE = "remove"
@@ -79,19 +85,15 @@ class ProcessingMode(StrEnum):
 
     @property
     def pseudonymizing(self) -> bool:
-        # Hash remains linkable despite lacking a restore path (spec §7.1).
         return self in {
             ProcessingMode.TOKEN_DETERMINISTIC,
             ProcessingMode.SURROGATE,
-            ProcessingMode.ENCRYPT,
-            ProcessingMode.HASH,
         }
 
 
 class Reversibility(StrEnum):
     NONE = "none"
     VAULT = "vault"
-    KEY = "key"
 
 
 class ProtectionLevel(IntEnum):
@@ -142,6 +144,14 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "DE_PASSPORT": ProtectionLevel.CRITICAL,
         "DE_ID_CARD": ProtectionLevel.CRITICAL,
         "DE_HEALTH_INSURANCE": ProtectionLevel.CRITICAL,
+        "US_SSN": ProtectionLevel.CRITICAL,
+        "US_ITIN": ProtectionLevel.CRITICAL,
+        "US_EIN": ProtectionLevel.CRITICAL,
+        "US_TIN": ProtectionLevel.CRITICAL,
+        "US_BANK_NUMBER": ProtectionLevel.CRITICAL,
+        "ABA_ROUTING_NUMBER": ProtectionLevel.CRITICAL,
+        "US_PASSPORT": ProtectionLevel.CRITICAL,
+        "US_DRIVER_LICENSE": ProtectionLevel.CRITICAL,
         "SECRET": ProtectionLevel.CRITICAL,
         "API_KEY": ProtectionLevel.CRITICAL,
         "ACCESS_TOKEN": ProtectionLevel.CRITICAL,
@@ -162,6 +172,7 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "LOCATION": ProtectionLevel.INDIRECT,
         "DATE_TIME": ProtectionLevel.INDIRECT,
         "DE_PLZ": ProtectionLevel.INDIRECT,
+        "US_ZIP": ProtectionLevel.INDIRECT,
         "DE_HANDELSREGISTER": ProtectionLevel.INDIRECT,
         "AT_FIRMENBUCH": ProtectionLevel.INDIRECT,
         "NRP": ProtectionLevel.INDIRECT,
@@ -497,6 +508,8 @@ class AppliedFinding:
     original_end: int
     output_start: int
     output_end: int
+    #: Where the value was looked for, and must no longer be found after export.
+    repetition: Repetition = Repetition.ANYWHERE
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -524,7 +537,6 @@ class ProcessingFacts:
     has_reversible_changes: bool
     has_irreversible_changes: bool
     has_vault_reversible_changes: bool
-    has_key_reversible_changes: bool
     has_nonreturning_pseudonyms: bool
     only_anonymization_eligible_modes: bool
     contains_surrogates: bool
@@ -565,7 +577,6 @@ class ProcessingFacts:
             "has_reversible_changes": self.has_reversible_changes,
             "has_irreversible_changes": self.has_irreversible_changes,
             "has_vault_reversible_changes": self.has_vault_reversible_changes,
-            "has_key_reversible_changes": self.has_key_reversible_changes,
             "has_nonreturning_pseudonyms": self.has_nonreturning_pseudonyms,
             "only_anonymization_eligible_modes": (self.only_anonymization_eligible_modes),
             "contains_surrogates": self.contains_surrogates,
@@ -633,10 +644,7 @@ class ProcessingReport:
         if self.facts.contains_surrogates:
             notices.append("enthält Decknamen")
         if self.facts.has_nonreturning_pseudonyms:
-            notices.append(
-                "Einweg-Prüfsummen und nicht rückholbare Kürzel bleiben "
-                "weiterhin Pseudonymisierung."
-            )
+            notices.append("Nicht rückholbare Kürzel bleiben weiterhin Pseudonymisierung.")
         if self.manual_added_count:
             notices.append(
                 f"{self.manual_added_count} Stelle(n) wurden im Review von Hand nachgetragen."
@@ -670,9 +678,16 @@ class ProcessingReport:
 
 
 @dataclass(frozen=True, slots=True)
-class ProcessingResult:
+class DocumentEdits:
+    """All edits used by placement, rendering and document export."""
+
     text: str
     applied_findings: tuple[AppliedFinding, ...]
+    redactions: RedactionPlan = field(default=NO_REDACTIONS, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessingResult(DocumentEdits):
     residual_risk: ResidualRiskResult
     report: ProcessingReport
     offset_encoding: str = OFFSET_ENCODING
@@ -708,14 +723,31 @@ class _SelectedFinding:
     entity_type: str
     mode: ProcessingMode
     reversibility: Reversibility
+    repetition: Repetition
 
 
 class _Staging:
     """Collects mappings from a dry-run, ensuring each token appears only once."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        originals: Iterable[tuple[str, str]] = (),
+        shared: SharedSurrogates = NOT_SHARED,
+    ) -> None:
+        """``originals``: entity type and text of the findings in the document."""
+
         self._by_token: dict[str, PendingMapping] = {}
-        self.reserved_surrogates: dict[str, str] = {}
+        self._originals = Originals(originals)
+        self._originals_in_entry = shared.originals
+        #: Token → surrogate that applies unless the vault has stored one.
+        self.agreed_surrogates = {
+            token: surrogate
+            for token, surrogate in shared.own.items()
+            if not self._originals.appear_in(surrogate)
+        } | dict(shared.fixed)
+        self.reserved_surrogates = {
+            surrogate: token for token, surrogate in self.agreed_surrogates.items()
+        }
 
     def add(self, pending: PendingMapping) -> str:
         known = self._by_token.get(pending.token)
@@ -739,6 +771,31 @@ class _Staging:
         )
         return pending.token
 
+    def clashes(self, surrogate: str) -> bool:
+        """Whether a new invented value contains an original of the document or its entry."""
+
+        return self._originals.appear_in(surrogate) or self._originals_in_entry.appear_in(surrogate)
+
+    def add_surrogate(self, pending: PendingMapping) -> str:
+        """Stage a surrogate and return the one that applies to this value.
+
+        The first one wins. A second spelling or a paragraph in another language
+        yields a different candidate, but only one per value is stored; any other
+        in the text could never be restored.
+        """
+
+        token = self.add(pending)
+        surrogate = self._by_token[token].surrogate
+        assert surrogate is not None
+        # An invented date chosen for another document can be a real date in this
+        # one. Both would look the same here, so the code takes its place. The same goes
+        # for a name that an earlier version stored although it contains the original.
+        if shows_original(surrogate, pending.canonical) or (
+            pending.entity_type == "DATE_TIME" and self._originals.appear_in(surrogate)
+        ):
+            return token
+        return surrogate
+
     @property
     def pending(self) -> tuple[PendingMapping, ...]:
         return tuple(self._by_token.values())
@@ -761,9 +818,6 @@ class TextProcessor:
     ) -> None:
         self.vault = vault
         self.residual_risk = residual_risk or ResidualRiskAnalyzer()
-        self._encrypt = Encrypt()
-        self._decrypt = Decrypt()
-        self._hash = Hash()
 
     def apply(
         self,
@@ -772,12 +826,15 @@ class TextProcessor:
         request: ProcessingRequest,
         *,
         commit: bool = True,
+        redactions: RedactionPlan = NO_REDACTIONS,
+        shared: SharedSurrogates = NOT_SHARED,
     ) -> ProcessingResult:
         """Compute the cleaned text.
 
         ``commit=False`` runs a dry-run (API v2): short codes and deck names are
         the same as for writing, but the mappings end up only in
-        ``ProcessingResult.pending_mappings``.
+        ``ProcessingResult.pending_mappings``. Only a dry-run takes ``shared`` into
+        account, the surrogates of the other files in the entry.
         """
 
         if not isinstance(text, str):
@@ -796,6 +853,7 @@ class TextProcessor:
             )
 
         selected: list[_SelectedFinding] = []
+        repeated: list[tuple[str, _CatalogEntry]] = []
         remaining_entity_types: list[str] = []
         kept_plain = Counter[str]()
         rejected = Counter[str]()
@@ -807,8 +865,11 @@ class TextProcessor:
         unresolved_suspicion_count = 0
         unresolved_suspicion_entities = Counter[str]()
         _validate_manual_corrections(catalog, decisions)
+        replaced_by_mark = _replaced_by_mark(catalog, decisions)
 
         for finding_id_value, entry in catalog.items():
+            if finding_id_value in replaced_by_mark:
+                continue
             finding, kind, entity_type = entry.finding, entry.kind, entry.entity_type
             decision = decisions.get(finding_id_value)
             accepted = kind is FindingKind.CONFIRMED
@@ -838,6 +899,9 @@ class TextProcessor:
             if not entry.manual and not _should_handle(
                 entity_type, request.protection_level, request.overrides
             ):
+                if finding.detector in DUPLICATE_DETECTORS:
+                    repeated.append((finding_id_value, entry))
+                    continue
                 kept_plain[entity_type] += 1
                 remaining_entity_types.append(entity_type)
                 continue
@@ -866,22 +930,71 @@ class TextProcessor:
                     entity_type=entity_type,
                     mode=mode,
                     reversibility=reversibility,
+                    repetition=marked_rule(text, finding.start, finding.end, entity_type)
+                    if entry.manual
+                    else repetition_rule(
+                        text[finding.start : finding.end],
+                        entity_type,
+                        rest=finding.detector == DUPLICATE_REST_DETECTOR,
+                    ),
                 )
             )
 
-        repetitions = _manual_repetitions(text, selected, catalog, decisions)
+        # A repetition only borrowed its type. If the same value is masked elsewhere as a
+        # company, it must not stay readable here because names are not selected.
+        masked: dict[str, _SelectedFinding] = {}
+        if repeated:
+            for item in selected:
+                if not catalog[item.finding_id].manual:
+                    value = text[item.finding.start : item.finding.end]
+                    masked.setdefault(compact_value(value), item)
+        for finding_id_value, entry in repeated:
+            finding = entry.finding
+            source = masked.get(compact_value(text[finding.start : finding.end]))
+            if source is None:
+                kept_plain[entry.entity_type] += 1
+                remaining_entity_types.append(entry.entity_type)
+            else:
+                selected.append(
+                    replace(source, finding=finding, finding_id=finding_id_value, kind=entry.kind)
+                )
+
+        marks = [item for item in selected if catalog[item.finding_id].manual]
+        selected = _with_marks_merged(text, selected, marks)
+        repetitions = _manual_repetitions(text, selected, marks, catalog, decisions)
         for item in repetitions:
             manual_applied[item.entity_type] += 1
         selected.extend(repetitions)
 
+        # Do this after repetition expansion so a box affects only this occurrence,
+        # and before any code or surrogate can be staged in the translation table.
+        if redactions.areas:
+            selected = [
+                replace(item, mode=ProcessingMode.MASK, reversibility=Reversibility.NONE)
+                if redactions.covers(item.finding.start, item.finding.end)
+                else item
+                for item in selected
+            ]
         _validate_selected(selected, request)
-        staging = None if commit else _Staging()
+        # Dates that stay readable count as well: an invented one must not look like them.
+        dates = (entry for entry in catalog.values() if entry.entity_type == "DATE_TIME")
+        staging = (
+            None
+            if commit
+            else _Staging(
+                (
+                    (item.entity_type, text[item.finding.start : item.finding.end])
+                    for item in (*selected, *dates)
+                ),
+                shared,
+            )
+        )
         plans = tuple(
             _PlannedReplacement(item, self._replacement_for(text, item, request, staging))
             for item in selected
         )
         cleaned_text = replace_back_to_front(
-            text,
+            redactions.masked_text(text),
             (
                 SpanReplacement(
                     plan.selected.finding.start,
@@ -901,6 +1014,7 @@ class TextProcessor:
             request,
             selected,
             residual,
+            area_count=len(redactions.areas),
             kept_plain_entities=kept_plain,
             unresolved_suspicion_entities=unresolved_suspicion_entities,
         )
@@ -925,26 +1039,9 @@ class TextProcessor:
             applied_findings=applied,
             residual_risk=residual,
             report=report,
+            redactions=redactions,
             pending_mappings=staging.pending if staging is not None else (),
         )
-
-    def decrypt_encrypted_value(self, value: str) -> str:
-        """Decrypts a single encryption output produced by this module."""
-
-        if not isinstance(value, str) or not value:
-            raise ProcessingValidationError("Ungueltiges verschluesseltes Feld.")
-        try:
-            result = self._decrypt.operate(
-                value,
-                {"key": self.vault.encryption_key},
-            )
-        except Exception as error:
-            raise ProcessingValidationError(
-                "Verschluesseltes Feld konnte nicht aufgeloest werden."
-            ) from error
-        if not isinstance(result, str):
-            raise ProcessingError("Presidio Decrypt lieferte keinen Text.")
-        return result
 
     def _replacement_for(
         self,
@@ -969,32 +1066,13 @@ class TextProcessor:
                     selected.entity_type,
                     value,
                     reserved=staging.reserved_surrogates,
+                    clashes=staging.clashes,
+                    agreed=staging.agreed_surrogates,
                     language=request.language_at(selected.finding.start),
                 )
-                staging.add(pending)
-                assert pending.surrogate is not None
-                return pending.surrogate
+                return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
-        if mode is ProcessingMode.ENCRYPT:
-            encrypted = self._encrypt.operate(
-                value,
-                {"key": self.vault.encryption_key},
-            )
-            if not isinstance(encrypted, str):
-                raise ProcessingError("Presidio Encrypt lieferte keinen Text.")
-            return encrypted
-        if mode is ProcessingMode.HASH:
-            hashed = self._hash.operate(
-                normalize_value(value),
-                {
-                    "hash_type": "sha256",
-                    "salt": self.vault.hash_salt,
-                },
-            )
-            if not isinstance(hashed, str):
-                raise ProcessingError("Presidio Hash lieferte keinen Text.")
-            return hashed
         if mode is ProcessingMode.PLACEHOLDER:
             return placeholder_for(
                 selected.entity_type, request.language_at(selected.finding.start)
@@ -1128,6 +1206,30 @@ def _validate_manual_corrections(
             )
 
 
+def _replaced_by_mark(
+    catalog: Mapping[str, _CatalogEntry],
+    decisions: Mapping[str, ReviewDecision],
+) -> frozenset[str]:
+    """Findings inside a mark, which already decides about the whole place.
+
+    "Detect again" can find what the user had marked before.
+    """
+
+    marks = sorted(
+        (entry.finding.start, entry.finding.end) for entry in catalog.values() if entry.manual
+    )
+    starts = [start for start, _ in marks]
+    replaced: set[str] = set()
+    for identifier, entry in catalog.items():
+        index = bisect_right(starts, entry.finding.start) - 1
+        if entry.manual or index < 0 or entry.finding.end > marks[index][1]:
+            continue
+        decision = decisions.get(identifier)
+        if decision is None or decision.action is not ReviewAction.REJECT:
+            replaced.add(identifier)
+    return frozenset(replaced)
+
+
 def _should_handle(
     entity_type: str,
     level: ProtectionLevel,
@@ -1148,9 +1250,52 @@ def _reversibility_for(
         return Reversibility.VAULT if vault_reversible else Reversibility.NONE
     if mode is ProcessingMode.SURROGATE:
         return Reversibility.VAULT
-    if mode is ProcessingMode.ENCRYPT:
-        return Reversibility.KEY
     return Reversibility.NONE
+
+
+def _with_marks_merged(
+    text: str,
+    selected: list[_SelectedFinding],
+    marks: Sequence[_SelectedFinding],
+) -> list[_SelectedFinding]:
+    """Mask a mark and the findings it overlaps as one place.
+
+    "Detect again" can find "Anna Weber" where the user had marked "Weber" or
+    "Weber GmbH" before. Two replacements cannot share a place, and dropping one would
+    leave a part readable. So the finding grows to include the mark. It keeps its ID,
+    and the user can still decide about it.
+    """
+
+    if not marks:
+        return selected
+    manual = {item.finding_id for item in marks}
+    groups: list[list[_SelectedFinding]] = []
+    reach = 0
+    for item in sorted(selected, key=lambda item: (item.finding.start, item.finding.end)):
+        if item.finding.start < reach:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+        reach = max(reach, item.finding.end)
+
+    grown: dict[str, _SelectedFinding] = {}
+    included: set[str] = set()
+    for group in groups:
+        findings = [item for item in group if item.finding_id not in manual]
+        if not findings or len(findings) == len(group):
+            continue
+        place = findings[0]
+        included.update(item.finding_id for item in group if item is not place)
+        start = group[0].finding.start
+        end = max(item.finding.end for item in group)
+        if (place.finding.start, place.finding.end) != (start, end):
+            grown[place.finding_id] = replace(
+                place,
+                finding=replace(place.finding, start=start, end=end, text=text[start:end]),
+            )
+    return [
+        grown.get(item.finding_id, item) for item in selected if item.finding_id not in included
+    ]
 
 
 #: Detector for occurrences that trigger a manual entry.
@@ -1160,6 +1305,7 @@ MANUAL_REPETITION_DETECTOR: Final = "review_repetition"
 def _manual_repetitions(
     text: str,
     selected: Sequence[_SelectedFinding],
+    marks: Sequence[_SelectedFinding],
     catalog: Mapping[str, _CatalogEntry],
     decisions: Mapping[str, ReviewDecision],
 ) -> list[_SelectedFinding]:
@@ -1169,19 +1315,40 @@ def _manual_repetitions(
     single occurrence among many. The PDF post-text check already requires that
     a masked value no longer appears anywhere; without this step saving would
     fail at the end and the preview would differ from the final output. The
-    search follows the same logic as in the review
-    (``iter_value_occurrences``).
+    search follows the same rules as in the review (``value_matching``).
 
     Locations that will be replaced anyway, or that the user explicitly kept,
     are skipped. The review deliberately leaves kept values untouched.
+
+    A mark can also cut a word in two: once "anna" is masked in "annahuber",
+    "huber" stands alone. If that is a value of the review, it is masked as well.
+
+    ``marks`` includes those that became part of a finding. Their values still count,
+    or the other occurrences would become readable again after a new detection.
     """
 
+    if not marks:
+        return []
     sources: dict[str, _SelectedFinding] = {}
-    for item in selected:
-        if catalog[item.finding_id].manual:
-            value = text[item.finding.start : item.finding.end]
-            sources.setdefault(compact_value(value), item)
-    if not sources:
+    # If part of a word or number was marked too, that stricter search applies to
+    # the value, regardless of the order of selection.
+    rules: dict[str, Repetition] = {}
+    for item in (*marks, *selected):
+        key = compact_value(text[item.finding.start : item.finding.end])
+        sources.setdefault(key, item)
+        rules[key] = max(item.repetition, rules.get(key, item.repetition))
+    try:
+        occurrences = sorted(
+            iter_value_occurrences(
+                text,
+                (text[item.finding.start : item.finding.end] for item in sources.values()),
+            ),
+            # "Anna Huber" before "Anna", which would leave "Huber" behind.
+            key=lambda occurrence: (occurrence[0], -occurrence[1]),
+        )
+    except DuplicateReviewCapacityError:
+        # More values than the search can safely handle: keep only the
+        # manually marked locations and stop the post-text check.
         return []
     blocked = [(item.finding.start, item.finding.end) for item in selected]
     blocked.extend(
@@ -1190,41 +1357,42 @@ def _manual_repetitions(
         if decision.action is ReviewAction.REJECT and identifier in catalog
     )
     added: list[_SelectedFinding] = []
-    try:
-        occurrences = tuple(
-            iter_value_occurrences(
-                text,
-                (text[item.finding.start : item.finding.end] for item in sources.values()),
+    cuts = {edge for item in marks for edge in (item.finding.start, item.finding.end)}
+    while cuts:
+        free_text = without_findings(text, (item.finding for item in (*selected, *added)))
+        fresh: list[_SelectedFinding] = []
+        for start, end, key in occurrences:
+            source = sources[key]
+            # Detection has already looked for all values that were not marked.
+            if not catalog[source.finding_id].manual and cuts.isdisjoint((start, end)):
+                continue
+            if not is_repetition(free_text, start, end, rules[key]):
+                continue
+            if any(start < right and left < end for left, right in blocked):
+                continue
+            finding = Finding(
+                entity_type=source.finding.entity_type,
+                start=start,
+                end=end,
+                score=1.0,
+                source=FindingSource.MANUAL,
+                text=text[start:end],
+                detector=MANUAL_REPETITION_DETECTOR,
             )
-        )
-    except DuplicateReviewCapacityError:
-        # More values than the search can safely handle: keep only the
-        # manually marked locations and stop the post-text check.
-        return []
-    for start, end, key in sorted(occurrences):
-        if any(start < right and left < end for left, right in blocked):
-            continue
-        source = sources[key]
-        finding = Finding(
-            entity_type=source.finding.entity_type,
-            start=start,
-            end=end,
-            score=1.0,
-            source=FindingSource.MANUAL,
-            text=text[start:end],
-            detector=MANUAL_REPETITION_DETECTOR,
-        )
-        added.append(
-            _SelectedFinding(
-                finding=finding,
-                finding_id=finding_id(finding, kind=FindingKind.CONFIRMED),
-                kind=FindingKind.CONFIRMED,
-                entity_type=source.entity_type,
-                mode=source.mode,
-                reversibility=source.reversibility,
+            fresh.append(
+                _SelectedFinding(
+                    finding=finding,
+                    finding_id=finding_id(finding, kind=FindingKind.CONFIRMED),
+                    kind=FindingKind.CONFIRMED,
+                    entity_type=source.entity_type,
+                    mode=source.mode,
+                    reversibility=source.reversibility,
+                    repetition=rules[key],
+                )
             )
-        )
-        blocked.append((start, end))
+            blocked.append((start, end))
+        added.extend(fresh)
+        cuts = {edge for item in fresh for edge in (item.finding.start, item.finding.end)}
     return added
 
 
@@ -1275,6 +1443,7 @@ def _applied_metadata(
                 original_end=_utf16_offset(source_text, finding.end),
                 output_start=_utf16_offset(output_text, output_start_python),
                 output_end=_utf16_offset(output_text, output_end_python),
+                repetition=selected.repetition,
             )
         )
         delta += len(plan.value) - finding.length
@@ -1306,20 +1475,25 @@ def _build_facts(
     selected: Sequence[_SelectedFinding],
     residual: ResidualRiskResult,
     *,
+    area_count: int,
     kept_plain_entities: Mapping[str, int],
     unresolved_suspicion_entities: Mapping[str, int],
 ) -> ProcessingFacts:
     mode_counts_counter = Counter(item.mode for item in selected)
-    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     by_entity: dict[str, Counter[ProcessingMode]] = {}
+    reversibility_by_mode = {item.mode: item.reversibility for item in selected}
+    irreversible = Counter(
+        item.entity_type for item in selected if item.reversibility is Reversibility.NONE
+    )
     for item in selected:
         by_entity.setdefault(item.entity_type, Counter())[item.mode] += 1
-    reversibility_by_mode = {
-        mode: next(item.reversibility for item in selected if item.mode is mode)
-        for mode in effective_modes
-    }
+    if area_count:
+        mode_counts_counter[ProcessingMode.MASK] += area_count
+        by_entity["AREA"] = Counter({ProcessingMode.MASK: area_count})
+        reversibility_by_mode[ProcessingMode.MASK] = Reversibility.NONE
+        irreversible["AREA"] = area_count
+    effective_modes = tuple(mode for mode in ProcessingMode if mode_counts_counter.get(mode, 0) > 0)
     reversibilities = tuple(item.reversibility for item in selected)
-    irreversible = tuple(item for item in selected if item.reversibility is Reversibility.NONE)
     plaintext_entities = (
         set(request.overrides.keep_plain)
         | set(kept_plain_entities)
@@ -1340,30 +1514,20 @@ def _build_facts(
         has_reversible_changes=any(
             reversibility is not Reversibility.NONE for reversibility in reversibilities
         ),
-        has_irreversible_changes=any(
-            reversibility is Reversibility.NONE for reversibility in reversibilities
-        ),
+        has_irreversible_changes=bool(irreversible),
         has_vault_reversible_changes=any(
             reversibility is Reversibility.VAULT for reversibility in reversibilities
         ),
-        has_key_reversible_changes=any(
-            reversibility is Reversibility.KEY for reversibility in reversibilities
-        ),
         has_nonreturning_pseudonyms=any(
-            item.mode is ProcessingMode.HASH
-            or (
-                item.mode is ProcessingMode.TOKEN_DETERMINISTIC
-                and item.reversibility is Reversibility.NONE
-            )
+            item.mode is ProcessingMode.TOKEN_DETERMINISTIC
+            and item.reversibility is Reversibility.NONE
             for item in selected
         ),
-        only_anonymization_eligible_modes=bool(selected)
-        and all(item.mode.anonymization_eligible for item in selected),
+        only_anonymization_eligible_modes=bool(effective_modes)
+        and all(mode.anonymization_eligible for mode in effective_modes),
         contains_surrogates=any(item.mode is ProcessingMode.SURROGATE for item in selected),
-        irreversible_count=len(irreversible),
-        irreversible_counts_by_entity=MappingProxyType(
-            dict(sorted(Counter(item.entity_type for item in irreversible).items()))
-        ),
+        irreversible_count=irreversible.total(),
+        irreversible_counts_by_entity=MappingProxyType(dict(sorted(irreversible.items()))),
         # Conservative: configured exceptions and confirmed plaintext findings,
         # plus any remaining suspicion spots, prevent a privacy guarantee.
         has_plaintext_overrides=bool(plaintext_entities),
@@ -1443,6 +1607,7 @@ __all__ = [
     "ENTITY_MINIMUM_LEVEL",
     "OFFSET_ENCODING",
     "AppliedFinding",
+    "DocumentEdits",
     "FindingKind",
     "ProcessingError",
     "ProcessingFacts",

@@ -282,3 +282,29 @@ def test_old_audit_log_gets_the_new_columns(tmp_path: Path) -> None:
     assert old.kind == "document"
     assert old.context is None
     assert old.decisions == (AuditDecision("PERSON", AuditAction.REJECT),)
+
+
+@pytest.mark.parametrize("mode", ["encrypt", "hash"])
+def test_decisions_with_a_removed_mode_stay_readable(tmp_path: Path, mode: str) -> None:
+    export = tmp_path / "ausgabe.txt"
+    export.write_text("bereinigt", encoding="utf-8")
+    with AuditLog(tmp_path / "audit.sqlite3") as audit:
+        record = audit.record_export(
+            export,
+            profile_version="profil-v1",
+            findings_by_entity={"PERSON": 1},
+        )
+    # Write the row the way an earlier version left it, past today's checks.
+    connection = sqlite3.connect(tmp_path / "audit.sqlite3")
+    connection.execute(
+        "INSERT INTO audit_decisions (export_id, sequence_no, entity_type, action, mode)"
+        " VALUES (?, 0, 'PERSON', 'accept', ?)",
+        (record.id, mode),
+    )
+    connection.commit()
+    connection.close()
+
+    with AuditLog(tmp_path / "audit.sqlite3") as audit:
+        decisions = audit.get(record.id).decisions
+
+    assert [decision.mode for decision in decisions] == [mode]

@@ -18,6 +18,8 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from .busy_files import retry_while_busy
+
 KEY_SIZE = 32
 NONCE_SIZE = 12
 
@@ -92,7 +94,7 @@ def load_or_create_registry_key(path: Path) -> bytes:
         return loaded
     finally:
         if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
+            retry_while_busy(lambda: temporary_path.unlink(missing_ok=True))
 
 
 def _load_registry_key(path: Path) -> bytes:
@@ -101,7 +103,7 @@ def _load_registry_key(path: Path) -> bytes:
         flags |= os.O_NOFOLLOW
 
     try:
-        descriptor = os.open(path, flags)
+        descriptor = retry_while_busy(lambda: os.open(path, flags))
     except FileNotFoundError:
         raise
     except OSError as error:

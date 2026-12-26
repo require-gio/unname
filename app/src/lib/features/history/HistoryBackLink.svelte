@@ -9,15 +9,17 @@
 
 	/**
 	 * Back link to history when viewing an entry opened from history.
-	 * Shown only when that origin is known; it restores the previous
-	 * scope, sort, search, limit and scroll position. `kompakt` selects the
+	 * Restores the previous scope, sort, search, limit and scroll position.
+	 * The saved page can also link to all entries without an origin. `kompakt` selects the
 	 * icon-only form for the review floating toolbar.
 	 */
 	let {
 		kompakt = false,
+		fallback = false,
 		class: className
 	}: {
 		kompakt?: boolean;
+		fallback?: boolean;
 		class?: string;
 	} = $props();
 
@@ -25,7 +27,7 @@
 	const href = $derived(origin ? historyHref(origin.scope, origin.sort) : historyHref('all'));
 </script>
 
-{#if origin}
+{#if origin || fallback}
 	{#if kompakt}
 		<IconButton
 			{href}

@@ -331,6 +331,8 @@ test('Excel: keyboard code menu, focus back, Alt+N, select in cell', async ({ co
 
 	await page.keyboard.press('Alt+KeyN');
 	await expect(page.locator('[data-question="f_erika"] button').first()).toBeFocused();
+	// The sidebar has focus, but the row must still show the full outline.
+	await expect(cell(table, 4, 2)).toHaveCSS('overflow', 'visible');
 
 	// Double-click a cell selects a word and opens the menu.
 	await cell(table, 3, 3).getByText('Wien').dblclick();

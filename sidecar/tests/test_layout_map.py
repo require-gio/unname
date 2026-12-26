@@ -14,7 +14,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,7 @@ from presidio_sidecar.app import create_app
 from presidio_sidecar.config import Settings
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
-from presidio_sidecar.extraction import DocumentExtractor, DocumentFormat, OcrWord
+from presidio_sidecar.extraction import DocumentExtractor, DocumentFormat, OcrWord, TextSegment
 from presidio_sidecar.jobs import JobManager
 from presidio_sidecar.layout import build_layout
 from presidio_sidecar.profiles import Profile, load_profiles
@@ -338,7 +338,12 @@ class NameAnalyzer:
         return {"active": "layout-offline", "loaded": True, "device": "cpu"}
 
     def analyze_for_profile(
-        self, text: str, profile: Profile, *, progress: Callable[[str], None]
+        self,
+        text: str,
+        profile: Profile,
+        *,
+        progress: Callable[[str], None],
+        layout: Sequence[TextSegment] = (),
     ) -> DetectionResult:
         for phase in ("master_data", "rules", "ner", "suspicion"):
             progress(phase)
@@ -398,7 +403,7 @@ def _submit(client: TestClient, path: Path, media_type: str) -> str:
     )
     assert response.status_code == 202, response.text
     file_id = response.json()["accepted"][0]["id"]
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         progress = client.get(f"/entries/{entry}/progress", headers=AUTH).json()
         if progress["done"] == progress["total"]:

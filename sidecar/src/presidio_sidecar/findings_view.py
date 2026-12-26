@@ -16,7 +16,7 @@ from typing import Any
 
 from .api_common import utf16_offset as _utf16_offset
 from .catalog import CATEGORY_BY_ENTITY
-from .detection import EXACT_DUPLICATE_DETECTOR, DetectionResult, Finding, FindingSource
+from .detection import DUPLICATE_DETECTORS, DetectionResult, Finding, FindingSource
 from .detection.second_opinion import Assessment
 from .extraction import ExtractedDocument
 from .masking import counts_by_category
@@ -56,7 +56,7 @@ def detection_for_profile(
         finding
         for finding in detection.suspicious
         if allowed(finding, apply_threshold=False)
-        and (profile.suspect_check.enabled or finding.detector == EXACT_DUPLICATE_DETECTOR)
+        and (profile.suspect_check.enabled or finding.detector in DUPLICATE_DETECTORS)
     )
     return DetectionResult(
         confirmed=confirmed,

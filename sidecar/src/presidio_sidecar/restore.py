@@ -200,6 +200,21 @@ def _hit(
     )
 
 
+def _part_of_longer_date(text: str, match: re.Match[str]) -> bool:
+    """Whether an invented "05/2031" is only a piece of "12/05/2031"."""
+
+    found = match.group(0)
+    before, after = text[max(0, match.start() - 2) : match.start()], text[match.end() :][:8]
+    separator = next((character for character in found if character in "./-"), None)
+    # Only its own separator continues a date; "01.05.2031-12.05.2031" is a range.
+    if separator is not None and (
+        (before[:1].isdigit() and before[1:] == separator)
+        or (after[:1] == separator and after[1:2].isdigit())
+    ):
+        return True
+    return not found[-1].isdigit() and re.match(r",? (?:19|20)\d{2}(?!\d)", after) is not None
+
+
 class Restorer:
     """Replaces codes (and optionally pseudonyms) with a vault state.
 
@@ -328,6 +343,11 @@ class Restorer:
             if record is None:
                 continue
             origin, entry_id = self._origin(record)
+            # An invented date from another document can be a real date here.
+            if record.entity_type == "DATE_TIME" and (
+                origin != "here" or _part_of_longer_date(text, match)
+            ):
+                continue
             hits.append(
                 (
                     match.start(),

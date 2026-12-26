@@ -21,6 +21,16 @@ export interface Saving {
 	files: { id: string; name: string; output: FileOutput; path: string | null }[];
 }
 
+// A review with no masked copies still records the parent in its export
+// metadata. Opening it would show the files from unrelated saves.
+function outputFolder(
+	directory: string | null | undefined,
+	files?: readonly { output?: FileOutput | null }[] | null
+): string | null {
+	if (files?.length && files.every((file) => file.output?.status === 'unchanged')) return null;
+	return directory ?? null;
+}
+
 /** All saves, newest first. Legacy entries have at most one. */
 export function savings(entry: Entry): Saving[] {
 	const history = entry.exports ?? [];
@@ -29,7 +39,7 @@ export function savings(entry: Entry): Saving[] {
 			id: saving.id,
 			time: saving.saved_at,
 			masking: saving.masking,
-			folder: saving.directory,
+			folder: outputFolder(saving.directory, saving.files),
 			files: (saving.files ?? []).map((file) => ({
 				id: file.file_id,
 				name: file.name,
@@ -49,10 +59,18 @@ export function savings(entry: Entry): Saving[] {
 			id: null,
 			time: entry.saved_at ?? null,
 			masking: entry.masking,
-			folder: entry.output_dir ?? null,
+			folder: outputFolder(entry.output_dir, files),
 			files
 		}
 	];
+}
+
+/** Read the latest folder without building every export's file list for history rows. */
+export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir' | 'files'>): string | null {
+	const last = entry.exports?.at(-1);
+	return last
+		? outputFolder(last.directory, last.files)
+		: outputFolder(entry.output_dir, entry.files);
 }
 
 /** The most recent save – or an empty placeholder if nothing is saved yet. */
@@ -72,17 +90,6 @@ type Source = Entry | Saving;
 
 function asSaving(source: Source): Saving {
 	return 'kind' in source ? lastSaving(source) : source;
-}
-
-/**
- * Confirmation key for a save: method and style – same rule as
- * `confirmation_key` in the sidecar. Changing the method on a saved entry
- * requires reconfirmation on the next irreversible save.
- */
-export function confirmationKey(
-	masking: Pick<MaskingSpec, 'method' | 'style' | 'anonymize'>
-): string {
-	return `${masking.method}:${masking.style}:${masking.anonymize ? 'anonymous' : '-'}`;
 }
 
 /**
@@ -115,6 +122,9 @@ export interface SavedLine {
 	/** Name of the protected copy, otherwise the original name. */
 	name: string;
 	meta: string;
+	pages: number | null;
+	canAccess: boolean;
+	masked: number;
 	label: Label | null;
 	inventedNames: boolean;
 	/** No masking needed: no copy created. */
@@ -132,47 +142,46 @@ export function savedLines(
 ): SavedLine[] {
 	const saving = asSaving(source);
 	const order = ('kind' in source ? source : entry)?.files ?? [];
-	const numberBy = (id: string) => order.findIndex((file) => file.id === id) + 1;
-	return saving.files.flatMap((file): SavedLine[] => {
-		const output = file.output;
-		if (output.status === 'unchanged') {
-			return [
-				{
-					id: file.id,
-					number: numberBy(file.id),
-					name: file.name,
-					meta: t('saved.unchanged'),
-					label: null,
-					inventedNames: false,
-					unchanged: true
-				}
-			];
-		}
-		const parts = [t('masking.places', { n: output.masked ?? 0 }), ...outputNotices(output, t)];
-		return [
-			{
-				id: file.id,
-				number: numberBy(file.id),
-				name: output.name ?? file.name,
-				meta: parts.join(' · '),
-				label: output.label ? labelFrom(output.label) : null,
-				inventedNames: output.contains_surrogates ?? false,
-				unchanged: false
-			}
-		];
+	const numbers = new Map(order.map((file, index) => [file.id, index + 1]));
+	return saving.files.map((file): SavedLine => {
+		const { output, path } = file;
+		const number = numbers.get(file.id) ?? 0;
+		const unchanged = output.status === 'unchanged';
+		// The shell may have numbered the file to avoid overwriting an earlier save.
+		const name = unchanged ? file.name : path?.split(/[\\/]/).at(-1) || output.name || file.name;
+		const pages = output.rendered_pages || (number ? order[number - 1].pages : null);
+		return {
+			id: file.id,
+			number,
+			name,
+			pages: /\.(pdf|docx|xlsx)$/i.test(name) && pages ? pages : null,
+			masked: output.masked ?? 0,
+			meta: unchanged ? t('saved.unchanged') : outputNotices(output, t).join(', '),
+			canAccess:
+				!unchanged &&
+				!!(saving.folder && path && output.name && output.sha256 && output.size_bytes != null),
+			label: !unchanged && output.label ? labelFrom(output.label) : null,
+			inventedNames: !unchanged && !!output.contains_surrogates,
+			unchanged
+		};
 	});
 }
 
 /**
- * Result of processing an image or scan: a scan PDF with a text layer,
- * or a plain text file if OCR could not read an embedded code.
+ * How the copy differs from the original file: a scan PDF with a text layer,
+ * pages that became pictures, or a plain text file if OCR could not read an embedded
+ * code or the original format could not be edited.
  * Used for “Saved” and the review report.
  */
 export function outputNotices(output: FileOutput, t: Translator): string[] {
 	const parts: string[] = [];
 	if (output.readback_failed) parts.push(t('saved.fallback'));
+	else if (output.saved_as_text) parts.push(t('saved.asText'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
+	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
+	if (output.picture_pages) parts.push(t('saved.picturePages', { n: output.picture_pages }));
+	if (output.blackened_codes) parts.push(t('saved.blackenedCodes', { n: output.blackened_codes }));
 	return parts;
 }
 
@@ -182,8 +191,7 @@ export function savedNum(source: Source): number {
 }
 
 /**
- * “28 places masked · 2 decided by you · 1 resolved by local AI”.
- * Null values are omitted except for masked places.
+ * Omit zero counts except for the total number of masked places.
  */
 export function summary(source: Source, t: Translator): string[] {
 	const outputs = asSaving(source).files.map((file) => file.output);
@@ -227,12 +235,13 @@ export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' 
 }
 
 /**
- * Short folder name: the last three parts, e.g. “Documents › Clients › protected”.
- * Full path is shown in the tooltip.
+ * Show up to three path components, omitting the bundle identifier for
+ * managed exports. The full path stays available in the tooltip.
  */
 export function folderShort(path: string): string {
 	const parts = path.split(/[\\/]+/).filter((part) => part !== '' && !/^[A-Za-z]:$/.test(part));
-	return parts.slice(-3).join(' › ') || path;
+	const managed = parts.at(-3) === 'org.unname.desktop' && parts.at(-2) === 'Exports';
+	return parts.slice(managed ? -2 : -3).join(' › ') || path;
 }
 
 /**
@@ -267,12 +276,9 @@ export function reportFileName(entry: Pick<Entry, 'title'>, t: Translator): stri
 	return `${t('report.file', { title: title || t('report.title') })}.txt`;
 }
 
-/**
- * “Anonymize”, “Reversible · Invented Names”, “Irreversible · Redact” —
- * how a save masked data, for the export history.
- */
+/** Describe the method used for each save in the export history. */
 export function methodText(masking: MaskingSpec, t: Translator): string {
 	if (masking.anonymize) return t('masking.all');
 	const method = t(masking.method === 'reversible' ? 'masking.reversible' : 'masking.irreversible');
-	return `${method} · ${t(`masking.style.${masking.style}`)}`;
+	return `${method} (${t(`masking.style.${masking.style}`)})`;
 }

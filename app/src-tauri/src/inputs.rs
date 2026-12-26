@@ -394,9 +394,8 @@ pub fn take_opened(app: &AppHandle) -> Option<SelectionInfo> {
 /// beforehand (unreadable, too large) or could not pass through appears with
 /// its own code under `rejected`; the UI translates the codes.
 ///
-/// For each accepted file, the shell remembers the original path
-/// (`EntryOrigins`): for the target folder „neben den Originalen" and for
-/// „Nochmal bearbeiten" after the job TTL expires (E9).
+/// The shell remembers each original path in memory so it can reload the
+/// file if its job expires.
 pub async fn submit(
     sidecar: &SidecarState,
     selections: &InputSelections,

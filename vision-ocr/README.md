@@ -55,6 +55,6 @@ In development, the sidecar finds the helper under `.build/release/` or through
 `PRESIDIO_VISION_OCR`; in the frozen sidecar only
 `assets/vision-ocr/unname-vision-ocr` from the signed package counts
 (`sidecar/src/presidio_sidecar/extraction/ocr_vision.py`).
-`scripts/prepare-sidecar-assets.py` puts it into the package. The license is
-the same as this repository (MIT). Vision is part of the system and needs no
-third-party notice.
+`scripts/prepare-sidecar-assets.py` puts it into the package. The helper uses
+[unname’s license](../LICENSE) (`AGPL-3.0-only`). Apple Vision is part of the
+operating system.

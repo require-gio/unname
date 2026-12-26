@@ -17,14 +17,14 @@ export function fewSpace(storage: Pick<StorageResponse, 'free_bytes' | 'low_spac
 }
 
 /**
- * Example notice for a history entry, e.g. "1.2 MB saved · will be deleted on 2026-12-14".
+ * Storage and retention are displayed on separate lines in the entry details.
  * Without sidecar data the notice stays empty.
  */
 export function entryNotice(
 	storage: StorageResponse | null,
 	entryId: string,
 	t: Translator
-): string | undefined {
+): string[] | undefined {
 	const entry = storage?.entries.find((kandidat) => kandidat.entry_id === entryId);
 	if (!entry) return undefined;
 	const parts: string[] = [];
@@ -34,7 +34,7 @@ export function entryNotice(
 			? t('historyList.notice.deletion', { date: date(new Date(entry.delete_at)) })
 			: t('historyList.notice.never')
 	);
-	return parts.join(' · ');
+	return parts;
 }
 
 /**

@@ -53,14 +53,14 @@ describe('Meta line', () => {
 	it('includes type and status for text', () => {
 		expect(
 			historyMeta(makeEntry({ ...basis, kind: 'text', status: 'copied', files: [] }), t)
-		).toEqual({ text: 'Text · kopiert', tone: 'normal' });
+		).toEqual({ text: 'Text (kopiert)', tone: 'normal' });
 	});
 
 	it('counts files and colors running and failed entries', () => {
 		const laufend = makeEntry({ ...basis, status: 'processing', files: [file(), file(), file()] });
-		expect(historyMeta(laufend, t)).toEqual({ text: '3 Dateien · wird geprüft', tone: 'running' });
+		expect(historyMeta(laufend, t)).toEqual({ text: '3 Dateien (wird geprüft)', tone: 'running' });
 		expect(historyMeta(makeEntry({ ...basis, status: 'failed' }), t)).toEqual({
-			text: '1 Datei · fehlgeschlagen',
+			text: 'Eine Datei (fehlgeschlagen)',
 			tone: 'error'
 		});
 	});
@@ -74,15 +74,15 @@ describe('Meta line', () => {
 		const saved = (files: EntryFile[], masking: Entry['masking'] = { ...MASKING }) =>
 			historyMeta(makeEntry({ ...basis, status: 'saved', files: files, masking }), t).text;
 
-		expect(saved([file('reversible')])).toBe('1 Datei · gespeichert');
+		expect(saved([file('reversible')])).toBe('Eine Datei (gespeichert)');
 		expect(saved([file('irreversible'), file('irreversible')], { ...irreversible })).toBe(
-			'2 Dateien · irreversibel'
+			'2 Dateien (dauerhaft maskiert)'
 		);
 		expect(saved([file('anonymous'), file('anonymous')], { ...irreversible })).toBe(
-			'2 Dateien · anonym'
+			'2 Dateien (anonym)'
 		);
 		expect(saved([file('anonymous'), file('irreversible')], { ...irreversible })).toBe(
-			'2 Dateien · irreversibel'
+			'2 Dateien (dauerhaft maskiert)'
 		);
 	});
 
@@ -90,10 +90,10 @@ describe('Meta line', () => {
 		const files = [file('reversible'), file('reversible'), file('reversible')];
 		expect(
 			historyMeta(makeEntry({ ...basis, status: 'saved', files: files, restores: 1 }), t).text
-		).toBe('3 Dateien · 1 Rückübersetzung');
+		).toBe('3 Dateien (eine Rückübersetzung)');
 		expect(
 			historyMeta(makeEntry({ ...basis, kind: 'text', status: 'copied', restores: 2 }), t).text
-		).toBe('Text · 2 Rückübersetzungen');
+		).toBe('Text (2 Rückübersetzungen)');
 		// An irreversibly saved entry keeps the label.
 		const irreversible = makeEntry({
 			...basis,
@@ -102,7 +102,7 @@ describe('Meta line', () => {
 			masking: { ...MASKING, method: 'irreversible', style: 'placeholder' },
 			restores: 1
 		});
-		expect(historyMeta(irreversible, t).text).toBe('1 Datei · irreversibel');
+		expect(historyMeta(irreversible, t).text).toBe('Eine Datei (dauerhaft maskiert)');
 	});
 
 	it('works without files using only the status', () => {
@@ -147,10 +147,10 @@ describe('continue after saving', () => {
 			draft_revision: 3,
 			saved_revision: 3
 		});
-		expect(historyMeta(saved, t)).toEqual({ text: '1 Datei · gespeichert', tone: 'normal' });
+		expect(historyMeta(saved, t)).toEqual({ text: 'Eine Datei (gespeichert)', tone: 'normal' });
 		const changed = { ...saved, draft_revision: 4 };
 		expect(historyMeta(changed, t)).toEqual({
-			text: '1 Datei · seit dem Speichern geändert',
+			text: 'Eine Datei (seit dem Speichern geändert)',
 			tone: 'question'
 		});
 	});
@@ -164,9 +164,10 @@ describe('continue after saving', () => {
 			retention_days: 30,
 			entries: [{ entry_id: entry.id, bytes: 1_300_000, delete_at: '2026-12-14T09:00:00Z' }]
 		};
-		expect(entryNotice(storage, entry.id, t)).toBe(
-			'1,2 MB gespeichert · wird am 14.12.2026 gelöscht'
-		);
+		expect(entryNotice(storage, entry.id, t)).toEqual([
+			'1,2 MB gespeichert',
+			'Löschung am 14.12.2026'
+		]);
 		expect(entryNotice(null, entry.id, t)).toBe(undefined);
 	});
 });

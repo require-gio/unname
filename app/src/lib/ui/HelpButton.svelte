@@ -9,6 +9,7 @@
 
 <button
 	type="button"
+	data-help-toggle
 	aria-pressed={help.on}
 	aria-label={t('help.show')}
 	title={t('help.title')}

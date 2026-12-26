@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -21,7 +21,16 @@ from presidio_sidecar.entries import (
 from presidio_sidecar.extraction import DocumentExtractor
 from presidio_sidecar.masking import MaskingSpec
 from presidio_sidecar.processing import FindingKind, finding_id
-from test_api_v2 import ALL_CATEGORIES, ANONYMIZE, AUTH, DOCUMENT, REVERSIBLE, _apply, _wait_ready
+from test_api_v2 import (
+    ALL_CATEGORIES,
+    ANONYMIZE,
+    AUTH,
+    DOCUMENT,
+    REVERSIBLE,
+    FakeAnalyzer,
+    _apply,
+    _wait_ready,
+)
 from test_drafts import CORPUS, Harness, RecordingOcr, _submit, running
 
 PSEUDONYMIZE = {**REVERSIBLE, "style": "surrogates"}
@@ -289,6 +298,107 @@ def test_redetect_is_offered_after_settings_change_and_keeps_decisions(tmp_path:
             f"/entries/{entry_id}/redetect", headers=AUTH, json={"file_ids": ["ef" * 16]}
         )
         assert foreign.status_code == 422
+
+
+class LearningAnalyzer(FakeAnalyzer):
+    """Finds nothing at first, and later what the test tells it."""
+
+    CONFIRMED: ClassVar[dict[str, tuple[str, float, FindingSource]]] = {}
+    SUSPICIOUS: ClassVar[dict[str, str]] = {}
+
+
+@pytest.mark.parametrize("found", ["Meier", "Hans Meier", "Meier zahlt"])
+@pytest.mark.parametrize("stored", [False, True])
+def test_redetect_finds_a_place_that_was_marked_by_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: str, stored: bool
+) -> None:
+    text = "Kunde Hans Meier zahlt heute. Meier ist informiert."
+    start = text.index("Meier")
+    review = {"manual": [{"entity_type": "PERSON", "start": start, "end": start + 5}]}
+    with running(tmp_path, analyzer=LearningAnalyzer()) as api:
+        entry_id, (file_id,) = _submit(api, [("Brief.txt", text.encode())])
+        _wait_ready(api, entry_id)
+        assert "Meier" not in _apply(api, file_id, REVERSIBLE, **review)["text"]
+
+        monkeypatch.setattr(
+            LearningAnalyzer, "CONFIRMED", {found: ("PERSON", 0.97, FindingSource.NER)}
+        )
+        response = api.client.post(
+            f"/entries/{entry_id}/redetect", headers=AUTH, json={"file_ids": [file_id]}
+        )
+        assert response.status_code == 202, response.text
+        _wait_ready(api, entry_id)
+
+        # The app may save before it has loaded the new findings.
+        files = [] if stored else [{"file_id": file_id, "review": review}]
+        if not stored:
+            assert "Meier" not in _apply(api, file_id, REVERSIBLE, **review)["text"]
+        response = _save(api, entry_id, REVERSIBLE, files=files)
+        assert response.status_code == 200, response.text
+        saved = Path(response.json()["staged"][0]["path"]).read_text(encoding="utf-8")
+        assert "Meier" not in saved and saved.count("<<PERSON_") == 2
+
+
+def test_stored_review_names_findings_that_a_new_detection_no_longer_has(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    person = ("PERSON", 0.97, FindingSource.NER)
+    monkeypatch.setattr(LearningAnalyzer, "CONFIRMED", {"Hans Meier": person, "Wien": person})
+    text = "Kunde Hans Meier zahlt heute in Wien."
+    with running(tmp_path, analyzer=LearningAnalyzer()) as api:
+        entry_id, (file_id,) = _submit(api, [("Brief.txt", text.encode())])
+        _wait_ready(api, entry_id)
+        findings = api.client.get(f"/jobs/{file_id}/findings", headers=AUTH).json()["findings"]
+        ids = {item["text"]: item["id"] for item in findings}
+        # "Hans Meier" was corrected to "Kunde Hans Meier", and Wien stays readable.
+        _apply(
+            api,
+            file_id,
+            REVERSIBLE,
+            decisions=[{"finding_id": value, "action": "reject"} for value in ids.values()],
+            manual=[
+                {
+                    "entity_type": "PERSON",
+                    "start": 0,
+                    "end": text.index(" zahlt"),
+                    "corrects_finding_id": ids["Hans Meier"],
+                }
+            ],
+        )
+
+        monkeypatch.setattr(LearningAnalyzer, "CONFIRMED", {})
+        api.client.post(f"/entries/{entry_id}/redetect", headers=AUTH, json={"file_ids": [file_id]})
+        _wait_ready(api, entry_id)
+        response = _save(api, entry_id, REVERSIBLE)
+        assert response.status_code == 200, response.text
+        saved = Path(response.json()["staged"][0]["path"]).read_text(encoding="utf-8")
+        assert saved.startswith("<<PERSON_") and saved.endswith(">> zahlt heute in Wien.")
+        review = _entry(api, entry_id)["review"][file_id]
+        assert review["decisions"] == []
+        assert [item["corrects_finding_id"] for item in review["manual"]] == [None]
+
+
+def test_marks_behind_the_end_of_a_shorter_original_do_not_block_saving(tmp_path: Path) -> None:
+    text = "Kunde Hans Meier zahlt heute. Das Projekt Nordlicht beginnt."
+    start = text.index("Nordlicht")
+    with running(tmp_path, analyzer=FakeAnalyzer()) as api:
+        entry_id, (file_id,) = _submit(api, [("Brief.txt", text.encode())])
+        _wait_ready(api, entry_id)
+        marks = [{"entity_type": "OTHER", "start": start, "end": start + 9}]
+        assert "Nordlicht" not in _apply(api, file_id, REVERSIBLE, manual=marks)["text"]
+
+        response = api.client.post(
+            f"/entries/{entry_id}/files/{file_id}/replace",
+            headers=AUTH,
+            files=[("file", ("Brief.txt", b"Kunde Hans Meier zahlt.", "text/plain"))],
+        )
+        assert response.status_code == 202, response.text
+        _wait_ready(api, entry_id)
+
+        response = _save(api, entry_id, REVERSIBLE)
+        assert response.status_code == 200, response.text
+        saved = Path(response.json()["staged"][0]["path"]).read_text(encoding="utf-8")
+        assert saved.startswith("Kunde <<PERSON_") and saved.endswith(">> zahlt.")
 
 
 def test_redetect_rereads_a_scan_from_the_stored_original(

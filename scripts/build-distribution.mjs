@@ -25,6 +25,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } 
 import { basename, resolve } from 'node:path';
 
 import { SIDECAR_EXECUTABLE, artifactSha256, sidecarLayout } from './sidecar-artifact.mjs';
+import { notarizeDmg } from './release/verify-macos.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const APP = resolve(ROOT, 'app');
@@ -120,6 +121,9 @@ if (unsigned) {
 run(process.execPath, tauriArgs, APP, tauriEnvironment);
 if (mac) verifyBundledMacSidecar(target);
 if (adhoc) verifyAdhocApp(target);
+if (mac && release) {
+	notarizeDmg(resolve(APP, 'src-tauri', 'target', target, 'release', 'bundle', 'dmg'));
+}
 
 console.log(
 	unsigned

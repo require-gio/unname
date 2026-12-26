@@ -8,7 +8,6 @@ from .extractor import (
     UnsupportedDocumentError,
     extract_bytes,
     extract_document,
-    structured_payload,
 )
 from .models import (
     BoundingBox,
@@ -18,7 +17,6 @@ from .models import (
     ExtractionMethod,
     OcrMode,
     SegmentKind,
-    StructuredPayload,
     TextSegment,
 )
 from .ocr import (
@@ -49,7 +47,6 @@ __all__ = [
     "OcrUnavailableError",
     "OcrWord",
     "SegmentKind",
-    "StructuredPayload",
     "TesseractOcrBackend",
     "TextSegment",
     "UnsupportedDocumentError",
@@ -57,5 +54,4 @@ __all__ = [
     "ocr_engine_of",
     "extract_bytes",
     "extract_document",
-    "structured_payload",
 ]

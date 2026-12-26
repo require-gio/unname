@@ -131,6 +131,13 @@ def test_package_contains_only_verified_files(tmp_path: Path) -> None:
         tool.build_package(manifest, {"ner": tmp_path / "ner"}, tmp_path / "zwei.zip")
 
 
+def test_model_mirror_keeps_its_own_mit_license(tmp_path: Path) -> None:
+    _tool().spiegel_bauen({"revision": "test", "components": []}, {}, tmp_path)
+    license_text = (tmp_path / "hf/LICENSES/MIT.txt").read_text(encoding="utf-8")
+    assert license_text.startswith("MIT License")
+    assert "Permission is hereby granted" in license_text
+
+
 def test_manifest_addresses_match_the_tool() -> None:
     """A renamed repository or tag in ``modelle.py`` must reach the manifest too."""
 

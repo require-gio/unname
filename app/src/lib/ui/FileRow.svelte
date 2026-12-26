@@ -17,6 +17,7 @@
 	 */
 	let {
 		name,
+		wrapName = false,
 		kind,
 		meta,
 		status,
@@ -30,6 +31,7 @@
 		class: className
 	}: {
 		name: string;
+		wrapName?: boolean;
 		kind?: FileKind;
 		meta?: string;
 		status?: 'waits' | 'running' | 'done' | 'error';
@@ -46,6 +48,10 @@
 		class?: string;
 	} = $props();
 
+	const nameClass = $derived(
+		cn('font-semibold', wrapName ? 'text-balance wrap-anywhere' : 'truncate')
+	);
+
 	const STATUS_TEXT = {
 		waits: 'file.waits',
 		running: 'file.running',
@@ -58,7 +64,13 @@
 	{#if metaContent}
 		<span class="text-label text-muted">{@render metaContent()}</span>
 	{:else if meta}
-		<span class={cn('text-muted', variant === 'map' ? 'text-label' : 'text-meta')}>{meta}</span>
+		<span
+			class={cn(
+				'text-muted',
+				variant === 'map' ? 'text-label' : 'text-meta',
+				variant === 'list' && 'first-letter:uppercase'
+			)}>{meta}</span
+		>
 	{/if}
 {/snippet}
 
@@ -91,7 +103,7 @@
 		<FileBadge {name} {kind} size="large" />
 		<div class="flex min-w-0 flex-1 flex-col gap-2">
 			<div class="flex flex-wrap justify-between gap-3">
-				<span class="min-w-0 truncate font-semibold">{name}</span>
+				<span class={cn('min-w-0', nameClass)}>{name}</span>
 				{@render statusDisplay()}
 			</div>
 			{#if progress !== undefined}
@@ -114,7 +126,7 @@
 	>
 		<FileBadge {name} {kind} size="mittel" />
 		<span class="flex min-w-0 flex-[1_1_220px] flex-col">
-			<span class="truncate font-semibold">{name}</span>
+			<span class={nameClass}>{name}</span>
 			{@render metaLine()}
 		</span>
 		{@render statusDisplay()}

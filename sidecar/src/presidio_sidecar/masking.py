@@ -198,7 +198,7 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
     blockers: list[AnonymousBlocker] = []
     if not spec.anonymize:
         blockers.append("not_requested")
-    if not result.applied_findings:
+    if not result.applied_findings and not result.redactions.areas:
         blockers.append("nothing_masked")
     elif not facts.only_anonymization_eligible_modes:
         blockers.append("modes")
@@ -211,7 +211,11 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
 
     label: ResultLabel
     if spec.method == "reversible":
-        label = "reversible"
+        label = (
+            "irreversible"
+            if result.redactions.areas and not facts.has_reversible_changes
+            else "reversible"
+        )
     elif blockers:
         label = "irreversible"
     else:

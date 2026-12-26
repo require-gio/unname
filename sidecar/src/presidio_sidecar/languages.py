@@ -26,10 +26,10 @@ from typing import Final, Literal
 from .catalog import LANGUAGES
 
 DocumentLanguage = Literal["de", "en"]
-Country = Literal["DE", "AT"]
+Country = Literal["DE", "AT", "US"]
 
-#: Countries with their own recognizers. CH, UK and US will follow.
-COUNTRIES: Final[tuple[Country, ...]] = ("DE", "AT")
+#: Countries with their own recognizers. CH and UK will follow.
+COUNTRIES: Final[tuple[Country, ...]] = ("DE", "AT", "US")
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +42,9 @@ class LanguagePack:
     faker_locale: str
     business_terms_file: str
     sentence_starters_file: str
+    #: Words of field labels and headings ("Verfügbarer Betrag"). Unlike the two
+    #: lists above, those of all languages apply together: forms are bilingual.
+    label_words_file: str
     #: Frequent short words that appear almost only in this language. The
     #: language detection counts them per line (``detection/language.py``).
     function_words: frozenset[str]
@@ -68,6 +71,7 @@ GERMAN: Final = LanguagePack(
     faker_locale="de_DE",
     business_terms_file="de_business.txt",
     sentence_starters_file="de_sentence_start.txt",
+    label_words_file="de_label_words.txt",
     function_words=frozenset(
         [
             "der",
@@ -230,6 +234,7 @@ ENGLISH: Final = LanguagePack(
     faker_locale="en_GB",
     business_terms_file="en_business.txt",
     sentence_starters_file="en_sentence_start.txt",
+    label_words_file="en_label_words.txt",
     function_words=frozenset(
         [
             "the",
@@ -319,6 +324,20 @@ ENGLISH: Final = LanguagePack(
             "as",
             "what",
             "when",
+            # A table of invoice headings often contains no prose.
+            "invoice",
+            "bill",
+            "billing",
+            "shipping",
+            "remit",
+            "ship",
+            "sold",
+            "pay",
+            "payment",
+            "subtotal",
+            "amount",
+            "due",
+            "payable",
             "where",
             "were",
         ]
@@ -352,11 +371,15 @@ ENGLISH: Final = LanguagePack(
         }
     ),  # fmt: skip
     customer_labels=(
+        r"(?:customer|client|cust\.?|vendor|account|acct\.?)[ \t]*(?=#)",
+        r"(?:cust\.?|vendor|acct\.?)[ _-]?(?:number|no\.?|id)",
         r"customer[ _-]?(?:number|no\.?|id|ref(?:erence)?)",
         r"client[ _-]?(?:id|number|no\.?)",
         r"account[ _-]?(?:number|no\.?)",
     ),
     case_labels=(
+        r"(?:case|docket|file|claim)[ \t]*(?=#)",
+        r"claim[ _-]?(?:number|no\.?|id)",
         r"case[ _-]?(?:number|no\.?)",
         r"file[ _-]?(?:number|no\.?|ref\.?)",
         r"docket[ _-]?(?:number|no\.?)",
@@ -368,6 +391,11 @@ ENGLISH: Final = LanguagePack(
 
 PACKS: Final[Mapping[str, LanguagePack]] = MappingProxyType({"de": GERMAN, "en": ENGLISH})
 DEFAULT_DOCUMENT_LANGUAGE: Final = next(iter(PACKS))
+#: US data gets US values in every document language.
+US_LOCALE: Final = "en_US"
+#: Every Faker locale that an invented value can come from. The packaged sidecar
+#: contains only these (``presidio-sidecar.spec``).
+SURROGATE_LOCALES: Final = frozenset({pack.faker_locale for pack in PACKS.values()} | {US_LOCALE})
 
 if tuple(PACKS) != LANGUAGES:  # pragma: no cover - contract between catalog and packs
     raise RuntimeError("Sprachpakete und Katalog-Sprachen weichen voneinander ab.")
@@ -435,6 +463,8 @@ __all__ = [
     "ENGLISH",
     "GERMAN",
     "PACKS",
+    "SURROGATE_LOCALES",
+    "US_LOCALE",
     "Country",
     "DocumentLanguage",
     "DocumentLanguageOptions",

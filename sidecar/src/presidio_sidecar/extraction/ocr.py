@@ -1,9 +1,8 @@
 """Text detection: the seamless ``OcrBackend`` interface and its platform-specific
 selection.
-selection.
 
 On macOS, Apple Vision (``ocr_vision.py``, helper ``unname-vision-ocr``) is used;
-otherwise Tesseract with the box schema from ``presidio-image-redactor``.
+otherwise Tesseract through ``pytesseract``.
 """
 
 from __future__ import annotations
@@ -154,9 +153,7 @@ class LimitedOcrBackend:
 class TesseractOcrBackend:
     """Local Tesseract via pytesseract.
 
-    ``image_to_data(Output.DICT)`` matches the raw format used by
-    ``presidio-image-redactor.TesseractOCR``. Parsing it here avoids loading
-    the heavy redactor module for pure-text jobs.
+    pytesseract is imported with the first image, so text jobs do not load it.
     """
 
     engine_name = TESSERACT
@@ -187,7 +184,6 @@ class TesseractOcrBackend:
     def recognize(self, image: object, *, languages: tuple[str, ...]) -> tuple[OcrWord, ...]:
         try:
             import pytesseract
-            from presidio_image_redactor import TesseractOCR
         except ImportError as error:  # pragma: no cover - covered by project dependency
             raise OcrUnavailableError("Die lokale Tesseract-Anbindung fehlt.") from error
 
@@ -198,17 +194,17 @@ class TesseractOcrBackend:
             # – not that the file is unreadable.
             raise OcrUnavailableError(str(error)) from error
         if bundled is not None:
-            # Redactor and our import share the same pytesseract instance.
             # In release no PATH binary can replace the signed Tesseract;
             # its language data also comes from the bundle.
             pytesseract.pytesseract.tesseract_cmd = str(bundled.executable)
             os.environ["TESSDATA_PREFIX"] = str(bundled.tessdata)
 
         try:
-            result = TesseractOCR().perform_ocr(
+            result = pytesseract.image_to_data(
                 image,
                 lang="+".join(languages),
                 timeout=self.timeout_seconds,
+                output_type=pytesseract.Output.DICT,
             )
         except (
             RuntimeError,

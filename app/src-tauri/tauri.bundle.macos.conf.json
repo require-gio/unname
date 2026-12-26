@@ -3,6 +3,7 @@
 		"macOS": {
 			"files": {
 				"Resources/presidio-sidecar": "binaries/presidio-sidecar-macos",
+				"XPCServices/org.unname.desktop.install.xpc": "binaries/org.unname.desktop.install.xpc",
 				"XPCServices/org.unname.desktop.download.xpc": "binaries/org.unname.desktop.download.xpc"
 			}
 		}

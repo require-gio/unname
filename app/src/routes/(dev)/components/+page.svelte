@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>Bausteine · unname</title>
+	<title>Bausteine | unname</title>
 </svelte:head>
 
 <main id="components" class="flex min-w-[1440px] flex-col bg-bg">

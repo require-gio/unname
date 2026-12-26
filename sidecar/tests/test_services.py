@@ -355,6 +355,35 @@ def test_start_creates_vault_secret_once_and_without_mapping(tmp_path: Path) -> 
         restarted.close()
 
 
+def test_delayed_cleanup_is_not_reported_as_a_failed_job(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def refuse(_folder: Path) -> None:
+        raise PermissionError("Die Datei ist geoeffnet.")
+
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    diagnostics = DiagnosticsRecorder()
+    services = PhaseOneServices(
+        Settings(state_directory=tmp_path / "state"),
+        diagnostics,
+        capacity=_capacity(4),
+    )
+    jobs = services.jobs()
+    try:
+        staging = jobs.create_staging()
+        with monkeypatch.context() as locked:
+            locked.setattr("presidio_sidecar.jobs.retry_while_busy", lambda action: action())
+            locked.setattr("presidio_sidecar.jobs._delete_free_files", refuse)
+            jobs.remove_staging(staging)
+            jobs.cleanup_expired()
+        reported = [entry.category for entry in diagnostics.entries()]
+        assert reported.count("jobs_cleanup") == 1
+        assert "job_failed" not in reported
+    finally:
+        services.close()
+
+
 def test_configured_ner_thresholds_reach_analysis_pipeline(
     tmp_path: Path,
 ) -> None:

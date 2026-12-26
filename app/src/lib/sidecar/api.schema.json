@@ -123,7 +123,7 @@
 				"category": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
 				"source": { "type": "string" },
 				"mode": { "type": "string" },
-				"reversibility": { "enum": ["none", "vault", "key"], "type": "string" },
+				"reversibility": { "enum": ["none", "vault"], "type": "string" },
 				"original_start": { "type": "integer" },
 				"original_end": { "type": "integer" },
 				"output_start": { "type": "integer" },
@@ -298,7 +298,7 @@
 		},
 		"DocumentLanguageSettings": {
 			"additionalProperties": false,
-			"description": "Document languages and countries.\n\n``languages``: languages to check documents in; the first is the default\nfor sections without a detectable language. ``per_paragraph``:\ndetect language per paragraph instead of once per document.\n``countries``: numeric IDs and IDs of countries to recognize –\nindependent of language. ``placeholders_in_document_language``:\nplaceholders and invented names in the paragraph's language instead of the app's.",
+			"description": "Document languages and countries.\n\n``languages``: languages to check documents in; the first is the default\nfor sections without a detectable language. ``per_paragraph``:\ndetect language per paragraph instead of once per document.\n``countries``: countries whose phone and ID formats are recognized –\nindependent of language. ``placeholders_in_document_language``:\nplaceholders and invented names in the paragraph's language instead of the app's.",
 			"properties": {
 				"languages": {
 					"default": ["de", "en"],
@@ -308,8 +308,8 @@
 				},
 				"per_paragraph": { "default": true, "type": "boolean" },
 				"countries": {
-					"default": ["DE", "AT"],
-					"items": { "enum": ["DE", "AT"], "type": "string" },
+					"default": ["DE", "AT", "US"],
+					"items": { "enum": ["DE", "AT", "US"], "type": "string" },
 					"minItems": 1,
 					"type": "array"
 				},
@@ -525,9 +525,12 @@
 				"format": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null },
 				"sha256": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null },
 				"size_bytes": { "default": 0, "minimum": 0, "type": "integer" },
+				"saved_as_text": { "default": false, "type": "boolean" },
 				"from_scan": { "default": false, "type": "boolean" },
 				"readback_failed": { "default": false, "type": "boolean" },
 				"scan_text_layer": { "default": false, "type": "boolean" },
+				"picture_pages": { "default": 0, "minimum": 0, "type": "integer" },
+				"blackened_codes": { "default": 0, "minimum": 0, "type": "integer" },
 				"label": {
 					"anyOf": [
 						{ "enum": ["reversible", "irreversible", "anonymous"], "type": "string" },
@@ -538,6 +541,7 @@
 				"contains_surrogates": { "default": false, "type": "boolean" },
 				"protection_level": { "default": 1, "maximum": 3, "minimum": 1, "type": "integer" },
 				"masked": { "default": 0, "minimum": 0, "type": "integer" },
+				"redacted_areas": { "default": 0, "minimum": 0, "type": "integer" },
 				"masked_by_category": { "additionalProperties": { "type": "integer" }, "type": "object" },
 				"masked_by_entity": { "additionalProperties": { "type": "integer" }, "type": "object" },
 				"decided_by_user": { "default": 0, "minimum": 0, "type": "integer" },
@@ -600,6 +604,11 @@
 		"FileReview": {
 			"additionalProperties": false,
 			"properties": {
+				"redactions": {
+					"default": [],
+					"items": { "$ref": "#/$defs/RedactionArea" },
+					"type": "array"
+				},
 				"decisions": {
 					"default": [],
 					"items": { "$ref": "#/$defs/DecisionState" },
@@ -1415,6 +1424,20 @@
 			"type": "object",
 			"title": "PublishedFile"
 		},
+		"RedactionArea": {
+			"additionalProperties": false,
+			"description": "Fractions of the displayed (rotated) page, independent of viewer zoom.",
+			"properties": {
+				"page": { "minimum": 0, "type": "integer" },
+				"x0": { "exclusiveMaximum": 1, "minimum": 0, "type": "number" },
+				"y0": { "exclusiveMaximum": 1, "minimum": 0, "type": "number" },
+				"x1": { "exclusiveMinimum": 0, "maximum": 1, "type": "number" },
+				"y1": { "exclusiveMinimum": 0, "maximum": 1, "type": "number" }
+			},
+			"required": ["page", "x0", "y0", "x1", "y1"],
+			"type": "object",
+			"title": "RedactionArea"
+		},
 		"RedetectFile": {
 			"properties": {
 				"file_id": { "type": "string" },
@@ -1650,6 +1673,7 @@
 		"ReviewIn": {
 			"additionalProperties": false,
 			"properties": {
+				"redactions": { "items": { "$ref": "#/$defs/RedactionArea" }, "type": "array" },
 				"decisions": { "items": { "$ref": "#/$defs/ReviewDecisionIn" }, "type": "array" },
 				"manual": { "items": { "$ref": "#/$defs/ManualFindingIn" }, "type": "array" },
 				"unresolved": { "default": "mask", "enum": ["mask", "keep"], "type": "string" }

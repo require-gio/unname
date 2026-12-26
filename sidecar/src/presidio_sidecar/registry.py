@@ -8,6 +8,7 @@ successfully and the new encrypted snapshot is stored atomically.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import tempfile
@@ -17,11 +18,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, TextIO
 
 import regex
 from presidio_analyzer import PatternRecognizer, RecognizerResult
 
+from .busy_files import retry_while_busy
 from .registry_crypto import RegistryCipher, RegistryCryptoError
 
 PERSON_ENTITY: Final = "PERSON"
@@ -287,7 +289,7 @@ class EncryptedRegistryStore:
 
     def load(self) -> _RegistrySnapshot:
         try:
-            payload = self.path.read_bytes()
+            payload = retry_while_busy(self.path.read_bytes)
             plaintext = self._cipher.decrypt(payload)
             document = json.loads(plaintext)
             return _snapshot_from_document(document)
@@ -312,7 +314,7 @@ class EncryptedRegistryStore:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary_path, self.path)
+            retry_while_busy(lambda: os.replace(temporary_path, self.path))
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
@@ -476,19 +478,25 @@ def load_registry_values(
     *,
     entity: RegistryEntity,
     allow_generic_json: bool = True,
+    content: bytes | None = None,
 ) -> list[str]:
-    """Read names from a CSV or JSON source."""
+    """Read names from a CSV or JSON source.
+
+    With ``content`` nothing is read from disk: ``path`` only tells the format and names
+    the source in errors.
+    """
 
     source = Path(path)
     suffix = source.suffix.casefold()
     try:
         if suffix == ".csv":
-            return _load_csv_values(source, entity=entity)
+            return _load_csv_values(source, entity=entity, content=content)
         if suffix == ".json":
             return _load_json_values(
                 source,
                 entity=entity,
                 allow_generic=allow_generic_json,
+                content=content,
             )
     except OSError as error:
         raise RegistryImportError(f"Importquelle {source} konnte nicht gelesen werden.") from error
@@ -506,8 +514,14 @@ def _prepare_values(values: Iterable[str], *, min_length: int) -> tuple[str, ...
     return tuple(sorted(prepared, key=lambda item: (-len(item), item)))
 
 
-def _load_csv_values(path: Path, *, entity: RegistryEntity) -> list[str]:
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+def _open_source(path: Path, content: bytes | None) -> TextIO:
+    if content is None:
+        return path.open("r", encoding="utf-8-sig", newline="")
+    return io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", newline="")
+
+
+def _load_csv_values(path: Path, *, entity: RegistryEntity, content: bytes | None) -> list[str]:
+    with _open_source(path, content) as stream:
         sample = stream.read(8192)
         stream.seek(0)
         try:
@@ -546,8 +560,9 @@ def _load_json_values(
     *,
     entity: RegistryEntity,
     allow_generic: bool,
+    content: bytes | None,
 ) -> list[str]:
-    payload = _read_json_payload(path)
+    payload = _read_json_payload(path, content)
     return _json_values_from_payload(
         payload,
         entity=entity,
@@ -556,9 +571,9 @@ def _load_json_values(
     )
 
 
-def _read_json_payload(path: Path) -> Any:
+def _read_json_payload(path: Path, content: bytes | None = None) -> Any:
     try:
-        with path.open("r", encoding="utf-8-sig") as stream:
+        with _open_source(path, content) as stream:
             return json.load(stream)
     except json.JSONDecodeError as error:
         raise RegistryImportError(f"JSON {path} ist ungueltig.") from error

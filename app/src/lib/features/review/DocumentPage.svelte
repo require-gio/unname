@@ -4,7 +4,7 @@
 	import SegmentText from '#lib/ui/SegmentText.svelte';
 
 	/**
-	 * A document page (review): newsreader, page size, paragraph.
+	 * A document page (review): page size and paragraph spacing.
 	 * For long documents the browser only renders the visible portion
 	 * (using `content-visibility`). Each segment carries its anchor for
 	 * highlighting; the code menu is shared and attached to the viewer,

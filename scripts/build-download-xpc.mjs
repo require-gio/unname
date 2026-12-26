@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 /**
- * Build the download service `org.unname.desktop.download.xpc` and place it in
+ * Build the separate download and installation XPC services and place them in
  * app/src-tauri/binaries/. From there Tauri copies it via `bundle.macOS.files`
  * to Contents/XPCServices.
  *
- * Sign the service here before Tauri signs the app: with its own sandbox and
- * `network.client`, Hardened Runtime and timestamp. Without identity (unsigned
- * smoke, development) sign ad-hoc with the same entitlements so the sandbox
- * also works locally.
+ * Only the downloader gets sandbox and network entitlements. The installer
+ * must be able to exchange the enclosing app bundle outside its sandbox.
+ * It refuses all requests without the embedded release verification key.
  *
  * Usage:
  *   node scripts/build-download-xpc.mjs --target aarch64-apple-darwin
@@ -15,13 +14,12 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PACKAGE = resolve(ROOT, 'download-xpc');
 export const SERVICE_NAME = 'org.unname.desktop.download';
-const BUNDLE = resolve(ROOT, 'app', 'src-tauri', 'binaries', `${SERVICE_NAME}.xpc`);
 const ENTITLEMENTS = resolve(PACKAGE, 'Entitlements.plist');
 
 const ARCHITECTURES = {
@@ -40,28 +38,35 @@ run('swift', swiftArgs);
 // The output location depends on the SwiftPM version; SwiftPM names it itself.
 const binPath = spawnSync('swift', [...swiftArgs, '--show-bin-path'], { encoding: 'utf8' });
 if (binPath.status !== 0) fail(`swift build --show-bin-path: ${binPath.stderr}`);
-const built = resolve(binPath.stdout.trim(), 'unname-download');
-if (!existsSync(built)) fail(`Gebauter Dienst fehlt: ${built}`);
-
-rmSync(BUNDLE, { recursive: true, force: true });
-mkdirSync(resolve(BUNDLE, 'Contents', 'MacOS'), { recursive: true });
-cpSync(built, resolve(BUNDLE, 'Contents', 'MacOS', 'unname-download'));
 const version = JSON.parse(
 	readFileSync(resolve(ROOT, 'app', 'src-tauri', 'tauri.conf.json'), 'utf8')
 ).version;
-const plist = readFileSync(resolve(PACKAGE, 'Info.plist'), 'utf8').replaceAll(
+const template = readFileSync(resolve(PACKAGE, 'Info.plist'), 'utf8').replaceAll(
 	'<string>0.0.0</string>',
 	`<string>${version}</string>`
 );
-writeFileSync(resolve(BUNDLE, 'Contents', 'Info.plist'), plist, 'utf8');
+const key = process.env.UNNAME_UPDATE_PUBLIC_KEY ?? '';
+if (key && !/^[a-zA-Z0-9+/]{43}=$/.test(key)) fail('Invalid update public key.');
 
-const signing = ['--force', '--options', 'runtime', '--entitlements', ENTITLEMENTS, '--sign', identity];
-if (identity !== '-') signing.push('--timestamp');
-run('codesign', [...signing, BUNDLE]);
-run('codesign', ['--verify', '--strict', '--verbose=2', BUNDLE]);
-verifyEntitlements(BUNDLE);
+for (const name of ['download', 'install']) {
+	const executable = `unname-${name}`;
+	const bundle = resolve(ROOT, 'app', 'src-tauri', 'binaries', `org.unname.desktop.${name}.xpc`);
+	rmSync(bundle, { recursive: true, force: true });
+	mkdirSync(resolve(bundle, 'Contents', 'MacOS'), { recursive: true });
+	cpSync(resolve(binPath.stdout.trim(), executable), resolve(bundle, 'Contents', 'MacOS', executable));
+	const plist = name === 'download' ? template : template
+		.replaceAll('unname-download', executable)
+		.replaceAll(SERVICE_NAME, 'org.unname.desktop.install')
+		.replace('<dict>', `<dict>\n\t<key>UpdatePublicKey</key><string>${key}</string>`);
+	writeFileSync(resolve(bundle, 'Contents', 'Info.plist'), plist, 'utf8');
 
-console.log(`\n  ✓ ${SERVICE_NAME}.xpc für ${target} gebaut (${identity === '-' ? 'ad hoc' : 'signiert'}).\n`);
+	const signing = ['--force', '--options', 'runtime', '--sign', identity];
+	if (name === 'download') signing.push('--entitlements', ENTITLEMENTS);
+	if (identity !== '-') signing.push('--timestamp');
+	run('codesign', [...signing, bundle]);
+	run('codesign', ['--verify', '--strict', '--verbose=2', bundle]);
+	if (name === 'download') verifyEntitlements(bundle);
+}
 
 /** Exact sandbox and network.client – nothing else, especially no inherit. */
 function verifyEntitlements(path) {

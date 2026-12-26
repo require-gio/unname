@@ -1,107 +1,76 @@
-# unname — remove personal data without anything leaving your device
+![unname logo beside a document with personal details redacted](docs/unname-banner.svg)
 
-unname detects and masks personal data in documents and text — **entirely on
-your own device**. No cloud call, no cloud fallback, no telemetry. Drop
-documents, see beforehand what the result will look like, decide the few
-uncertain spots, save a protected copy next to the original – and later read an
-AI's answer again with the real names.
+# unname — Offline PII detection and document redaction
 
-**Documents never leave the device; a one-time, verified model download, no
-network traffic afterwards.** The detection models are too large for the app
-download. First-run setup downloads them once – only on click, only over HTTPS,
-only from the chosen source – and checks every file against the SHA-256 in the
-signed app. Without internet, a model package from a file installs the same,
-equally checked files.
+**Redact personal data from PDFs, Word documents, Excel spreadsheets and text without uploading them.** unname is an open-source desktop app for macOS and Windows. It works offline after setup and supports German and English.
 
-The app is German-first: the UI ships in German (the reference) and English, and
-detection handles German and English documents, with numbers for Germany and
-Austria. The code and its documentation are in English.
+You choose what to hide. For example, `Please send the invoice to Alex Morgan.` can become `Please send the invoice to [Name].` To restore the name in an AI reply, use a reversible code instead.
 
-## What it does
+[Download unname](https://github.com/require-gio/unname/releases/latest) | [Deutsch – PDFs schwärzen und Dokumente anonymisieren](docs/README_GERMAN.md)
 
-- **History and drop zone** for files and whole folders, and a text mode that
-  masks live.
-- **Detection in four stages:** your name lists, deterministic recognizers,
-  semantic NER (GLiNER) and a suspicion check, plus an optional local second
-  opinion for uncertain spots.
-- **Review** with the document as it will be saved (page images, Word, Excel),
-  a few numbered questions instead of long hit lists, and a fixed rule: when in
-  doubt, mask.
-- **Saving as a commit:** a protected copy next to the original, a content-free
-  review report, and a translation table that is written only when you save.
-- **Restoring:** paste or drop an AI's answer and get the real names back, even
-  days later and with codes from all earlier entries.
-- **Fail-closed:** if the detection service is down, dropping and saving are
-  blocked; nothing is ever saved from a failed job.
+![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif)
 
-The full behavior is in [docs/spec.md](docs/spec.md).
+## Supported file formats
 
-**Status:** the local end-to-end flow is implemented. What is still open –
-signing, model hosting and three external acceptance proofs – is in
-[docs/roadmap.md](docs/roadmap.md).
+Open individual files or a whole folder. Each file can be up to 50 MB.
 
-## Quick start
+- **Documents and spreadsheets** — PDF, Word (.docx), Excel (.xlsx) and CSV.
+- **Scans and photos** — Local optical character recognition (OCR) reads text in scanned PDFs, JPEGs and PNGs.
+- **Text** — Paste an email or AI prompt, or open a plain text or Markdown file.
 
-Prerequisites: Node ≥ 20, Rust ≥ 1.77, [uv](https://docs.astral.sh/uv/), and for
-scans and photos a text recognizer (Apple Vision through the helper in
-`vision-ocr/` on the Mac, Tesseract on Windows).
+## What personal data can unname detect?
 
-```bash
-swift build -c release --package-path vision-ocr   # macOS: the Vision helper
-cd sidecar && uv sync                              # Python environment and Presidio
-cd ../app  && npm install                          # UI
-npm run tauri:dev                                  # start the app
-```
+unname looks for personally identifiable information (PII) in German and English documents, including names, postal addresses, email addresses, phone numbers, tax IDs and bank details such as IBANs. You can add your own name lists and search patterns.
 
-Then run all checks with `node scripts/check.mjs`. Details, model setup for
-development and building signed packages are in
-[docs/development.md](docs/development.md).
+Under **Settings → Document languages → Countries for numbers and IDs**, you can enable checks for Germany, Austria and the USA. For example, select **USA** to recognise US bank details on a German invoice. New installations include the USA by default. Updates keep your existing choices.
 
-## Repository map
+## Install unname on macOS or Windows
 
-```text
-/app            Tauri 2 shell (app/src-tauri, Rust) + SvelteKit 3 UI (app/src)
-/sidecar        Python 3.12, FastAPI, Presidio: detection, masking, vault, export
-/vision-ocr     Swift helper: text recognition with Apple Vision (macOS)
-/download-xpc   Swift XPC service: the only part of the Mac package that downloads
-/office-engine  Rust helper: DOCX → PDF for the optional page-faithful view
-/profiles       YAML profiles, the source of the example templates
-/master-data    customer name lists — personal data, never in the repository
-/stopwords      word lists for the stopword filter and the suspicion check
-/acceptance     machine-readable acceptance evidence (spec-11.json) and measurements
-/testdata       test corpora and reference documents
-/scripts        build, bundle, check and measurement scripts
-/docs           specification, architecture, development, detection, glossary
-/unname-logo    logo and app icons
-```
+Get the latest release from [unname.giolom.com](https://unname.giolom.com) or [GitHub Releases](https://github.com/require-gio/unname/releases/latest).
 
-## Documentation
+- **macOS 14 or later on Apple silicon** — Open the `.dmg` and drag unname into Applications.
+- **Windows 10 or 11 (x64)** — Open the file ending in `setup.exe` and follow the prompts.
 
-| Document | Contents |
-|---|---|
-| [docs/spec.md](docs/spec.md) | the behavioral contract and the acceptance criteria |
-| [docs/architecture.md](docs/architecture.md) | app ↔ shell ↔ sidecar, transport, vault, drafts, layout viewers |
-| [docs/development.md](docs/development.md) | setup, checks, test layers, building and signing |
-| [docs/releasing.md](docs/releasing.md) | the release PR, the release pipeline and the model mirror on GitHub |
-| [docs/detection.md](docs/detection.md) | the pipeline, profiles, master data, stopwords, second opinion, measuring quality |
-| [docs/acceptance.md](docs/acceptance.md) | how the criteria are proven, and the measurements |
-| [docs/roadmap.md](docs/roadmap.md) | what is still open |
-| [docs/glossary.md](docs/glossary.md) | German terms and the English names code uses for them |
-| [AGENTS.md](AGENTS.md) | conventions for language, commits and comments (for people and AI agents) |
+On first launch, choose your languages and download the detection models or install them from a local model package.
 
-## Origin and license
+## How to redact a PDF or other document
 
-This application builds on **Presidio**. The project moved from Microsoft to the
-independent organization **Data Privacy Stack**
-(`github.com/data-privacy-stack/presidio`, documentation at
-`presidio.dataprivacystack.org`). The PyPI package names `presidio-analyzer` and
-`presidio-anonymizer` are unchanged; containers now come from
-`ghcr.io/data-privacy-stack/`, and the old MCR images are deprecated. Presidio
-is licensed under the MIT license.
+1. **Add your files.** Drop a document or folder into unname.
+2. **Choose a masking method.** Use **Anonymisation** to permanently replace selected details with placeholders or dots, or remove them entirely. Use **Pseudonymisation** for reversible masking with codes or invented names.
+3. **Review the matches.** When **Review** opens, choose what to mask or keep. Select any text unname missed to mask it yourself. In a PDF, use **Redact area** to draw a rectangle over a signature or photo. This permanently removes the contents of that area from the copy.
+4. **Save a copy.** If you leave a question unanswered, unname masks the flagged text. Your original stays untouched. Choose **Open folder** to see the files you just saved.
 
-This application is too: [LICENSE](LICENSE) (MIT).
+Each save gets its own folder, for example `Exports/unname 2026-03-09/16-23-40`. With **Save to another folder …**, unname creates a new dated subfolder in the location you choose.
 
-The bundled fonts (Instrument Sans, Instrument Serif, Newsreader, JetBrains
-Mono) are licensed under the SIL Open Font License 1.1 and may be redistributed
-— a precondition for putting them into a signed installer. The license texts are
-in [THIRD_PARTY_NOTICES/fonts/](THIRD_PARTY_NOTICES/fonts/).
+**Check the finished copy before sharing it.** Automatic detection can miss details, especially in scans. Even without a name, a rare occupation and a small town together may identify someone.
+
+## How to mask personal data in AI prompts
+
+1. Switch to **Text**, choose **Pseudonymisation** and select **Codes**.
+2. Paste your prompt and check the preview. For example, `Draft a payment reminder for Alex Morgan.` might appear as `Draft a payment reminder for <<PERSON_ba903855>>.`
+3. Select **Copy** and paste the masked prompt into your AI chat.
+4. In unname, select **Translate a reply back** and paste the reply. unname replaces the code with `Alex Morgan` as long as the matching entry remains in your local translation table.
+
+## Local processing and privacy
+
+unname runs PII detection, OCR and masking on your computer. It keeps encrypted copies of imported files in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate encrypted translation table in place.
+
+If you save to a synced folder, your cloud service may upload the copy. You decide what to send to anyone else, including an AI service.
+
+## Update unname
+
+Choose **Check for updates** in the Mac window header or above **Settings** in the Windows sidebar. If a new version is available, choose **Download update**, then **Install and restart** when you’re ready. Save any unsaved text first.
+
+Under **Settings → General → App updates**, you can also turn on **Check for updates on launch**. It’s off by default. Checks contact GitHub Releases. Downloads and installation always wait for your choice.
+
+## For developers
+
+See the [developer quick start](docs/developer-quick-start.md) to run unname from source. Read [how PII detection works](docs/detection.md) to learn how unname combines Microsoft Presidio, local language models and custom rules.
+
+## License
+
+Copyright © 2026 unname contributors.
+
+You may redistribute and modify unname under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). unname comes without warranty.
+
+Each [release](https://github.com/require-gio/unname/releases) includes the source for that version and [instructions for rebuilding it](docs/releasing.md#the-version-in-the-files). Third-party components and separately distributed models retain [their own licenses](THIRD_PARTY_NOTICES/).

@@ -1,0 +1,13 @@
+[[organization|Blue Heron Water District]]
+Service Address 92 Cooper Lane   Billing Period 08/12/2026 to 09/11/2026
+CUSTOMER [[person|OKONKWO]]
+Customer Name [[person|Ngozi Okonkwo]]   Meter Number W-22871
+Previous Reading 1184   Current Reading 1201   Usage in Gallons 17,000
+Water Consumption Charge   $48.20   Sewer Service Charge   $51.10
+Storm Water Fee   $6.00   Meter Rental   $3.75
+Past Due Amount   $0.00   Late Payment Penalty   $0.00
+Total Amount Due   $109.05   Due Date October 5, 2026
+Automatic Payment Enrollment   Paperless Billing   Budget Billing Plan
+Report a Leak   Emergency Repairs 24 Hours
+Field Technician [[person|Rutherford Pell]]   Next Scheduled Reading October 12
+Please Detach and Return This Portion With Your Payment

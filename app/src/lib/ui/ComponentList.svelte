@@ -112,7 +112,7 @@
 						{#if part.status === 'done'}<Icon name="haken" size={14} strokeWidth={2.6} />
 						{:else if part.status === 'loads'}<Icon name="save" size={14} strokeWidth={2.2} />
 						{:else if part.status === 'skipped'}–
-						{:else}·{/if}
+						{:else}<span class="size-1 rounded-full bg-current"></span>{/if}
 					</span>
 				{/if}
 				<span class="flex min-w-0 flex-1 flex-col gap-0.75">

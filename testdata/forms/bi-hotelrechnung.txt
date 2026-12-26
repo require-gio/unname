@@ -1,0 +1,14 @@
+[[organization|Seehotel Traunblick]]
+Gast / Guest [[person|Seraphine Delacroix-Hume]]
+Anreise / Arrival 12.07.2026   Abreise / Departure 16.07.2026
+Zimmernummer / Room Number 214   Personenanzahl / Number of Guests 2
+Übernachtung mit Frühstück / Bed and Breakfast   4   178,00   712,00
+Ortstaxe / City Tax   4   2,50   10,00
+Minibar und Restaurant / Minibar and Restaurant   61,40
+Parkgebühr Tiefgarage / Underground Parking Fee   48,00
+Rechnungsbetrag / Total Amount   831,40   Enthaltene Umsatzsteuer / VAT Included   82,19
+Anzahlung erhalten / Deposit Received   200,00   Offener Betrag / Balance Due   631,40
+Zahlungsart Kreditkarte / Payment Method Credit Card
+Es bediente Sie / You Were Served by [[person|Valentina]]
+Empfangsleitung / Front Office Manager [[person|Ferdinand Stadlmayr]]
+Vielen Dank für Ihren Besuch / Thank You for Your Stay

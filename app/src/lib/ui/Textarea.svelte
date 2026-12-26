@@ -3,8 +3,7 @@
 	import { cn } from '#lib/utils.js';
 
 	/**
-	 * Multi-line input. `document` mode matches the Newsreader view,
-	 * `codes` uses JetBrains Mono (AI answer with code),
+	 * Multi-line input with sizes for document text and replies containing codes.
 	 * `eingebettet` removes border and rounding when placed inside a card.
 	 */
 	let {

@@ -2,7 +2,6 @@
 	import HistoryBackLink from '#lib/features/history/HistoryBackLink.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import Button from '#lib/ui/Button.svelte';
 	import FileRow from '#lib/ui/FileRow.svelte';
@@ -27,8 +26,7 @@
 	 * "Found so far" across all files, including masking, "Cancel"
 	 * and "Review" — show as soon as the first file finishes, not only at the end.
 	 *
-	 * When everything is done, the view stays as the entry overview;
-	 * "Back to overview" in the review step returns here.
+	 * After automatic navigation to review, “Back to overview” returns here.
 	 */
 	const view = entryViewModel;
 
@@ -40,7 +38,7 @@
 	const failed = $derived(
 		!running && files.length > 0 && files.every((file) => file.status !== 'review')
 	);
-	const inputs = $derived(page.state.inputs);
+	const inputs = $derived(view.inputs);
 	let breaks = $state(false);
 
 	const lines = $derived(
@@ -179,8 +177,9 @@
 					hervorgehoben={file.status === 'running'}
 				>
 					{#snippet metaContent()}
-						{file.meta.text}{#if file.meta.questions}{file.meta.text ? ' · ' : ''}<strong
-								class="font-semibold text-amber-ink-2">{file.meta.questions}</strong
+						{file.meta.text}
+						{#if file.meta.questions}
+							<strong class="ml-1.5 font-semibold text-amber-ink-2">{file.meta.questions}</strong
 							>{/if}
 					{/snippet}
 					{#snippet right()}

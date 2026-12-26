@@ -30,8 +30,8 @@ describe('disk space of draft', () => {
 				{ entry_id: 'b', bytes: 0, delete_at: null }
 			]
 		});
-		expect(entryNotice(status, 'a', t)).toBe('2 KB gespeichert · wird am 14.12.2026 gelöscht');
-		expect(entryNotice(status, 'b', t)).toBe('wird nicht automatisch gelöscht');
+		expect(entryNotice(status, 'a', t)).toEqual(['2 KB gespeichert', 'Löschung am 14.12.2026']);
+		expect(entryNotice(status, 'b', t)).toEqual(['Keine automatische Löschung']);
 		expect(entryNotice(status, 'c', t)).toBeUndefined();
 		expect(entryNotice(null, 'a', t)).toBeUndefined();
 	});

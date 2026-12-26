@@ -188,9 +188,9 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 	const count = page.getByRole('status', { name: 'Zählung' });
 	await expect(count).toContainText('3 Codes ersetzt');
 	await expect(count).toContainText('2 von hier');
-	await expect(count).toContainText('1 aus »Mietvertrag (Scan)«');
+	await expect(count).toContainText('Einer aus »Mietvertrag (Scan)«');
 	await expect(count).toContainText(
-		'1 unbekannt – nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel'
+		'Ein Code unbekannt – nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel'
 	);
 	// Show board for restore step 5.
 	await board(page, '5-restore');
@@ -246,6 +246,14 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 test('File from AI: saved, preview, open, save as, delete', async ({ context, page }) => {
 	const { capture } = await restoreHarness(context);
 	await open(page, `/entry/${HERE}`);
+	await page.evaluate(() =>
+		(window as unknown as { __EMIT__: (name: string, payload: unknown) => void }).__EMIT__(
+			'inputs://dropped',
+			{ id: 'ignored', names: ['Entwurf.docx'], skipped: 0, truncated: false }
+		)
+	);
+	await page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' }).click();
+	expect(capture.commands.some((c) => c.command === 'restore_file')).toBe(false);
 	const map = page.getByRole('region', { name: 'Antwort einer KI zurückübersetzen' });
 	await expect(map).toContainText('Oder eine Datei von der KI hierher ziehen');
 
@@ -264,10 +272,10 @@ test('File from AI: saved, preview, open, save as, delete', async ({ context, pa
 
 	const input = page.getByRole('list', { name: 'Antwort der KI' });
 	await expect(input).toContainText('Zahlungserinnerung_Entwurf.docx');
-	await expect(input).toContainText('von der KI · 24 KB · 4 Codes gefunden');
+	await expect(input).toContainText('von der KI, 24 KB, 4 Codes gefunden');
 	const fresh = output(page).getByRole('list', { name: 'Mit echten Namen' });
 	await expect(fresh).toContainText('Zahlungserinnerung_Entwurf_mit_Namen.docx');
-	await expect(fresh).toContainText('neue Datei · die Datei der KI bleibt unverändert');
+	await expect(fresh).toContainText('Neue Datei. Die Datei der KI bleibt unverändert.');
 	await expect(output(page)).toContainText('Vorschau');
 	await expect(output(page)).toContainText('Sehr geehrte Frau Hofer,');
 	await expect(page.getByRole('status', { name: 'Zählung' })).toContainText('3 Codes ersetzt');

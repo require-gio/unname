@@ -57,6 +57,14 @@ export const CATALOG: readonly Category[] = [
 			'DE_PASSPORT',
 			'DE_ID_CARD',
 			'DE_HEALTH_INSURANCE',
+			'US_SSN',
+			'US_ITIN',
+			'US_EIN',
+			'US_TIN',
+			'US_BANK_NUMBER',
+			'ABA_ROUTING_NUMBER',
+			'US_PASSPORT',
+			'US_DRIVER_LICENSE',
 			'SECRET',
 			'API_KEY',
 			'ACCESS_TOKEN',
@@ -110,7 +118,7 @@ export const CATALOG: readonly Category[] = [
 		standard: false,
 		locked: false,
 		circumstances: true,
-		types: ['LOCATION', 'DE_PLZ']
+		types: ['LOCATION', 'DE_PLZ', 'US_ZIP']
 	},
 	{
 		id: 'dates',

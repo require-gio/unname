@@ -6,14 +6,14 @@ work is in the git history. The behavior this serves is in [spec.md](spec.md).
 
 ## Release blockers
 
-Unsigned releases go through the release PR and `release.yml`
-([releasing.md](releasing.md)). These items stand between that and a signed,
-complete release.
+Releases go through the release PR and `release.yml`
+([releasing.md](releasing.md)).
 
 | Item | What is needed |
 |---|---|
-| **Signing, macOS** | An Apple Developer ID and notarization credentials (`APPLE_SIGNING_IDENTITY` plus an Apple ID or App Store Connect key). A provisioning profile with a keychain access group for the keychain work below. Until then `release.yml` builds with `node scripts/build-distribution.mjs --adhoc`: an ad hoc signed package with the real sandbox, not notarized, which opens on other Macs only after "Open Anyway". |
+| **Signing, macOS** | Verify a [signed build](releasing.md#macos-signing) with a fresh browser download and an upgrade from the previous ad hoc build. The separate keychain work below still needs a provisioning profile with a keychain access group. |
 | **Signing, Windows** | A code-signing certificate installed on the build machine, `WINDOWS_CERTIFICATE_SHA1` and an HTTPS `WINDOWS_TIMESTAMP_URL`. Until then `release.yml` builds `--unsigned` and SmartScreen asks once. |
+| **Microsoft Store** | A version from 1.0.0 on, a privacy policy URL and the first [submission](releasing.md#microsoft-store). Before that, install the package on Windows 10 and 11 and run the checks below. |
 | **Model hosting** | Hugging Face (`Giorgi-KI/unname-app`, tag `v1`) answers for every address in `app/src-tauri/models.lock.json`, model card and licenses included (status check 2026-11-21). Still to do: run "Model mirror on GitHub" (`.github/workflows/models-mirror.yml`) once to fill the GitHub release `models-v1`, then `python3 scripts/models/mirror.py check` for size, SHA-256 and redirect hosts of every address. Any later change needs a new manifest **and** new tags (`v2`, `models-v2`); `v1` stays so older app versions still load. |
 | **Trust lock** | Run the "Build bundle inputs (portable Tesseract)" workflow (`.github/workflows/bundle-inputs.yml`) once by hand and enter the resulting entries into `sidecar/packaging/bundle-inputs.lock.json`; at least `windows-x64-release`, which `release.yml` needs. Then set the repository variable `BUNDLE_INPUTS_RUN_ID` to that run. Without the lock a package cannot be built for that target; `macos-arm64` and `macos-arm64-release` (both without models) are already entered. |
 | **Self-hosted runner** | A Windows 11 x64 runner with exactly 2 logical cores and 8 GB RAM, labels `windows-11` and `minimum-hardware`, for `package-smoke.yml` and A-14. |
@@ -28,7 +28,7 @@ for each is under `external_check` in
 
 | Criterion | What is to do |
 |---|---|
-| **A-12** network capture | Start a signed package with an empty network cache and capture all non-loopback interfaces before starting (`sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1" -w run.pcapng`). Run 1: drop documents, review, save, restore an AI answer, open settings, quit. Run 2: also download a language pack. Then analyze which processes talk to which targets and file the result under `acceptance/`. |
+| **A-12** network capture | Start a signed package with an empty network cache and capture all non-loopback interfaces before starting (`sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1" -w run.pcapng`). Run 1: drop documents, review, save, restore an AI answer, open settings, quit. Run 2: also download a language pack. In runs 3 and 4, test a manual app update and an opted-in check at launch. Then analyze which processes talk to which targets and file the result under `acceptance/`. |
 | **A-14** limit device | Run `package-smoke.yml` on the runner above, then repeat the reference flow by hand (first-run setup with a real download, review a PDF, a scan and a text file, save, restore) and run `uv run --project sidecar python scripts/performance.py --output acceptance/leistung-grenzgeraet.json` there. |
 | **A-22** real corpus | At least 200 real documents per area of use, pseudonymized beforehand, imported with `scripts/quality/import_real.py` (procedure in [testdata/quality/README.md](../testdata/quality/README.md)), then measured locally with `scripts/quality/gate.py` and `scripts/second_opinion/measure.py`. Only the content-free report goes into the repository. The documents stay on the operator's device. |
 
@@ -37,8 +37,7 @@ for each is under `external_check` in
 The smoke tests imitate the shell and the system dialogs. What only a human can
 operate goes here, once on macOS and once on Windows.
 
-In the signed or installed package (the draft release of `release.yml` has
-the unsigned packages):
+In the packages from the draft release of `release.yml`:
 
 - **Package smoke with signature**, then a first-run setup with a real download
   through the download service. `lsof -nP -p <sidecar pid> -iTCP` must show no
@@ -69,10 +68,15 @@ In the running app:
   Drive, OneDrive and Dropbox.
 - **Windows**: drop onto the window, the file and folder dialogs, "Paste from
   clipboard"; Alt+N and Alt+M in the real WebView2; a scan through Tesseract;
-  saving next to the originals and into OneDrive; "Hide window in screen
+  saving into the daily export folder and into OneDrive, "Hide window in screen
   sharing" with a screenshot and a Teams share; the taskbar progress and the
   notification. `tauri build` and installing the unsigned setup.exe work (0.1.0).
-- **Saving**: next to the originals under the macOS sandbox, the fallback to the
+- **Microsoft Store package**: the button in the settings opens the Store page; a
+  first-run setup with a real download; save, "Open folder" and "Edit again" after
+  a restart; the notification; uninstall and check that
+  `%USERPROFILE%\unname\Exports` remains. Also install it next to an existing
+  installer version and check that the history is still there.
+- **Saving**: daily exports from read-only sources under the macOS sandbox, the fallback to the
   folder dialog, "Open folder", "Edit again" after a restart.
 - **Restoring**: drop an AI file, "Open" in the responsible program, "Save as …".
 - **Settings**: export and import a backup, add and refresh a name list, export
@@ -127,8 +131,9 @@ Whatever these checks find should be fixed and covered by a test.
 ## Code work
 
 - **Windows sidecar as a onedir folder**, like macOS: the onefile binary unpacks
-  itself on every start (a minute on a slow laptop) and leaves 469 MB behind
-  each time the shell ends it hard – on every restart and every quit.
+  itself on every start (17 s until it is ready on a slow laptop) and leaves
+  196 MB behind each time the shell ends it hard – on every restart and every
+  quit.
 - **Windows clipboard**: restored text goes to the plain clipboard there, so
   Clipboard History (Win+V) and cloud sync keep the real names; mark it as
   excluded from both and clear it after 120 s as on the Mac.
@@ -143,8 +148,8 @@ Whatever these checks find should be fixed and covered by a test.
   `package-smoke.yml`, `bundle-inputs.yml`) from the PyTorch snapshot to the ONNX
   folder, checked against `models.lock.json`; and run the recall gate with the
   real model in CI.
-- **More countries**: CH, UK, US, with recognizers, negative tests, field names
-  and phone regions.
+- **More countries**. Add recognizers, negative tests, field names and phone
+  regions for CH and UK.
 - **Cleanup without behavior change**: remove the remaining profile helpers of
   the old UI (`Profile.apply_defaults`, `assert_export_allowed`, `validate_mode`)
   with their tests, and move the Starlette constants

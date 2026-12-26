@@ -91,7 +91,7 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	const settings = dialog(page);
 	await expect(settings).toBeVisible();
 	await expect(settings.getByRole('heading', { name: 'Allgemein', level: 2 })).toBeVisible();
-	await expect(settings.getByText('Änderungen gelten sofort.')).toBeVisible();
+	await expect(settings.getByRole('button', { name: 'Über unname' })).toBeVisible();
 	// The address stays; the dialog is attached to history.
 	await expect(page).toHaveURL(`${APP_ORIGIN}/`);
 
@@ -102,6 +102,7 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Masking', exact: true })).toBeVisible();
 	// English UI is fully functional, including the home page behind the dialog.
+	await expect(page.getByRole('heading', { name: 'Masking: Pseudonymisation' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Adjust masking' })).toBeVisible();
 	const puts = capture.requests.filter((a) => a.path === '/settings' && a.method === 'PUT');
 	expect(puts.map((a) => a.body)).toEqual([
@@ -120,6 +121,101 @@ test('General: language and appearance apply immediately, "restore" closes', asy
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('About explains both methods and fits the smallest app window in both languages', async ({
+	context,
+	page
+}) => {
+	await page.setViewportSize({ width: 960, height: 640 });
+	const { capture } = await harness(context, {
+		updates(command) {
+			if (command === 'update_info') return { platform: 'macos', version: '0.9.0' };
+		}
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const settings = page.getByRole('dialog');
+	for (const german of [true, false]) {
+		const title = german ? 'Über unname' : 'About unname';
+		const button = settings.getByRole('button', { name: title });
+		await button.click();
+		await expect(button).toHaveAttribute('aria-current', 'page');
+		await expect(settings.getByRole('heading', { name: title, level: 2 })).toBeVisible();
+		const article = settings.getByRole('article');
+		await expect(article.getByRole('heading').first()).toBeInViewport();
+		await expect(article).toContainText('PII');
+		const figure = article.getByRole('figure');
+		await expect(figure).toContainText(
+			german ? 'Petra Lang wohnt in Graz.' : 'Petra Lang lives in Graz.'
+		);
+		await expect(figure).toContainText(
+			german ? '[Name] wohnt in [Ort].' : '[Name] lives in [Place].'
+		);
+		await expect(article).toContainText(
+			german ? 'Sie sind dafür verantwortlich' : 'You are responsible'
+		);
+		await article.getByText(german ? 'Technische Details' : 'Technical details').click();
+		await expect(article.getByText(/urchade\/gliner_multi_pii-v1/)).toBeVisible();
+		await expect(article).toContainText('AGPL-3.0-only');
+		await article
+			.getByText(german ? 'Lizenztext lesen (Englisch)' : 'Read the full license')
+			.click();
+		await expect(article.locator('pre')).toContainText('GNU AFFERO GENERAL PUBLIC LICENSE');
+		await expect(article.locator('pre')).toContainText('END OF TERMS AND CONDITIONS');
+		await article.getByRole('button', { name: /0\.9\.0.*GitHub/ }).click();
+		await expect
+			.poll(() => capture.commands.filter(({ command }) => command === 'open_releases'))
+			.toHaveLength(german ? 1 : 2);
+		expect(capture.commands.findLast(({ command }) => command === 'open_releases')?.args).toEqual({
+			installed: true
+		});
+		expect(
+			await article.evaluate(
+				(node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth
+			)
+		).toBe(true);
+		if (german) {
+			await settings.getByRole('button', { name: 'Allgemein' }).click();
+			await settings.getByRole('radio', { name: /English/ }).click();
+		}
+	}
+});
+
+test('Settings examples follow the app language', async ({ context, page }) => {
+	await harness(context, {
+		sidecar: (method, path) => {
+			if (path === '/lists') return LISTEN;
+			if (path === '/templates') return TEMPLATES;
+			if (path === '/terms') return { terms: [] };
+			if (path === '/patterns') return { patterns: [] };
+			if (path === '/patterns/test') return { offset_encoding: 'utf-16', hits: [], count: 0 };
+			return undefined;
+		}
+	});
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const settings = page.getByRole('dialog');
+	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
+	await expect(settings.getByLabel('Ausprobieren')).toHaveValue(
+		'Schaden SCH-2026-00417 zur Polizze POL-4471920, besprochen im Projekt Falke.'
+	);
+	await settings.getByRole('button', { name: 'Allgemein' }).click();
+	await settings.getByRole('radio', { name: /English/ }).click();
+	await settings.getByRole('button', { name: 'Masking', exact: true }).click();
+	await expect(
+		settings.getByText('Ms Sabine Hofer from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await expect(
+		settings.getByText('Ms <<PERSON_ba903855>> from Vienna paid Gruber Timber on 3 April 2026.')
+	).toBeVisible();
+	await settings.getByRole('button', { name: /Names & terms/ }).click();
+	const field = settings.getByLabel('Try it out');
+	const example = 'We reviewed claim SCH-2026-00417 under policy POL-4471920 for Project Falcon.';
+	await expect(field).toHaveValue(example);
+	await expect(settings.getByText(example)).toBeVisible();
+	await field.fill('A new claim for Project Falcon.');
+	await expect(settings.getByText('A new claim for Project Falcon.')).toBeVisible();
+});
+
 test('Masking: default with example sentence, also from home popover', async ({
 	context,
 	page
@@ -135,7 +231,7 @@ test('Masking: default with example sentence, also from home popover', async ({
 	await expect(settings.getByText('<<PERSON_ba903855>>', { exact: true })).toHaveCount(2);
 	await expect(settings.getByRole('radio', { name: /Schwärzen/ })).toHaveCount(0);
 
-	await settings.getByRole('radio', { name: /Irreversibel/ }).click();
+	await settings.getByRole('radio', { name: /Anonymisierung/ }).click();
 	// In the example sentence and with the replacement style “Placeholder”.
 	await expect(settings.getByText('[Name]', { exact: true })).toHaveCount(2);
 	await expect
@@ -212,10 +308,14 @@ test('Document languages: per paragraph, languages, load language pack, countrie
 		settings.getByRole('switch', { name: 'Dokumente auf Deutsch prüfen' })
 	).toBeDisabled();
 
-	// Countries: disable Austria, keep Germany as last.
-	await expect(settings.getByText('Schweiz · folgt')).toBeVisible();
+	// US formats can be selected independently of the English language pack.
+	await expect(settings.getByText('Schweiz (folgt)')).toBeVisible();
+	await settings.getByRole('button', { name: 'USA', exact: true }).click();
+	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE', 'AT'] } });
 	await settings.getByRole('button', { name: 'Österreich' }).click();
 	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE'] } });
+	await settings.getByRole('button', { name: 'USA', exact: true }).click();
+	await expect.poll(puts).toContainEqual({ document_languages: { countries: ['DE', 'US'] } });
 
 	await settings
 		.getByRole('switch', {
@@ -449,7 +549,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	).toBeVisible();
 	await settings.getByRole('button', { name: /Namen & Begriffe/ }).click();
 
-	await expect(settings.getByText('Personen · kunden.csv')).toBeVisible();
+	await expect(settings.getByText('kunden.csv')).toBeVisible();
 	await expect(settings.getByText('1.284 Namen', { exact: false })).toBeVisible();
 	await expect(settings.getByText('bitte aktualisieren')).toBeVisible();
 
@@ -461,7 +561,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 	});
 
 	await expect(settings.getByText('wird zu [Kundennummer]')).toBeVisible();
-	await expect(settings.getByText('1 Treffer – so würde der Satz maskiert.')).toBeVisible();
+	await expect(settings.getByText('Ein Treffer – so würde der Satz maskiert.')).toBeVisible();
 
 	await settings.getByRole('button', { name: 'Muster hinzufügen' }).click();
 	await settings.getByLabel('Name', { exact: true }).fill('Alles');
@@ -474,7 +574,7 @@ test('Names & Terms: lists, terms, patterns with try, template', async ({ contex
 
 	await settings.getByLabel('Vorlage').selectOption({ label: 'Versicherung (Beispiel)' });
 	const followUp = page.getByRole('alertdialog', { name: 'Vorlage wählen?' });
-	await expect(followUp).toContainText('1 eigener Begriff wird ersetzt.');
+	await expect(followUp).toContainText('Ein eigener Begriff wird ersetzt.');
 	await followUp.getByRole('button', { name: 'Vorlage wählen' }).click();
 	await expect(settings.getByText('Schadennummer')).toBeVisible();
 	expect(capture.requests.some((a) => a.path === '/templates/beispiel-versicherung/apply')).toBe(
@@ -489,12 +589,12 @@ test('Technical: empty diagnostic report, developer mode', async ({ context, pag
 	const settings = dialog(page);
 	await settings.getByRole('button', { name: 'Technik' }).click();
 
-	await expect(settings.getByText('bereit · nur auf diesem Gerät')).toBeVisible();
+	await expect(settings.getByText('Auf diesem Gerät bereit')).toBeVisible();
 	await settings.getByRole('button', { name: 'Diagnosebericht kopieren' }).click();
 	await expect(page.getByText(/Diagnosebericht kopiert/)).toBeVisible();
 	const report = String(lastCopy(capture)?.text);
 	expect(lastCopy(capture)?.kind).toBe('plain');
-	expect(report).toContain('unname · Diagnosebericht');
+	expect(report).toContain('Diagnosebericht für unname');
 	expect(report).toContain('Neustarts: 0');
 
 	await settings.getByRole('button', { name: 'Entwicklermodus' }).click();
@@ -532,7 +632,8 @@ test('Board "settings": each section accessible and matches reference, light and
 		['Verlauf', 'history'],
 		['Übersetzungstabelle', 'table'],
 		['Modelle & Speicher', 'models'],
-		['Technik', 'technical']
+		['Technik', 'technical'],
+		['Über unname', 'about']
 	] as const) {
 		// A section may show a notice ("A list is older than one week").
 		const start = new RegExp(`^${section.replace(/[()]/g, '\\$&')}`);

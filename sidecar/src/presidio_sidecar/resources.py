@@ -797,7 +797,11 @@ def _validate_required_layout(root: Path, manifest_paths: set[str], platform: st
     required_files = {
         f"stopwords/{filename}"
         for language in packs()
-        for filename in (language.business_terms_file, language.sentence_starters_file)
+        for filename in (
+            language.business_terms_file,
+            language.sentence_starters_file,
+            language.label_words_file,
+        )
     }
     required_files.add(_required_ocr_executable(platform))
     missing = sorted(

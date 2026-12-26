@@ -88,13 +88,13 @@
 	{:else}
 		<div class="flex items-center gap-4 rounded-lg border border-line px-5 py-4">
 			<span class="font-serif text-display-lg leading-none tabular-nums"
-				>{status.mapping_count}</span
+				>{t('settings.table.mappingCount', { n: status.mapping_count })}</span
 			>
 			<span class="flex flex-col">
 				<span class="font-semibold">
 					{t('settings.table.mappings', {
 						n: status.mapping_count,
-						entries: status.entry_count ?? 0
+						entries: t('settings.table.entries', { n: status.entry_count ?? 0 })
 					})}
 				</span>
 				<span class="text-label text-muted">

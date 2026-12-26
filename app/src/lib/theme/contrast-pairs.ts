@@ -98,6 +98,7 @@ export const CONTRAST_PAIRS: readonly ContrastPaar[] = [
 	// Graphics: separators, disabled elements, switches and bars.
 	...grafik('faint', ...NEUTRAL_AREAS.filter((area) => area !== 'chip')),
 	...grafik('accent', 'surface', 'bg'),
+	...grafik('segment-active', 'surface', 'paper', 'tint-3', 'tint-4', 'amber-2'),
 
 	// Highlights on the page image: paper stays light.
 	...grafik('accent', 'paper'),

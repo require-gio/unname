@@ -24,9 +24,6 @@ from . import __version__
 #: Presidio version is the first question.
 TRACKED_PACKAGES = (
     "presidio-analyzer",
-    "presidio-anonymizer",
-    "presidio-structured",
-    "presidio-image-redactor",
     "fastapi",
     "uvicorn",
     "pymupdf",

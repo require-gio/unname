@@ -1,0 +1,19 @@
+Betriebskostenabrechnung für das Kalenderjahr 2025
+Hausverwaltung [[organization|Immobilien Sonnleitner]]
+Mieter [[person|Familie Rautenberg]]   Wohnung Top 12   Nutzfläche 71,20 m²
+Abrechnungszeitraum 01.01.2025 bis 31.12.2025   Verteilerschlüssel Nutzfläche
+Kostenart   Gesamtkosten   Ihr Anteil
+Grundsteuer   2.810,00   114,20
+Müllabfuhr   3.940,15   160,11
+Kaltwasser und Abwasser   6.018,90   244,60
+Allgemeinstrom   1.120,44   45,53
+Hausreinigung   4.200,00   170,68
+Gartenpflege   980,00   39,83
+Gebäudeversicherung   5.310,00   215,79
+Aufzug Wartung   1.890,00   76,81
+Summe Betriebskosten   1.067,55
+Geleistete Vorauszahlungen   1.140,00
+Guthaben   72,45
+Belegeinsicht nach Terminvereinbarung bei Objektbetreuerin [[person|Philomena Kastl]]
+Widerspruchsfrist zwölf Monate
+Hausbesorger [[person|Zoran Petrić]]   Notdienst Heizung 0732 55 09 31

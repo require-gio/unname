@@ -8,7 +8,7 @@
 	 *
 	 * With `anchor` it floats next to the element and follows scrolling;
 	 * without it stays fixed – as shown on the components page.
-	 * It does not accept clicks: it explains, it does not act.
+	 * Keep the hint above the page so clicking it cannot activate a covered control.
 	 */
 	let {
 		number,
@@ -71,7 +71,7 @@
 	{id}
 	role="note"
 	class={cn(
-		'pointer-events-none z-40 flex w-max max-w-[270px] items-start gap-2.5 rounded-md bg-accent px-3.5 py-3 font-sans text-label leading-snug font-medium text-on-accent shadow-coach',
+		'z-40 flex w-max max-w-[270px] items-start gap-2.5 rounded-md bg-accent px-3.5 py-3 font-sans text-label leading-snug font-medium text-on-accent shadow-coach',
 		anchor ? 'fixed top-0 left-0' : 'relative',
 		className
 	)}

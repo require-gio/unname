@@ -37,7 +37,9 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from .busy_files import retry_while_busy
 from .masking import MaskingSpec, ResultLabel
+from .redactions import RedactionArea
 from .registry_crypto import load_or_create_registry_key
 
 FORMAT_HEADER: Final = b"UNNAME-ENTRIES\x01"
@@ -94,6 +96,8 @@ class FileOutput(_Model):
     format: str | None = None
     sha256: str | None = None
     size_bytes: int = Field(default=0, ge=0)
+    #: The copy is text, because it was not possible to save it in its own format.
+    saved_as_text: bool = False
     #: A picture or scan was saved as text: "Text from the image".
     from_scan: bool = False
     #: … because the OCR could not read back a drawn-in code.
@@ -101,10 +105,16 @@ class FileOutput(_Model):
     #: Scan-PDF, saved as PDF: overpainted, codes as text, invisible text layer from the
     #: OCR.
     scan_text_layer: bool = False
+    #: Pages of a PDF that became pictures, because their text could not be edited
+    #: without damage.
+    picture_pages: int = Field(default=0, ge=0)
+    #: Codes in a picture that became black bars, because the OCR could not read them back.
+    blackened_codes: int = Field(default=0, ge=0)
     label: ResultLabel | None = None
     contains_surrogates: bool = False
     protection_level: int = Field(default=1, ge=1, le=3)
     masked: int = Field(default=0, ge=0)
+    redacted_areas: int = Field(default=0, ge=0)
     masked_by_category: dict[str, int] = Field(default_factory=dict)
     masked_by_entity: dict[str, int] = Field(default_factory=dict)
     #: Decisions by source (spec §4): user, AI suggestion and open questions that
@@ -168,6 +178,7 @@ class ManualState(_Model):
 
 
 class FileReview(_Model):
+    redactions: tuple[RedactionArea, ...] = ()
     decisions: tuple[DecisionState, ...] = ()
     manual: tuple[ManualState, ...] = ()
 
@@ -291,9 +302,9 @@ def _draft_content(entry: Entry) -> tuple[Any, ...]:
     """
 
     review = {
-        file_id: (frozenset(value.decisions), frozenset(value.manual))
+        file_id: (frozenset(value.decisions), frozenset(value.manual), frozenset(value.redactions))
         for file_id, value in entry.review.items()
-        if value.decisions or value.manual
+        if value.decisions or value.manual or value.redactions
     }
     return entry.masking, review, tuple(item.id for item in entry.files)
 
@@ -607,7 +618,7 @@ def _with_references(entries: dict[str, Entry], generate: Callable[[int], str]) 
 
 def _read_private(path: Path) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    descriptor = retry_while_busy(lambda: os.open(path, flags))
     try:
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
             return stream.read()
@@ -632,7 +643,7 @@ def _atomic_private_write(path: Path, payload: bytes) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        retry_while_busy(lambda: os.replace(temporary, path))
         temporary = None
     except OSError as error:
         raise EntryError("Der Verlauf konnte nicht gespeichert werden.") from error

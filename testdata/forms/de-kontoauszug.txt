@@ -1,0 +1,22 @@
+[[organization|Nordlicht Sparbank eG]]
+Filiale [[location|Lüneburg]]   Am Sande 14   21335 [[location|Lüneburg]]
+
+Kontoauszug Nr. 9/2026   Blatt 1 von 2
+Kontoinhaber [[person|Henrike Osterkamp]]
+Kontonummer 4471 0083   Bankleitzahl 240 500 00
+Kontobezeichnung Girokonto Komfort
+Buchungstag   Wertstellung   Verwendungszweck   Soll   Haben
+Alter Kontostand vom 31.08.2026   1.204,17
+01.09.   01.09.   Dauerauftrag Miete [[person|Tjark Behnsen]]   780,00
+03.09.   03.09.   SEPA Lastschrift Stadtwerke Abschlag Strom   64,00
+05.09.   05.09.   Kartenzahlung [[organization|Bäckerei Wiebusch]]   12,40
+09.09.   09.09.   Gutschrift Gehalt September   2.310,55
+Auftraggeber [[organization|Reederei Hansen & Lütje]]
+12.09.   12.09.   Bargeldauszahlung Geldautomat   100,00
+Summe Soll   956,40   Summe Haben   2.310,55
+Neuer Kontostand   2.558,32
+Eingeräumte Kontoüberziehung   Sollzinssatz   10,25 % p. a.
+Verfügbarer Betrag   4.558,32
+Ihre Beraterin [[person|Wiebke Clausen]]   Durchwahl 04131 55 01 22
+Bitte beachten Sie die Rückseite. Einwendungen gegen den Rechnungsabschluss
+Zuständige Aufsichtsbehörde   Bundesanstalt für Finanzdienstleistungsaufsicht

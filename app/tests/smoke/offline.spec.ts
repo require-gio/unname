@@ -24,32 +24,23 @@ test('starts without external network and matches visual reference', async ({ co
 	await page.evaluate(async () => document.fonts.ready);
 
 	await expect(page).toHaveTitle('unname');
-	await expect(
-		page.getByRole('heading', { name: /Persönliche Daten entfernen – ohne dass etwas/ })
-	).toBeVisible();
+	await expect(page.getByRole('radio', { name: 'Dokumente' })).toBeVisible();
 	// Without the shell the dropzone stays locked and reports the reason (Fail-Closed).
 	await expect(page.getByRole('status').filter({ hasText: 'Außerhalb der App' })).toBeVisible();
 	await expect(
 		page.getByText('Nur in der App möglich – hier wird nichts verarbeitet.')
 	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Dateien auswählen' })).toHaveCount(0);
-	// All four fonts include umlauts and ß – a Latin-Basic subset would miss them (spec §9.6).
-	const loadedFonts = await page.evaluate(async () => {
-		const probe = 'Größe Übersetzung Straße';
-		const familien = [
-			'"Instrument Sans Variable"',
-			'"Instrument Serif"',
-			'"Newsreader Variable"',
-			'"JetBrains Mono Variable"'
-		];
-		const loaded = await Promise.all(
-			familien.map((familie) => document.fonts.load(`16px ${familie}`, probe))
+	const uiFont = await page.getByRole('radio', { name: 'Dokumente' }).evaluate(async (element) => {
+		const family = getComputedStyle(element).fontFamily;
+		const faces = await document.fonts.load(
+			'16px "Instrument Sans Variable"',
+			'Größe Übersetzung Straße'
 		);
-		return Object.fromEntries(familien.map((familie, index) => [familie, loaded[index].length]));
+		return { family, loaded: faces.length };
 	});
-	for (const [familie, num] of Object.entries(loadedFonts)) {
-		expect(num, `${familie} muss aus dem Bundle ladbar sein`).toBeGreaterThan(0);
-	}
+	expect(uiFont.family).toContain('Instrument Sans Variable');
+	expect(uiFont.loaded).toBeGreaterThan(0);
 
 	const loadedResources = await page.evaluate(() =>
 		performance

@@ -6,7 +6,6 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
 	import { coachmark } from '#lib/ui/coachmark.svelte.js';
-	import { returnPath } from '#lib/saved/saved.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
@@ -21,6 +20,8 @@
 	} from '#lib/history/history.js';
 	import { historyHref } from '#lib/history/links.js';
 	import type { IconName } from '#lib/ui/icons.js';
+	import { updates } from '#lib/state/updates.svelte.js';
+	import UpdateButton from './UpdateButton.svelte';
 	import RecentEntries from './RecentEntries.svelte';
 
 	/**
@@ -34,6 +35,8 @@
 
 	const onStart = $derived(page.route.id === '/(app)');
 	const activeEntry = $derived(page.params.id);
+
+	const updateButton = $derived(updates.info?.platform === 'windows' && !updates.fromStore);
 
 	const onHistory = $derived(page.route.id === '/(app)/history');
 	const currentSection = $derived(onHistory ? parseScope(page.url.searchParams.get('view')) : null);
@@ -72,22 +75,19 @@
 
 	const retention = $derived(settings.historyRetention);
 	/** The note number follows the view markers. */
-	// The note uses the mockup numbers: Start and
-	// Restore 2, Review 4, Saved with Restore 3 (preceded by the card notes).
-	const savedWithReturnPath = $derived(
+	const saved = $derived(
 		page.route.id === '/(app)/entry/[id]' &&
 			entryViewModel.entry?.kind === 'documents' &&
-			entryViewModel.entry.status === 'saved' &&
-			returnPath(entryViewModel.entry) === 'restore'
+			entryViewModel.entry.status === 'saved'
+			? entryViewModel.entry
+			: null
 	);
 	const number = $derived(
-		onStart || page.route.id === '/(app)/entry/[id]/restore'
+		page.route.id === '/(app)/entry/[id]/restore'
 			? 2
-			: page.route.id === '/(app)/entry/[id]/review'
+			: onStart || page.route.id === '/(app)/entry/[id]/review' || saved
 				? 4
-				: savedWithReturnPath
-					? 3
-					: 1
+				: 1
 	);
 </script>
 
@@ -98,12 +98,14 @@
 	>
 		<div class="flex items-center justify-between gap-2 pt-0.5 pr-0.5 pb-2.5 pl-2">
 			<Logo variant="full" size={28} dekorativ={false} />
-			<IconButton
-				label={t('sidebar.collapse')}
-				icon="sidebar"
-				size="sm"
-				onclick={() => ui.toggleSidebar()}
-			/>
+			{#if updates.info?.platform !== 'macos'}
+				<IconButton
+					label={t('sidebar.collapse')}
+					icon="sidebar"
+					size="sm"
+					onclick={() => ui.toggleSidebar()}
+				/>
+			{/if}
 		</div>
 		<a
 			href={resolve('/(app)')}
@@ -126,7 +128,7 @@
 					retention === null ? 'help.history.never' : 'help.history.retention',
 					{
 						page: 'right',
-						values: retention === null ? undefined : { days: retention }
+						values: retention === null ? undefined : { n: retention }
 					}
 				)}
 			>
@@ -156,6 +158,7 @@
 			<RecentEntries rows={last} active={activeEntry} status={lastState} />
 		</div>
 		<div class="border-t border-line pt-2">
+			{#if updateButton}<UpdateButton placement="sidebar" />{/if}
 			<button
 				type="button"
 				aria-haspopup="dialog"
@@ -172,7 +175,11 @@
 		class="flex w-15 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-side py-3"
 	>
 		<Logo size={28} class="mb-1.5" />
-		<IconButton label={t('sidebar.expand')} icon="sidebar" onclick={() => ui.toggleSidebar()} />
+		{#if updates.info?.platform !== 'macos'}<IconButton
+				label={t('sidebar.expand')}
+				icon="sidebar"
+				onclick={() => ui.toggleSidebar()}
+			/>{/if}
 		<IconButton
 			href={resolve('/(app)')}
 			label={t('sidebar.new')}
@@ -192,6 +199,7 @@
 			{/each}
 		</nav>
 		<span class="flex-1"></span>
+		{#if updateButton}<UpdateButton placement="compact" />{/if}
 		<IconButton
 			label={t('sidebar.settings')}
 			icon="settings"

@@ -1,0 +1,12 @@
+Request for Taxpayer Information and Certification
+Name as Shown on Your Income Tax Return [[person|Evangeline Prudhomme]]
+Business Name if Different From Above [[organization|Prudhomme Letterpress]]
+Federal Tax Classification   Individual Sole Proprietor   Limited Liability Company
+Exempt Payee Code   Exemption From Reporting Code
+Mailing Address 7 Harbor Court   City State and Zip Code [[location|Biloxi]]
+List Account Numbers Here Optional   Requester Name and Address
+Taxpayer Identification Number   Employer Identification Number
+Under Penalties of Perjury   Certification Instructions
+Signature of Taxpayer [[person|Evangeline Prudhomme]]   Date Signed 01/14/2026
+Preparer [[person|Leopold Vanterpool]]   Preparer Firm Name [[organization|Vanterpool Accounting]]
+Backup Withholding   Foreign Account Reporting

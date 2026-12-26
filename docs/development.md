@@ -4,9 +4,11 @@ How to set up, run, test and package unname. For what the app does, see
 [spec.md](spec.md); for how it is built, [architecture.md](architecture.md).
 Conventions for language, commits and comments are in [AGENTS.md](../AGENTS.md).
 
+For a short walkthrough, see the [developer quick start](developer-quick-start.md).
+
 ## Prerequisites
 
-- Node ≥ 20 and Rust ≥ 1.77
+- Node ≥ 22.17 and Rust ≥ 1.77.2
 - [uv](https://docs.astral.sh/uv/) for the Python environment
 - Text recognition for scans and photos:
   - **macOS:** Apple Vision through the helper in [vision-ocr/](../vision-ocr)
@@ -78,8 +80,9 @@ The package contains no models. The shell downloads them during first-run setup
 - **Download:** `reqwest` with `rustls` only in `models.rs`, only HTTPS, only to
   the hosts of the source (also on redirects), resumable, size and SHA-256 per
   file. A deviating file is discarded; a component is installed only once it is
-  fully verified, by atomic rename. The HTTP client lives only as long as the
-  download.
+  fully verified, by atomic rename. The download stays until then, so a failed
+  installation does not cost a second one. The HTTP client lives only as long as
+  the download.
 - **Gate:** until name detection and a language pack are ready, the sidecar
   reports `setup_required` and the shell keeps `can_upload` blocked. While the
   sidecar still starts, a release build reports `setup_required` from the
@@ -154,6 +157,12 @@ The test layers:
 | Detection quality gate | `testdata/quality`, `scripts/quality` | part of `check.mjs`; see [testdata/quality/README.md](../testdata/quality/README.md) |
 | Acceptance manifest | `acceptance/spec-11.json` | `sidecar/tests/test_acceptance_manifest.py`; see [acceptance.md](acceptance.md) |
 
+On Windows the sidecar tests that need something only macOS or Linux has (POSIX file
+modes, Unix sockets, a script with a shebang, Apple Vision) are skipped and say so; all
+others have to pass there, too. The tests for Windows file permissions and for files that
+another program has locked run only on Windows. `quality-gate.yml` runs the sidecar and the
+shell tests there, so a pull request covers them even if you work on a Mac.
+
 `npm run test:smoke:update` regenerates the reference images; renaming a test
 should rename its PNGs with `git mv` instead.
 
@@ -166,7 +175,8 @@ API types are generated: `node scripts/api-types.mjs` writes
 `node scripts/reset-state.mjs --yes` deletes app data, caches, logs and WebView
 data of the app – under the new identifier `org.unname.desktop` and the old
 `org.presidio-ui.desktop`. Without `--yes` it only shows what would be deleted.
-History, translation table and key are lost. Use it to test first-run setup.
+History, translation table and key are lost. The daily export folders are kept.
+Use it to test first-run setup.
 
 ### Measurements
 
@@ -258,18 +268,20 @@ signed package with the real sandbox.
 
 - `build-guard.yml` – builds with the guard against external assets.
 - `quality-gate.yml` – the detection quality gate, the full sidecar suite with
-  Ruff, and the Rust suite with `fmt` and warning-free Clippy.
+  Ruff, and the Rust suite with `fmt` and warning-free Clippy. Both suites also run
+  on Windows, there without Ruff, `fmt` and Clippy.
 - `bundle-inputs.yml` – builds the portable Tesseract and the bundle inputs (by
   hand), and publishes the Windows Tesseract as the release
   `bundle-inputs-<run id>` for `release.yml`.
 - `release-pr.yml` and `release.yml` – the release PR from main into `release`
-  and the pipeline its merge starts: version from the PR label, ad hoc signed
-  DMG and unsigned Windows installers, built and started on hosted runners, then
-  tag and draft release. See [releasing.md](releasing.md).
+  and the pipeline its merge starts. Hosted runners build and test a Developer
+  ID signed, notarized Mac app and DMG and unsigned Windows installers. The
+  pipeline then tags the version and creates a draft release. See
+  [releasing.md](releasing.md#macos-signing) for credentials and dry runs.
 - `models-mirror.yml` – fills the GitHub release `models-v1` that
   `models.lock.json` lists as the second model source (by hand).
-- `package-smoke.yml` – builds and starts the actual packages, by hand, and
-  keeps the signed and notarized release path. The Windows 11
+- `package-smoke.yml` – builds and starts the actual packages by hand with
+  bundled models and optional signing on both platforms. The Windows 11
   acceptance runs only on a self-hosted x64 runner with the labels `windows-11`
   and `minimum-hardware` and checks exactly two logical cores and 8 GB RAM there.
   Large, pinned bundle inputs are provided as separate GitHub artifacts through
@@ -293,24 +305,30 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Watchdog: process end **and** hung process | [sidecar.rs](../app/src-tauri/src/sidecar.rs) | by hand (see [roadmap.md](roadmap.md)) |
 | Failure ⇒ no findings before the end, no partial result saved | [jobs.py](../sidecar/src/presidio_sidecar/jobs.py), [saving.rs](../app/src-tauri/src/saving.rs) | `test_jobs.py`, `test_analyze_api.py`, `review.spec.ts` |
 | Dropping, saving and copying blocked without the sidecar; reading stays | [sidecar.rs](../app/src-tauri/src/sidecar.rs), [gate.svelte.ts](../app/src/lib/sidecar/gate.svelte.ts) | `cargo test`, `gate.spec.ts`, `review.spec.ts` |
+| What the review shows masked can be saved: a copy that fails its check is written in a safer way, and one that does not pass is never saved | [protected_pdf.py](../sidecar/src/presidio_sidecar/protected_pdf.py), [saving.py](../sidecar/src/presidio_sidecar/saving.py) | `test_protected_pdf.py`, `test_save_fallbacks.py`, `test_office_findings.py` |
+| Hidden text stays in a copy only if the document contains it as well, and is masked in the same way; the check of the saved file reads it, too | [hidden_text.py](../sidecar/src/presidio_sidecar/hidden_text.py), [pdf_hidden.py](../sidecar/src/presidio_sidecar/pdf_hidden.py), [pdf_unseen.py](../sidecar/src/presidio_sidecar/pdf_unseen.py), [docx_hidden.py](../sidecar/src/presidio_sidecar/docx_hidden.py), [xlsx_hidden.py](../sidecar/src/presidio_sidecar/xlsx_hidden.py) | `test_hidden_text.py`, `test_pdf_hidden.py`, `test_pdf_unseen.py`, `test_docx_hidden.py`, `test_xlsx_hidden.py` |
+| The review shows the whole text of the paragraphs in a Word file, also in fields and formulas; a file with content that it cannot show is refused on import | [docx_units.py](../sidecar/src/presidio_sidecar/extraction/docx_units.py), [extractor.py](../sidecar/src/presidio_sidecar/extraction/extractor.py) | `test_docx_text.py`, `test_extraction.py` |
 | Diagnostics report from both sources | [diagnostics.rs](../app/src-tauri/src/diagnostics.rs), [diagnostics.py](../sidecar/src/presidio_sidecar/diagnostics.py) | `tests/test_handshake.py` |
 | The CSP forbids external fonts and foreign targets | [tauri.conf.json](../app/src-tauri/tauri.conf.json) | — |
 | The build fails on an external resource | [scripts/check-no-external-assets.mjs](../scripts/check-no-external-assets.mjs) | part of `npm run build:guarded` |
 | Every bundled font is licensed byte for byte | [THIRD_PARTY_NOTICES/fonts/manifest.json](../THIRD_PARTY_NOTICES/fonts/manifest.json) | `npm run test:smoke` |
 | The frozen sidecar uses only manifested local models and OCR data | [resources.py](../sidecar/src/presidio_sidecar/resources.py) | `test_bundle_resources.py`, `test_packaging_assets.py` |
 | Models come only on click, only over HTTPS from the hosts of the chosen source; every file is checked against the SHA-256 in the signed app and a deviating one discarded; without name detection and a language, dropping stays blocked | [models.rs](../app/src-tauri/src/models.rs), [models.lock.json](../app/src-tauri/models.lock.json), [sidecar.rs](../app/src-tauri/src/sidecar.rs), [resources.py](../sidecar/src/presidio_sidecar/resources.py) | `cargo test`, `test_models.py`, `test_model_manifest.py`, `setup.spec.ts` |
-| Saving is collision-free next to the originals, with a security scope on macOS; job data stays out of backups | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
+| Saving uses a daily local export folder or a chosen directory and never overwrites a copy. Job data stays out of backups. | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
 | A recall regression gate per starter profile and master data condition | [quality-gate.yml](../.github/workflows/quality-gate.yml), [gate.py](../scripts/quality/gate.py) | `node scripts/check.mjs` |
 | History entries carry a random, immutable short reference; migrating the history schema neither extends a retention period nor writes non-atomically | [entries.py](../sidecar/src/presidio_sidecar/entries.py) | `test_entry_references.py`, `test_api_v2.py`, `history.spec.ts` |
+| A file that another program has open for a moment does not make saving or installing a model fail on Windows | [busy_files.py](../sidecar/src/presidio_sidecar/busy_files.py), [busy_files.rs](../app/src-tauri/src/busy_files.rs) | `test_busy_files.py`, `test_jobs.py`, `test_drafts.py`, `cargo test` on Windows |
 | Acceptance criteria are traceable to concrete tests; manifest, tests and specification stay identical | [spec-11.json](../acceptance/spec-11.json) | `test_acceptance_manifest.py` |
 | Text reaches 4.5:1 in light and dark; axe (WCAG 2.1 AA) with no findings on every board; focus order follows the picture | [tokens.css](../app/src/lib/styles/tokens.css), [ReviewView.svelte](../app/src/lib/features/review/ReviewView.svelte) | `contrast.spec.ts`, `npm run test:smoke` |
 | Person and company master data stay separate and encrypted | [registry.py](../sidecar/src/presidio_sidecar/registry.py) | `test_registry.py`, `test_registry_crypto.py` |
 | Rule, NER and suspicion hits stay separated by origin | [analysis.py](../sidecar/src/presidio_sidecar/analysis.py) | `test_analysis.py`, `test_analyze_api.py` |
 | Long texts are split with overlap for GLiNER and spaCy | [ner.py](../sidecar/src/presidio_sidecar/detection/ner.py) | `test_detection_ner.py` |
 | API offsets are explicitly UTF-16-compatible with the WebView | [api_common.py](../sidecar/src/presidio_sidecar/api_common.py) | `test_analyze_api.py`, `test_performance.py` |
-| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_vault.py`, `test_services.py` |
+| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py), [windows_permissions.py](../sidecar/src/presidio_sidecar/windows_permissions.py) | `test_vault.py`, `test_vault_files.py`, `test_services.py` |
 | Five styles, categories instead of levels, locked account data; the level is only derived | [masking.py](../sidecar/src/presidio_sidecar/masking.py), [catalog.py](../sidecar/src/presidio_sidecar/catalog.py), [processing.py](../sidecar/src/presidio_sidecar/processing.py) | `test_api_v2.py`, `test_documents_v2.py`, `test_processing.py` |
 | Mappings arise only on saving or copying; codes can be restored after a restart | [workflow.py](../sidecar/src/presidio_sidecar/workflow.py), [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_api_v2.py`, `test_save_api.py`, `test_documents_v2.py` |
+| Mappings are stored completely or not at all; after a failed save the vault is as it was before and stays usable | [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_vault.py` |
+| The files of an entry show the same invented value for the same original, in any language, and saving writes what the previews showed | [entry_surrogates.py](../sidecar/src/presidio_sidecar/entry_surrogates.py), [saving.py](../sidecar/src/presidio_sidecar/saving.py) | `test_save_api.py`, `test_surrogates.py` |
 | AI answers (text, Word, Excel, Markdown) are restored in memory only; changed spellings only if unambiguous, otherwise reported as unknown; the AI's file is never overwritten | [restore.py](../sidecar/src/presidio_sidecar/restore.py), [restoring.rs](../app/src-tauri/src/restoring.rs) | `test_restore.py`, `restore.spec.ts`, `cargo test` |
 | The backup of the translation table exists only with a password; name lists, terms and patterns are stored encrypted; a custom pattern with catastrophic backtracking or too broad hits is rejected | [vault_backup.py](../sidecar/src/presidio_sidecar/vault_backup.py), [vocabulary.py](../sidecar/src/presidio_sidecar/vocabulary.py) | `test_settings.py` |
 | The residual-risk heuristic reports from two classes without blocking saving; open questions are masked on saving | [residual_risk.py](../sidecar/src/presidio_sidecar/residual_risk.py), [workflow.py](../sidecar/src/presidio_sidecar/workflow.py) | `test_residual_risk.py`, `test_api_v2.py` |
@@ -337,6 +355,9 @@ Two further acceptance checks cannot sensibly be automated:
    saving must be blocked, the document must stay readable and the restart must
    appear in the diagnostics report.
 2. **No network traffic:** a capture of the running app, for example
-   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. Outside a model
-   download the user started, no outgoing call may appear; during the download
-   only connections to the hosts of the chosen source.
+   `sudo tcpdump -i any -n "not host 127.0.0.1 and not host ::1"`. With startup
+   checks disabled, verify offline startup, review, export and settings. Trigger
+   a model download and verify only its source hosts appear. Separately test a
+   manual update check, an opted-in startup check and an update download. Only
+   GitHub API and release hosts should appear for these. See [releasing.md](releasing.md)
+   for the update signing and installation checks.

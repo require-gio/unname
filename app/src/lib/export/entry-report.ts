@@ -167,7 +167,7 @@ export function entryReport(
 		) {
 			parts.push(residualRisk(output, t));
 		}
-		files.push({ label: number, value: parts.join(' · ') });
+		files.push({ label: number, value: parts.join(', ') });
 		if (output.sha256) {
 			files.push({ label: `   ${t('report.file.checksum')}`, value: output.sha256 });
 		}

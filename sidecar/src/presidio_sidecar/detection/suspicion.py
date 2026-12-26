@@ -23,7 +23,25 @@ _RUN_BREAKS = _LINE_BREAKS + "\t"
 NAME_SUSPICION_DETECTOR = "capitalized_word_pair"
 #: Legal forms in their usual spelling – “AG”, not “Ag”.
 _LEGAL_FORMS = frozenset(
-    {"GmbH", "mbH", "AG", "KG", "OHG", "UG", "SE", "KGaA", "Ltd", "Inc", "LLC", "PLC", "Corp"}
+    {
+        "GmbH",
+        "mbH",
+        "AG",
+        "KG",
+        "OHG",
+        "UG",
+        "SE",
+        "KGaA",
+        "Ltd",
+        "Inc",
+        "LLC",
+        "LLP",
+        "LP",
+        "Corp",
+        "Corporation",
+        "Incorporated",
+        "PLC",
+    }
 )
 #: Word endings for banks and savings institutions ("Volksbank", "Sparkasse",
 #: "Krankenkasse").
@@ -141,6 +159,10 @@ def find_name_suspicions(
 
     suspicious: list[Finding] = []
     for run in runs:
+        # Match multiword headings as a unit. Treating "Bill" itself as a
+        # stopword would leave a first name visible in "Bill Rivera".
+        if normalize_term(text[run[0].start : run[1].end]) in terms:
+            run = run[2:]
         # Only strip leading sentence starters. Discarding the whole run would hide the
         # unknown name that follows a stop word, e.g. in ``Bitte Gebrüder Wachtelhuber``.
         first_candidate = 0

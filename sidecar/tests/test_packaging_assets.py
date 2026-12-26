@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import runpy
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
-from types import ModuleType
+from pathlib import Path, PurePath
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from presidio_sidecar.languages import PACKS
 from presidio_sidecar.resources import validate_bundled_assets
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -64,7 +67,9 @@ def _fake_sources(module: ModuleType, tmp_path: Path, destination: Path):  # noq
     _write(spacy / "LICENSE", b"MIT model license")
     _write(spacy / "LICENSES_SOURCES", b"training source notices")
 
-    tesseract = tmp_path / "tesseract" / "bin" / "tesseract"
+    # The script looks for the program under the name that it has on the build host.
+    name = "tesseract.exe" if os.name == "nt" else "tesseract"
+    tesseract = tmp_path / "tesseract" / "bin" / name
     _write(tesseract, b"native tesseract")
     tesseract.chmod(0o755)
     tessdata = tmp_path / "tessdata"
@@ -120,6 +125,13 @@ def test_asset_manifest_is_deterministically_hashed_and_licensed(
     assert not (first / "models/gliner/pytorch_model.bin").exists()
     assert first_manifest["assets"]["gliner"]["revision"] == prepare_module.GLINER_REVISION
     assert first_manifest["assets"]["spacy_de_core_news_lg"]["license"] == "MIT"
+    for name in ("profiles", "stopwords"):
+        asset = first_manifest["assets"][name]
+        assert asset["license"] == "AGPL-3.0-only"
+        assert asset["license_files"] == ["licenses/AGPL-3.0-only.txt"]
+    assert (first / "licenses/AGPL-3.0-only.txt").read_bytes() == (
+        REPOSITORY / "LICENSE"
+    ).read_bytes()
     assert all(
         entry["kind"] == "binary"
         for entry in first_manifest["files"]
@@ -355,7 +367,8 @@ def test_mac_package_uses_vision_helper_instead_of_tesseract(
     assert not (assets / "licenses" / "tesseract").exists()
     vision = manifest["assets"]["vision_ocr"]
     assert vision["source"] == "repository://vision-ocr"
-    assert vision["license"] == "MIT"
+    assert vision["license"] == "AGPL-3.0-only"
+    assert vision["license_files"] == ["licenses/AGPL-3.0-only.txt"]
     assert {"swift", "sdk"} <= set(vision)
     (vision_entry,) = [item for item in manifest["files"] if item["path"].startswith("vision-ocr/")]
     assert vision_entry == {
@@ -423,11 +436,9 @@ def test_macos_runtime_copies_no_unhashed_dylib_from_buildhost(
     external = tmp_path / "homebrew" / "libuntrusted.dylib"
     _write(executable, b"mach-o")
     _write(external, b"dylib")
-    monkeypatch.setattr(
-        prepare_module,
-        "_otool_references",
-        lambda _binary: (str(external),),
-    )
+    # As ``otool`` prints it: without the drive that Windows puts in front.
+    reference = f"/{external.relative_to(external.anchor).as_posix()}"
+    monkeypatch.setattr(prepare_module, "_otool_references", lambda _binary: (reference,))
 
     with pytest.raises(
         prepare_module.AssetPreparationError,
@@ -683,6 +694,205 @@ def test_pyinstaller_spec_builds_onefile_without_collect(
     assert "exclude_binaries" not in executable
     # onefile packs binaries and data into the executable itself.
     assert (str(native), "assets/tesseract") in captured["exe_args"][2]
+
+
+def _run_spec(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    datas: Sequence[str] = (),
+    binaries: Sequence[str] = (),
+    pure: Sequence[str] = (),
+) -> SimpleNamespace:
+    """Run the spec on what ``Analysis`` collected and return what reaches the package."""
+    import PyInstaller.utils.hooks
+
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "asset-manifest.json").write_text(
+        json.dumps({"schema": 1, "target": "aarch64-apple-darwin", "files": []}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PRESIDIO_SIDECAR_TARGET", "aarch64-apple-darwin")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_BINARY_NAME", "presidio-sidecar-test")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_LAYOUT", "onedir")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_EXECUTABLE_NAME", "presidio-sidecar")
+    monkeypatch.setenv("PRESIDIO_SIDECAR_ASSETS", str(assets))
+    monkeypatch.delenv("PRESIDIO_ENTITLEMENTS_FILE", raising=False)
+    monkeypatch.setattr(PyInstaller.utils.hooks, "collect_all", lambda _package: ([], [], []))
+    monkeypatch.setattr(PyInstaller.utils.hooks, "collect_submodules", lambda _package: [])
+    monkeypatch.setattr(
+        PyInstaller.utils.hooks, "copy_metadata", lambda _distribution, recursive: []
+    )
+
+    class CollectedAnalysis:
+        def __init__(self, _scripts, **kwargs) -> None:  # noqa: ANN001
+            excluded.extend(kwargs["excludes"])
+            requested.extend(PurePath(destination) for _source, destination in kwargs["datas"])
+            self.scripts = []
+            self.datas = [(name, f"/source/{name}", "DATA") for name in datas]
+            self.binaries = [(name, f"/source/{name}", "BINARY") for name in binaries]
+            self.pure = collected_modules
+
+    collected_modules = [(name, f"/source/{name}", "PYMODULE") for name in pure]
+    excluded: list[str] = []
+    requested: list[PurePath] = []
+    packed: list[object] = []
+    collected: list[list[tuple[str, str, str]]] = []
+
+    def fake_collect(_executable, *lists, **_kwargs) -> None:  # noqa: ANN001
+        collected.extend(lists)
+
+    runpy.run_path(
+        str(SPEC_FILE),
+        init_globals={
+            "SPECPATH": str(REPOSITORY / "sidecar"),
+            "Analysis": CollectedAnalysis,
+            "PYZ": packed.append,
+            "EXE": lambda *_args, **_kwargs: object(),
+            "COLLECT": fake_collect,
+        },
+    )
+    # PyInstaller finds the compiled modules through the identity of this list.
+    assert packed == [collected_modules] and packed[0] is collected_modules
+    kept_binaries, kept_datas = ({entry[0] for entry in part} for part in collected)
+    return SimpleNamespace(
+        datas=kept_datas,
+        binaries=kept_binaries,
+        modules={entry[0] for entry in collected_modules},
+        excluded=excluded,
+        requested_folders=requested,
+    )
+
+
+@pytest.mark.parametrize("separator", ["/", "\\"])
+def test_package_leaves_out_data_the_sidecar_never_reads(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    separator: str,
+) -> None:
+    needed = {
+        "pycountry/databases/iso3166-1.json",
+        "spacy/default_config.cfg",
+        # thinc reads it on import, also without a graphics card.
+        "thinc/backends/_custom_kernels.cu",
+        # ``nlp_engine/../conf`` resolves only while the folder exists.
+        "presidio_analyzer/nlp_engine/__init__.py",
+        "presidio_analyzer/conf/default.yaml",
+        "faker/providers/__init__.py",
+        "faker/providers/address/__init__.py",
+        "faker/providers/lorem/la/__init__.py",
+        "assets/asset-manifest.json",
+    }
+    unused = {
+        "pycountry/locales/fr/LC_MESSAGES/iso3166-1.mo",
+        "spacy/lang/de/__init__.py",
+        "spacy/tokens/doc.pyx",
+        # Only the Windows wheels bring the generated C++ files.
+        "spacy/tokens/doc.cpp",
+        "thinc/backends/numpy_ops.cpp",
+        "faker/providers/address/fr_FR/__init__.py",
+    }
+
+    package = _run_spec(
+        tmp_path,
+        monkeypatch,
+        datas=[name.replace("/", separator) for name in sorted(needed | unused)],
+        pure=["faker.providers.address", "faker.providers.address.fr_FR", "spacy.lang.de"],
+    )
+
+    assert {name.replace(separator, "/") for name in package.datas} == needed
+    assert package.modules == {"faker.providers.address", "spacy.lang.de"}
+
+
+def test_package_keeps_every_locale_of_the_invented_values(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ``de`` and ``en`` are shared bases of the country variants.
+    locales = {"de", "en"} | {pack.faker_locale for pack in PACKS.values()} | {"en_US"}
+    files = {f"faker/providers/address/{locale}/__init__.py" for locale in locales}
+    names = {f"faker.providers.address.{locale}" for locale in locales}
+
+    package = _run_spec(tmp_path, monkeypatch, datas=sorted(files), pure=sorted(names))
+
+    assert package.datas == files
+    assert package.modules == names
+
+
+@pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.parametrize(
+    ("module", "library", "link"),
+    [
+        (
+            "onnxruntime/capi/onnxruntime_pybind11_state.so",
+            "onnxruntime/capi/libonnxruntime.1.28.0.dylib",
+            "@rpath/libonnxruntime.1.28.0.dylib",
+        ),
+        (
+            "onnxruntime\\capi\\onnxruntime_pybind11_state.pyd",
+            "onnxruntime\\capi\\onnxruntime.dll",
+            # Windows finds the library no matter how the name is capitalized.
+            "ONNXRUNTIME.dll",
+        ),
+    ],
+    ids=["macos", "windows"],
+)
+def test_package_drops_the_second_onnx_runtime_only_while_nothing_links_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    module: str,
+    library: str,
+    link: str,
+    linked: bool,
+) -> None:
+    from PyInstaller.depend import bindepend
+
+    # Not a copy of the runtime, and the library of the Linux wheel.
+    others = {
+        "onnxruntime/capi/onnxruntime_providers_shared.dll",
+        "onnxruntime/capi/libonnxruntime.so.1.28.0",
+    }
+
+    def imports(source: str) -> set[tuple[str, str | None]]:
+        return {(link, None)} if linked and source.endswith(module) else set()
+
+    monkeypatch.setattr(bindepend, "get_imports", imports)
+
+    package = _run_spec(tmp_path, monkeypatch, binaries=[module, library, *sorted(others)])
+
+    assert package.binaries == ({module, library} if linked else {module}) | others
+
+
+def test_package_has_the_folder_that_python_docx_goes_through(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """python-docx opens ``docx/parts/../templates``; macOS needs ``parts`` for that."""
+    package = _run_spec(tmp_path, monkeypatch)
+
+    assert PurePath("docx/parts") in package.requested_folders
+
+
+def test_sidecar_starts_without_the_modules_that_the_package_excludes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In the source tree such an import works; only the package would fail."""
+    program = (
+        "import sys\n"
+        # ``None`` makes the import fail, also for an installed module.
+        "sys.modules.update(dict.fromkeys(sys.argv[1:]))\n"
+        "import presidio_sidecar.__main__, presidio_sidecar.app"
+    )
+    excluded = _run_spec(tmp_path, monkeypatch).excluded
+    assert "phonenumbers.geodata" in excluded
+
+    started = subprocess.run(
+        [sys.executable, "-c", program, *excluded], capture_output=True, text=True, check=False
+    )
+
+    assert started.returncode == 0, started.stderr
 
 
 @pytest.mark.parametrize(

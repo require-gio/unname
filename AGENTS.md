@@ -15,6 +15,8 @@ are guidelines, not hard rules: follow them unless a task asks otherwise.
   stopwords, master data, regexes for German formats (IBAN, USt-IdNr., PLZ),
   example text a detector is meant to match, and the content of `testdata/`
   and test fixtures. When a comment quotes such data, quote it verbatim.
+- Present related UI details in labeled fields, separate lines, or natural phrases.
+  Avoid joining information with middle dots.
 - Use the terms in [docs/glossary.md](docs/glossary.md) for domain concepts,
   and add a missing term there.
 

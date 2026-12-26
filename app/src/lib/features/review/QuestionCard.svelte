@@ -95,7 +95,7 @@
 			{@const vorgeschlagen = ai?.suggestion === action}
 			<Button
 				variant={vorgeschlagen ? 'primary' : 'secondary'}
-				class="h-10.5 flex-1 font-semibold"
+				class="relative z-10 h-10.5 flex-1 font-semibold"
 				onclick={action === 'mask' ? onmask : onkeep}
 			>
 				{t(action === 'mask' ? 'question.mask' : 'question.keep')}

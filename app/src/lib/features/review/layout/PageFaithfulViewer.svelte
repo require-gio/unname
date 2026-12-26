@@ -154,7 +154,7 @@
 				engine: `${shown.engine.name} ${shown.engine.version}`
 			})}
 			{#if sets && mode !== 'original'}
-				<span role="status"> · {t('review.pageFaithful.sets')}</span>
+				<span role="status" class="ml-2">{t('review.pageFaithful.sets')}</span>
 			{/if}
 		</p>
 	{/if}

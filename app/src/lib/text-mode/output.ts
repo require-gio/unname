@@ -10,8 +10,8 @@ import type { ApplyResult } from '#lib/sidecar/api.gen.js';
  * From this we only create segments for `SegmentText`, the header and the count line.
  */
 
-/** Modes whose replacement appears as code; everything else as placeholder. */
-const CODE_MODI = new Set(['token_deterministic', 'encrypt', 'hash']);
+/** The mode whose replacement appears as code; everything else as placeholder. */
+const CODE_MODE = 'token_deterministic';
 
 /**
  * Segments derived from output offsets of replaced places.
@@ -31,7 +31,7 @@ export function outputSegments(result: ApplyResult, original: string): Segment[]
 		if (start > cursor) segments.push({ kind: 'plain', text: result.text.slice(cursor, start) });
 		if (end > start) {
 			segments.push({
-				kind: CODE_MODI.has(place.mode) ? 'code' : 'placeholder',
+				kind: place.mode === CODE_MODE ? 'code' : 'placeholder',
 				text: result.text.slice(start, end),
 				id: place.finding_id,
 				type: place.entity_type,
@@ -56,11 +56,10 @@ export function outputTitle(method: Method, result?: ApplyResult | null): Messag
 	return kind === 'reversible' ? 'text.output.reversible' : 'text.output.irreversible';
 }
 
-/** "4 masked places · no questions". */
 export function outputCount(result: ApplyResult, t: Translator): string {
 	const places = t('masking.places', { n: result.applied_findings.length });
 	const inDoubt = result.labels.masked_without_decision;
-	return `${places} · ${
+	return `${places}, ${
 		inDoubt > 0 ? t('text.questions.masked', { n: inDoubt }) : t('text.questions.no')
 	}`;
 }

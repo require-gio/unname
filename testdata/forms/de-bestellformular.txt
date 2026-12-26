@@ -1,0 +1,15 @@
+BESTELLFORMULAR BÜROMATERIAL
+Bestellnummer 2026-0418   Lieferdatum KW 42
+BESTELLER [[person|KONRAD ZELLWEGER]]
+Lieferanschrift Industriestraße 9   Rechnungsanschrift siehe oben
+Artikelnummer   Artikelbezeichnung   Menge   Einzelpreis   Gesamtpreis
+40118   Kopierpapier Karton   10   24,90   249,00
+40220   Ordner Rücken schmal   50   1,85   92,50
+51004   Druckerpatrone Schwarz   4   38,00   152,00
+Versandkosten pauschal   9,90
+Nettobetrag   503,40   Mehrwertsteuer 19 %   95,65   Endbetrag   599,05
+Zahlungsbedingungen   30 Tage netto   Skonto 2 %
+Liefertermin unverbindlich   Teillieferungen zulässig
+Genehmigt durch Abteilungsleiterin [[person|Sieglinde Ruppert]]
+Wareneingang geprüft [[person|Ruppert]]   Kostenstellenverantwortlicher [[person|Bodo Tamm]]
+Rücksendungen nur mit Retourenschein   Eigentumsvorbehalt bis zur vollständigen Bezahlung

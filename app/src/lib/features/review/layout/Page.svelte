@@ -1,4 +1,5 @@
 <script lang="ts">
+	import RedactionLayer, { type RedactionTool } from './RedactionLayer.svelte';
 	import { cn } from '#lib/utils.js';
 	import { atLeast, rect, type Box, type Marking } from '#lib/layout/boxen.js';
 	import { displaySize, imageLevel, inUnits } from '#lib/layout/scale.js';
@@ -28,6 +29,8 @@
 		page,
 		total,
 		markings,
+		tool,
+		original = false,
 		hidden,
 		selection = [],
 		active,
@@ -40,6 +43,8 @@
 		page: LayoutPage;
 		total: number;
 		markings: readonly Marking[];
+		tool?: RedactionTool;
+		original?: boolean;
 		/** Boxes for invisible text on this page. */
 		hidden: readonly Box[];
 		/** Boxes for the current word selection on this page. */
@@ -152,7 +157,7 @@
 	function caption(segment: Segment): string {
 		const name = segmentCaption(segment);
 		return segment.number !== undefined
-			? `${name} · ${t('question.number', { n: segment.number })}`
+			? `${name}, ${t('question.number', { n: segment.number })}`
 			: name;
 	}
 </script>
@@ -226,7 +231,7 @@
 			class={cn(
 				'fill-none stroke-2',
 				active === segment.id
-					? 'stroke-accent'
+					? 'stroke-segment-active'
 					: 'stroke-none group-hover:stroke-accent/50 group-focus-visible:stroke-accent'
 			)}
 			vector-effect="non-scaling-stroke"
@@ -319,6 +324,20 @@
 		{#each selection as box, index (index)}
 			<rect data-selection {...rect(box, px)} class="pointer-events-none fill-accent/25" />
 		{/each}
+		{#if tool}
+			<RedactionLayer {page} {tool} {original} />
+			{#if active && tool.areas.some((area) => area.page === page.index)}
+				{@const focus = markings.find((marking) => marking.segment.id === active)}
+				{#each focus?.overpaint?.areas ?? focus?.boxen ?? [] as box, part (part)}
+					<rect
+						{...rect(atLeast(box, 12 * px), 3 * px)}
+						rx={2 * px}
+						class="pointer-events-none fill-none stroke-segment-active stroke-2"
+						vector-effect="non-scaling-stroke"
+					/>
+				{/each}
+			{/if}
+		{/if}
 	</svg>
 	{#if error}
 		<p

@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import numpy
 import pytest
 
 from presidio_sidecar import resources
@@ -368,6 +370,34 @@ def test_loaded_classifier_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         resources.use_models_directory(None)
 
 
+def test_model_scores_every_question_on_its_own(tmp_path: Path) -> None:
+    # int8 quantization scales over the whole batch. Scored together, one question
+    # less in the document could flip the verdict on another.
+    batches: list[tuple[int, int]] = []
+
+    class Session:
+        def get_inputs(self) -> list[Any]:
+            return [SimpleNamespace(name="input_ids"), SimpleNamespace(name="attention_mask")]
+
+        def run(self, _outputs: None, feed: dict[str, Any]) -> list[Any]:
+            batches.append(feed["input_ids"].shape)
+            return [numpy.array([[0.0, 0.0, 0.0, float(feed["input_ids"].sum())]])]
+
+    def encode(text: str) -> Any:
+        return SimpleNamespace(ids=[len(word) for word in text.split()], attention_mask=[1])
+
+    (tmp_path / "zweitmeinung.json").write_text(json.dumps({"labels": list(LABELS)}))
+    model = SecondOpinionModel(tmp_path)
+    model._session, model._tokenizer = Session(), SimpleNamespace(encode=encode)
+    texts = ["a", "bb cc", "d"]
+
+    together = model.probabilities(texts)
+
+    assert batches == [(1, 1), (1, 2), (1, 1)]
+    assert together == [model.probabilities([text])[0] for text in texts]
+    assert together[1][3] > together[0][3]
+
+
 DEV_MODEL_FOLDER = resources.repository_root() / "sidecar" / "models" / "second-opinion"
 
 
@@ -406,6 +436,8 @@ def test_real_model_separates_names_from_terms() -> None:
     for (_text, (_value, label)), values in zip(cases.items(), results, strict=True):
         assert LABELS[max(range(4), key=values.__getitem__)] == label
     assert classifier_model.version.startswith("zweitmeinung-")
+    # Exactly the same numbers, whatever else is asked.
+    assert results == [classifier_model.probabilities([text])[0] for text in classifier_texts]
 
 
 # -- Stage: reorder suspicion and keep it -------------------------------------
@@ -490,6 +522,120 @@ def test_suspicion_becomes_company_location_or_term_after_confident_verdict() ->
     assert assessment["Temporärer Speicher"].decided
     assert assessment["Temporärer Speicher"].suggestion == "reject"
     assert not assessment["Musterbau Nord"].decided
+
+
+def test_repetition_inside_a_word_is_judged_by_the_whole_word() -> None:
+    from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
+    from presidio_sidecar.base_profile import base_profile
+    from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
+    from presidio_sidecar.detection.pipeline import _with_exact_duplicate_suspicions
+    from presidio_sidecar.processing import FindingKind, finding_id
+
+    text = "Klaus und Huber. Laut Klausel 5 wohnt Hubers Sohn am Huberhof."
+    confirmed = tuple(
+        Finding("PERSON", start, start + len(value), 0.99, FindingSource.RULE, text=value)
+        for value in ("Klaus", "Huber")
+        for start in [text.index(value)]
+    )
+    detection = DetectionResult(
+        confirmed=confirmed,
+        suspicious=_with_exact_duplicate_suspicions(text, confirmed=confirmed, suspicious=()),
+    )
+    model = LabelModel(
+        {
+            "Klausel": _distribution(term=0.95, person=0.05),
+            "Huber": _distribution(person=0.95, term=0.05),
+            "Huberhof": _distribution(location=0.95, term=0.05),
+        }
+    )
+
+    result = with_assessments(
+        text,
+        detection,
+        base_profile(),
+        model,  # type: ignore[arg-type]
+        SecondOpinionOptions(policy="protect", keep_threshold=0.95),
+    )
+
+    klausel, hubers, huberhof = result.suspicious
+    assessments = [
+        result.assessments[finding_id(finding, kind=FindingKind.SUSPICIOUS)]
+        for finding in (klausel, hubers, huberhof)
+    ]
+    # The finding covers only the name, and the AI alone does not keep it.
+    assert [finding.text for finding in result.suspicious] == ["Klaus", "Huber", "Huber"]
+    assert [(item.suggestion, item.decided) for item in assessments] == [
+        ("reject", False),
+        ("accept", True),
+        ("accept", True),
+    ]
+    # A place named after a person still contains the person's name.
+    assert huberhof.entity_type == "PERSON"
+
+
+class OrderedModel:
+    """Return one distribution per question, in text order."""
+
+    folder = Path("/nirgends")
+    version = "ordered-1"
+
+    def __init__(self, *distributions: list[float]) -> None:
+        self.distributions = distributions
+
+    def probabilities(self, inputs: Sequence[str]) -> list[list[float]]:
+        assert len(inputs) == len(self.distributions)
+        return list(self.distributions)
+
+
+def test_repetition_keeps_the_type_of_its_source_and_its_own_judgment() -> None:
+    from presidio_sidecar.assessments import SecondOpinionOptions, with_assessments
+    from presidio_sidecar.base_profile import base_profile
+    from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
+    from presidio_sidecar.detection.pipeline import _with_exact_duplicate_suspicions
+    from presidio_sidecar.detection.suspicion import NAME_SUSPICION_DETECTOR
+    from presidio_sidecar.processing import FindingKind, finding_id
+
+    text = "Frau Rose dankt der Neuen Welt. Es grüßt die Abteilung Rose der Neuen Welt."
+    person = Finding("PERSON", 5, 9, 0.99, FindingSource.RULE, text="Rose")
+    suspicion = Finding(
+        "PERSON",
+        text.index("Neuen Welt"),
+        text.index("Neuen Welt") + 10,
+        0.25,
+        FindingSource.SUSPICION,
+        text="Neuen Welt",
+        detector=NAME_SUSPICION_DETECTOR,
+    )
+    detection = DetectionResult(
+        confirmed=(person,),
+        suspicious=_with_exact_duplicate_suspicions(
+            text, confirmed=(person,), suspicious=(suspicion,)
+        ),
+    )
+
+    result = with_assessments(
+        text,
+        detection,
+        base_profile(),
+        OrderedModel(  # type: ignore[arg-type]
+            _distribution(organization_or_product=0.97, term=0.03),
+            _distribution(organization_or_product=0.97, term=0.03),
+            _distribution(term=0.99, person=0.01),
+        ),
+        SecondOpinionOptions(policy="protect", keep_threshold=0.95),
+    )
+
+    judged = [
+        (finding.text, finding.entity_type, opinion.label, opinion.suggestion, opinion.decided)
+        for finding in result.suspicious
+        for opinion in [result.assessments[finding_id(finding, kind=FindingKind.SUSPICIOUS)]]
+    ]
+    assert judged == [
+        ("Neuen Welt", "ORGANIZATION", "organization_or_product", "accept", True),
+        ("Rose", "PERSON", "organization_or_product", "accept", True),
+        # Asked as a name, now a company: the AI may advise, but not keep it on its own.
+        ("Neuen Welt", "ORGANIZATION", "term", "reject", False),
+    ]
 
 
 def test_reclassified_partial_value_reinherits_category_of_its_source() -> None:

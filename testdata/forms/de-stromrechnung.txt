@@ -1,0 +1,16 @@
+[[organization|Energiewerke Taubertal]]
+Jahresabrechnung Strom   Rechnungsnummer 7750-2210
+Vertragskonto 300 412 118   Verbrauchsstelle Mühlgasse 3
+Rechnungsempfänger [[person|Eberhard Zwickl]]
+Zählernummer 1ESY1160   Zählerstand alt 40.118   Zählerstand neu 42.907
+Verbrauch in Kilowattstunden   2.789
+Arbeitspreis netto   Grundpreis netto   Netznutzung   Messstellenbetrieb
+Stromsteuer   Konzessionsabgabe   Umlage nach Gesetz
+Rechnungsbetrag brutto   934,17   Bereits geleistete Abschläge   880,00
+Nachzahlung   54,17   Fälligkeitsdatum 15.11.2026
+Neuer Abschlag ab Dezember   78,00
+Mandatsreferenz EWT-0091882   Gläubiger Identifikationsnummer DE98ZZZ09999999999
+Ihr Ansprechpartner [[person|Ortwin Häberle]]   Servicezeiten Montag bis Freitag
+Kündigungsfrist zwei Wochen zum Monatsende
+Vertragslaufzeit unbestimmte Zeit
+Energiemix Erneuerbare Energien 61 %   Sonstige fossile Energieträger 4 %
