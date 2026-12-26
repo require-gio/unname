@@ -10,7 +10,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,11 +31,13 @@ export function renderManifest(template, version) {
 
 /** Lay out the package folder: app files, icons and the manifest. */
 export function stage(appDir, version, target) {
-  for (const file of ["unname.exe", "presidio-sidecar.exe", "LICENSE.txt"]) {
+  for (const file of ["unname.exe", "presidio-sidecar.exe", "LICENSE"]) {
     if (!existsSync(join(appDir, file))) throw new Error(`${file} is missing in ${appDir}.`);
   }
   const manifest = renderManifest(readFileSync(join(STORE, "AppxManifest.xml"), "utf8"), version);
   cpSync(appDir, target, { recursive: true });
+  // The MSI cannot rename resources; the other packages call it LICENSE.txt.
+  renameSync(join(target, "LICENSE"), join(target, "LICENSE.txt"));
   cpSync(join(STORE, "Assets"), join(target, "Assets"), { recursive: true });
   writeFileSync(join(target, "AppxManifest.xml"), manifest);
 }

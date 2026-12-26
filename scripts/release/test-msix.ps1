@@ -56,7 +56,11 @@ try {
             if ($listener) { break }
         }
     }
-    if (-not $listener) { throw 'The packaged app started no listening sidecar within 3 minutes.' }
+    if (-not $listener) {
+        $running = @(Get-Process -Name 'unname', 'presidio-sidecar' -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.Name) ($($_.Path))" })
+        throw "The packaged app started no listening sidecar within 3 minutes. Running: $($running -join ', ')"
+    }
     if ($listener.LocalAddress -ne '127.0.0.1') { throw "The sidecar listens on $($listener.LocalAddress)." }
     Start-Sleep -Seconds 3
     if (-not (Get-Process -Name 'unname' -ErrorAction SilentlyContinue)) { throw 'The packaged app did not stay open.' }

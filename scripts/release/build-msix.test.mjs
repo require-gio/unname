@@ -27,7 +27,7 @@ test("the package holds the app, its notices and every icon the manifest names",
     const target = join(root, "package");
     mkdirSync(join(app, "THIRD_PARTY_NOTICES"), { recursive: true });
     writeFileSync(join(app, "THIRD_PARTY_NOTICES", "pdf.md"), "");
-    for (const file of ["unname.exe", "LICENSE.txt"]) writeFileSync(join(app, file), "");
+    for (const file of ["unname.exe", "LICENSE"]) writeFileSync(join(app, file), "");
     assert.throws(() => stage(app, "1.0.0", target), /presidio-sidecar\.exe is missing/);
     writeFileSync(join(app, "presidio-sidecar.exe"), "");
     stage(app, "1.0.0", target);
@@ -35,7 +35,7 @@ test("the package holds the app, its notices and every icon the manifest names",
     const manifest = readFileSync(join(target, "AppxManifest.xml"), "utf8");
     const icons = [...manifest.matchAll(/Assets\\[\w.]+/g)].map(([path]) => path);
     assert.equal(icons.length, 3);
-    for (const file of [...icons, "unname.exe", "THIRD_PARTY_NOTICES\\pdf.md"]) {
+    for (const file of [...icons, "unname.exe", "LICENSE.txt", "THIRD_PARTY_NOTICES\\pdf.md"]) {
       assert.ok(existsSync(join(target, ...file.split("\\"))), file);
     }
   } finally {
