@@ -894,6 +894,8 @@ readable and as often in the text layer as placed –, falls back to a safer way
 saving if a check fails (7.1), writes audit and mappings and provides the result. The shell checks hash and size and publishes without
 collisions. Each save with masked copies gets a fresh folder. The default is
 `Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data, using local time.
+The Microsoft Store version uses `%USERPROFILE%\unname\Exports` instead,
+because Windows deletes a Store app's local data on uninstall.
 "Save to another folder …" creates `unname YYYY-MM-DD HH-MM-SS` inside the
 chosen folder. The app remembers that parent for the entry during the session.
 If the name is taken, the app appends ` (2)`, ` (3)` and so on. The history
