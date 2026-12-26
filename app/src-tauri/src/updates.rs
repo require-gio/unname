@@ -50,10 +50,13 @@ pub fn update_info() -> Option<Info> {
 }
 
 #[tauri::command]
-pub fn open_releases(app: AppHandle) -> Result<()> {
-    app.opener()
-        .open_url(format!("{RELEASES}/latest"), None::<&str>)
-        .map_err(|_| "open")
+pub fn open_releases(app: AppHandle, installed: bool) -> Result<()> {
+    let url = if installed {
+        format!("{RELEASES}/tag/v{CURRENT}")
+    } else {
+        format!("{RELEASES}/latest")
+    };
+    app.opener().open_url(url, None::<&str>).map_err(|_| "open")
 }
 
 #[derive(Deserialize)]

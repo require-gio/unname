@@ -452,6 +452,7 @@ jobs:
           path: |
             app/src-tauri/target/${{ matrix.target }}/release/bundle/
             app/src-tauri/binaries/*.manifest.json
+            LICENSE
             THIRD_PARTY_NOTICES/
           if-no-files-found: error
           retention-days: ${{ env.SIGNED_RELEASE == 'true' && 30 || 7 }}

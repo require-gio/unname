@@ -21,4 +21,15 @@ that, you can work offline.
 sidebar. Checks at launch are optional under **Settings → General**. The ZIP
 and `.sig` files below are for the built-in updater.
 
-Checksums of all files: `SHA256SUMS.txt`.
+## License and source code
+
+Copyright © 2026 unname contributors. You may redistribute and modify
+unname under the [GNU Affero General Public License, version 3 only](https://github.com/require-gio/unname/blob/v{{VERSION}}/LICENSE)
+(`AGPL-3.0-only`). unname comes without warranty.
+
+Download `unname-{{VERSION}}-source.tar.gz` for the versioned app source,
+build scripts and dependency lockfiles. The `pymupdf-*.tar.gz` and
+`mupdf-*-source.tar.gz` files contain the PDF libraries' source code.
+See the [build instructions](https://github.com/require-gio/unname/blob/v{{VERSION}}/docs/releasing.md#the-version-in-the-files).
+
+`SHA256SUMS.txt` lists the checksums of the release files.

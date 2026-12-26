@@ -71,4 +71,8 @@ Der [Schnellstart für die Entwicklung](developer-quick-start.md) erklärt, wie 
 
 ## Lizenz
 
-unname steht unter der [MIT-Lizenz](../LICENSE) und wird ohne Gewähr bereitgestellt. Weitere Informationen finden Sie in den [Hinweisen zu Drittanbietern](../THIRD_PARTY_NOTICES/).
+Copyright © 2026 unname contributors.
+
+Sie dürfen unname unter der [GNU Affero General Public License, ausschließlich Version 3](../LICENSE) (`AGPL-3.0-only`), weitergeben und verändern. Für unname wird keine Gewähr übernommen.
+
+Zu jeder [Veröffentlichung](https://github.com/require-gio/unname/releases) finden Sie den passenden Quellcode und eine [Anleitung zum Erstellen der App](releasing.md#the-version-in-the-files). Für Komponenten von Drittanbietern und separat bereitgestellte Modelle gelten [eigene Lizenzen](../THIRD_PARTY_NOTICES/).

@@ -36,8 +36,9 @@
 		"active": true,
 		"targets": "all",
 		"publisher": "unname contributors",
-		"license": "MIT",
+		"license": "AGPL-3.0-only",
 		"resources": {
+			"../../LICENSE": "LICENSE.txt",
 			"../../THIRD_PARTY_NOTICES": "THIRD_PARTY_NOTICES"
 		},
 		"category": "Business",

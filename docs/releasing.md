@@ -7,7 +7,7 @@ model files get their GitHub mirror.
 
 | Tag | What it is | Made by |
 |---|---|---|
-| `v0.2.0` | An app release: DMG, Mac update ZIP, Windows installers, update signatures, checksums | [`release.yml`](../.github/workflows/release.yml) |
+| `v0.2.0` | An app release with DMG, Mac update ZIP, Windows installers, sources, update signatures and checksums | [`release.yml`](../.github/workflows/release.yml) |
 | `models-v1` | The model files the app downloads (second source after Hugging Face) | [`models-mirror.yml`](../.github/workflows/models-mirror.yml) |
 | `bundle-inputs-<run id>` | The portable Tesseract that goes into the Windows package | [`bundle-inputs.yml`](../.github/workflows/bundle-inputs.yml) |
 
@@ -39,8 +39,9 @@ node scripts/release.mjs --dry-run  # shows the PR it would open, changes nothin
    the highest `v*` tag, builds and tests both packages, and only then tags the
    merge commit and creates a **draft** release. The draft holds the files,
    short install notes and the list of merged PRs.
-5. Download the DMG and the installer from the draft, try them, then click
-   **Publish release**.
+5. Try the DMG and the installer from the draft. Check that the three
+   [source downloads](#license-and-source-downloads) and their checksums
+   are present, then click **Publish release**.
 
 The first release starts from 0.0.0: `minor` gives 0.1.0, `major` gives 1.0.0.
 Versions are plain `major.minor.patch`, because the Windows MSI accepts nothing
@@ -53,7 +54,7 @@ else (major and minor up to 255, patch up to 65535).
 | Version | ubuntu | label → version; a re-run reuses the tag already on the commit |
 | macOS arm64 | `macos-15` | Tests Vision and XPC services, signs and notarizes the app and DMG, checks the mounted app and sidecar, archives the app for updates and starts it from the DMG |
 | Windows x64 | `windows-2025` (hosted) | Tesseract from `bundle-inputs-<run id>`, verified against the trust lock; `build-distribution.mjs --unsigned`; installs the setup.exe silently and starts the installed app; unpacks the MSI and checks its contents |
-| Tag and draft release | ubuntu | Ed25519 update signatures, `SHA256SUMS.txt`, annotated tag, draft release |
+| Tag and draft release | ubuntu | Source archives, Ed25519 update signatures, `SHA256SUMS.txt`, annotated tag, draft release |
 
 The unit, sidecar, Rust and recall tests run on the release PR itself
 (`build-guard.yml`, `quality-gate.yml`), like on any PR.
@@ -76,6 +77,25 @@ release PR; for a flaky step, use **Re-run failed jobs**. A re-run builds the
 same version again, because the version job reuses a tag that already points
 at the commit.
 
+### License and source downloads
+
+unname ships under [AGPL-3.0-only](../LICENSE). The app includes the license
+in **Settings → About unname** and in its resources. The source button opens
+the GitHub release for the installed version. Keep these downloads available
+alongside the installers and updates for as long as you distribute them.
+
+- `unname-<version>-source.tar.gz` contains the tracked files after the
+  release version has been stamped, including build scripts and lockfiles.
+- `pymupdf-<version>.tar.gz` is the source distribution pinned in `sidecar/uv.lock`.
+- `mupdf-<version>-source.tar.gz` includes the native engine and its bundled
+  dependencies. PyMuPDF downloads this separately during a source build.
+
+When upgrading PyMuPDF, check the MuPDF version in the new source distribution's
+`setup.py`, verify the upstream archive and update
+[`pdf-sources.py`](../scripts/release/pdf-sources.py). The publish job checks
+both source hashes before creating the tag. Review the licenses and source
+availability of any new bundled dependencies as part of the upgrade.
+
 ### The version in the files
 
 The pipeline writes the version into the checkout before it builds
@@ -83,8 +103,10 @@ The pipeline writes the version into the checkout before it builds
 `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, `sidecar/pyproject.toml`,
 `uv.lock` and `presidio_sidecar/__init__.py`. It does not commit that change.
 The tag is the record of what was released, and main and `release` keep their
-development version, so a bot never pushes to a protected branch. To rebuild a
-release locally:
+development version, so a bot never pushes to a protected branch. To rebuild
+from the tag, follow the [build setup](development.md#building-distributions)
+and run the commands below. If you unpacked `unname-<version>-source.tar.gz`,
+skip the checkout and stamping commands.
 
 ```sh
 git checkout v0.2.0

@@ -271,6 +271,8 @@ jobs:
           # A onedir folder in Resources: a onefile sidecar cannot start in the sandbox.
           sidecar="$app_bundle/Contents/Resources/presidio-sidecar/presidio-sidecar"
           test -x "$app_bundle/Contents/MacOS/unname" && test -x "$sidecar"
+          cmp LICENSE "$app_bundle/Contents/Resources/LICENSE.txt"
+          cmp THIRD_PARTY_NOTICES/pdf.md "$app_bundle/Contents/Resources/THIRD_PARTY_NOTICES/pdf.md"
           node scripts/sidecar-artifact.mjs same app/src-tauri/binaries/presidio-sidecar-macos "$app_bundle/Contents/Resources/presidio-sidecar" || {
             echo "::error::The sidecar in the DMG differs from the verified staging folder."
             exit 1
@@ -344,9 +346,11 @@ jobs:
           --app "${{ steps.nsis.outputs.app }}"
           --sidecar "${{ steps.nsis.outputs.sidecar }}"
 
-      - name: Check the MSI contents
+      - name: Check the MSI contents and both Windows installations' license files
         if: matrix.os == 'windows'
         shell: pwsh
+        env:
+          NSIS_APP: ${{ steps.nsis.outputs.app }}
         run: |
           $ErrorActionPreference = 'Stop'
           $msi = (Resolve-Path "dist/unname-$($env:VERSION)-windows-x64.msi").Path
@@ -358,6 +362,15 @@ jobs:
           $sidecars = @(Get-ChildItem -LiteralPath $destination -Recurse -Filter 'presidio-sidecar*.exe' -File)
           if ($apps.Count -ne 1 -or $sidecars.Count -ne 1) {
             throw "MSI contents incomplete: app=$($apps.Count), sidecar=$($sidecars.Count)."
+          }
+          $files = @{ 'LICENSE.txt' = 'LICENSE'; 'THIRD_PARTY_NOTICES/pdf.md' = 'THIRD_PARTY_NOTICES/pdf.md' }
+          foreach ($folder in @((Split-Path -Parent $env:NSIS_APP), $apps[0].DirectoryName)) {
+            foreach ($file in $files.Keys) {
+              $installed = Join-Path $folder $file
+              if ((Get-FileHash $files[$file]).Hash -ne (Get-FileHash $installed).Hash) {
+                throw "Incorrect license file in $installed."
+              }
+            }
           }
 
       - name: Keep the packages
@@ -396,6 +409,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: Prepare source downloads
+        run: |
+          node scripts/release/set-version.mjs "$VERSION"
+          # Include the stamped files, never untracked build outputs or signing material.
+          git ls-files -z | tar --null --transform="s,^,unname-$VERSION/," \
+            -czf "dist/unname-$VERSION-source.tar.gz" -T -
+          python3 scripts/release/pdf-sources.py dist
 
       - name: Sign update packages
         env:

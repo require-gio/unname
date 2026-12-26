@@ -1071,6 +1071,12 @@ export const de = {
 	'settings.about.responsibility':
 		'Prüfen Sie die fertige Kopie. Sie sind dafür verantwortlich, was Sie weitergeben.',
 	'settings.about.technical': 'Technische Details',
+	'settings.about.license': 'Lizenz und Quellcode',
+	'settings.about.copyright': '© 2026 unname contributors',
+	'settings.about.license.terms':
+		'Sie dürfen unname gemäß der GNU Affero General Public License, ausschließlich Version 3 (AGPL-3.0-only), weitergeben und verändern. Für unname wird keine Gewähr übernommen.',
+	'settings.about.source': 'Quellcode für Version {version} auf GitHub',
+	'settings.about.license.full': 'Lizenztext lesen (Englisch)',
 	'settings.about.rules': 'Regeln und Kontext',
 	'settings.about.rules.text':
 		'Microsoft Presidio und eigene Regeln nutzen reguläre Ausdrücke (Regex), Prüfziffern und Wörter in der Nähe. So hilft „Telefon“ vor einer Zahl, sie von einer Bestellnummer zu unterscheiden.',

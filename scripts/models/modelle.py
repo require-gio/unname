@@ -316,7 +316,9 @@ def spiegel_bauen(manifest: dict[str, object], quellen: dict[str, Path], output_
     (lizenzen / "Apache-2.0.txt").write_bytes(
         (REPO / "sidecar" / "packaging" / "licenses" / "Apache-2.0.txt").read_bytes()
     )
-    (lizenzen / "MIT.txt").write_bytes((REPO / "LICENSE").read_bytes())
+    # The separately distributed models keep their own terms across app license changes.
+    model_license = REPO / "sidecar" / "packaging" / "licenses" / "unname-models-MIT.txt"
+    (lizenzen / "MIT.txt").write_bytes(model_license.read_bytes())
     (hf / "README.md").write_text(_model_card(manifest), encoding="utf-8")
     (output_path / "RELEASE.md").write_text(_release_notes(manifest), encoding="utf-8")
 

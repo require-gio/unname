@@ -69,4 +69,8 @@ See the [developer quick start](docs/developer-quick-start.md) to run unname fro
 
 ## License
 
-unname is available under the [MIT License](LICENSE) and is provided without warranty. See the [third-party notices](THIRD_PARTY_NOTICES/).
+Copyright © 2026 unname contributors.
+
+You may redistribute and modify unname under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). unname comes without warranty.
+
+Each [release](https://github.com/require-gio/unname/releases) includes the source for that version and [instructions for rebuilding it](docs/releasing.md#the-version-in-the-files). Third-party components and separately distributed models retain [their own licenses](THIRD_PARTY_NOTICES/).

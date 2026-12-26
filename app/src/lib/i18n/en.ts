@@ -1018,6 +1018,12 @@ export const en: Record<MessageKey, Message> = {
 	'settings.about.responsibility':
 		'Review the finished copy. You are responsible for what you share.',
 	'settings.about.technical': 'Technical details',
+	'settings.about.license': 'License and source code',
+	'settings.about.copyright': '© 2026 unname contributors',
+	'settings.about.license.terms':
+		'You may redistribute and modify unname under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). unname comes without warranty.',
+	'settings.about.source': 'Source code for version {version} on GitHub',
+	'settings.about.license.full': 'Read the full license',
 	'settings.about.rules': 'Rules and context',
 	'settings.about.rules.text':
 		'Microsoft Presidio and custom rules use regular expressions (regex), check digits and nearby words. For example, “Phone” before a number helps distinguish it from an order number.',
