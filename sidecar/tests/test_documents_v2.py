@@ -631,7 +631,10 @@ def test_each_ui_style_returns_its_result(
     label: str,
 ) -> None:
     source = api.tmp_path / "notiz.txt"
-    source.write_text(f"Kunde: {SECRET}\nIBAN DE02120300000000202051\n", encoding="utf-8")
+    # Same bytes on every system; Windows would write CRLF.
+    source.write_text(
+        f"Kunde: {SECRET}\nIBAN DE02120300000000202051\n", encoding="utf-8", newline=""
+    )
     entry_id, file_id = _submit(api, source)
 
     applied = api.client.post(
@@ -645,7 +648,7 @@ def test_each_ui_style_returns_its_result(
     assert body["labels"]["label"] == label
 
     saved = _save(api, entry_id, masking)
-    assert Path(saved["staged"][0]["path"]).read_text(encoding="utf-8") == body["text"]
+    assert Path(saved["staged"][0]["path"]).read_bytes().decode("utf-8") == body["text"]
 
 
 def test_categories_extend_to_location_and_date(api: Harness) -> None:

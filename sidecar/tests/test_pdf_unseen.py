@@ -287,6 +287,24 @@ def test_only_visible_text_of_a_scan_stays(size: int) -> None:
         assert page.get_text().split() == ["Eingang", "Entwurf", "Kopie"]
 
 
+def test_unseen_text_goes_no_matter_what_was_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    # MuPDF does not set ``no_update`` itself, so it can start with any value.
+    create = fitz.mupdf.PdfFilterOptions
+
+    def with_leftovers() -> fitz.mupdf.PdfFilterOptions:
+        options = create()
+        options.no_update = 438
+        return options
+
+    monkeypatch.setattr(fitz.mupdf, "PdfFilterOptions", with_leftovers)
+    with fitz.open() as document:
+        page = document.new_page()
+        page.insert_text((40, 60), "Eingang")
+        page.insert_text((40, 90), SECRET, color=(1, 1, 1))
+        remove_old_text_layer(page)
+        assert page.get_text().split() == ["Eingang"]
+
+
 def test_a_scan_without_unseen_text_is_not_rewritten() -> None:
     with fitz.open() as document:
         page = document.new_page()

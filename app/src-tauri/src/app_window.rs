@@ -19,6 +19,8 @@ use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::busy_files::retry_while_busy;
+
 const SETTINGS_FILE: &str = "window.json";
 const MAIN_WINDOW: &str = "main";
 
@@ -40,7 +42,7 @@ impl WindowPreferences {
     /// (all off).
     pub fn open(app_data: &Path) -> Self {
         let path = app_data.join(SETTINGS_FILE);
-        let current = fs::read(&path)
+        let current = retry_while_busy(|| fs::read(&path))
             .ok()
             .and_then(|raw| serde_json::from_slice(&raw).ok())
             .unwrap_or_default();
@@ -173,6 +175,11 @@ mod tests {
                 hide_from_capture: true,
             })
             .unwrap();
+        #[cfg(windows)]
+        {
+            use crate::busy_files::other_program::{opens_for_a_moment, NOTHING};
+            opens_for_a_moment(&directory.path().join(SETTINGS_FILE), NOTHING);
+        }
         let reopened = WindowPreferences::open(directory.path());
         assert!(reopened.get().hide_from_capture);
 

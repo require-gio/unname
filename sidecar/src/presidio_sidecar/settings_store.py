@@ -30,6 +30,7 @@ from pydantic import (
     model_validator,
 )
 
+from .busy_files import retry_while_busy
 from .catalog import CATEGORY_IDS, STYLES, default_category_ids, locked_category_ids
 from .languages import COUNTRIES, Country
 
@@ -237,7 +238,7 @@ class SettingsStore:
 
     def _load(self) -> AppSettings:
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(retry_while_busy(lambda: self.path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             return AppSettings()
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
@@ -268,7 +269,7 @@ class SettingsStore:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
+            retry_while_busy(lambda: os.replace(temporary, self.path))
             temporary = None
         except OSError as error:
             raise SettingsError("Die Einstellungen konnten nicht gespeichert werden.") from error

@@ -14,6 +14,7 @@ from faker.providers.person.de_DE import Provider as GermanNames
 from presidio_analyzer.predefined_recognizers import CreditCardRecognizer, IbanRecognizer
 
 from presidio_sidecar.detection import DetectionResult, Finding, FindingSource
+from presidio_sidecar.entry_surrogates import SharedSurrogates
 from presidio_sidecar.processing import (
     FindingKind,
     ProcessingMode,
@@ -232,6 +233,26 @@ def test_stored_name_that_contains_the_original_becomes_a_code(tmp_path: Path) -
         vault.close()
 
 
+def test_agreed_name_applies_until_another_value_has_it(tmp_path: Path) -> None:
+    vault = _vault(tmp_path / "state", 1)
+    try:
+        max_mustermann = vault.prepare_token("PERSON", "Max Mustermann")
+
+        def choice() -> str | None:
+            return vault.prepare_surrogate(
+                "PERSON", "Max Mustermann", agreed={max_mustermann.token: "Eva Huber"}
+            ).surrogate
+
+        assert choice() == "Eva Huber"
+        hans_meier = vault.prepare_token("PERSON", "Hans Meier")
+        vault.commit([replace(hans_meier, surrogate="Eva Huber")])
+        assert choice() != "Eva Huber"
+        vault.commit([replace(max_mustermann, surrogate="Ina Vogel")])
+        assert choice() == "Ina Vogel"
+    finally:
+        vault.close()
+
+
 def test_invented_names_do_not_depend_on_the_order(tmp_path: Path) -> None:
     names = ["Eva Huber", "Max Reich", "Ines Maier"]
     invented = []
@@ -415,5 +436,32 @@ def test_stored_date_that_is_real_in_a_later_document_becomes_a_code(tmp_path: P
         result = TextProcessor(vault).apply(text, detection, INVENT_DATES, commit=False)
         assert stored.token in result.text
         assert "04.05.2026" not in result.text and str(stored.surrogate) not in result.text
+    finally:
+        vault.close()
+
+
+def test_date_of_another_file_that_is_real_in_this_one_becomes_a_code(tmp_path: Path) -> None:
+    text = "Am 04.05.2026 und am 11.06.2031."
+    detection = DetectionResult(
+        confirmed=(
+            _finding(text, "04.05.2026", "DATE_TIME"),
+            _finding(text, "11.06.2031", "DATE_TIME"),
+        )
+    )
+    vault = _vault(tmp_path / "state", 1)
+    try:
+        token = vault.prepare_token("DATE_TIME", "04.05.2026").token
+        result = TextProcessor(vault).apply(
+            text,
+            detection,
+            INVENT_DATES,
+            commit=False,
+            shared=SharedSurrogates(fixed={token: "11.06.2031"}),
+        )
+        assert result.text.startswith(f"Am {token} und am ")
+        assert "11.06.2031" not in result.text
+        # The other file still shows the date, so it has to be stored for restoring that one.
+        stored = {item.token: item.surrogate for item in result.pending_mappings}
+        assert stored[token] == "11.06.2031"
     finally:
         vault.close()

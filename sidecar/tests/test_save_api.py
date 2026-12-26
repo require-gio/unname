@@ -6,18 +6,26 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import fitz
 import pytest
 
+from presidio_sidecar import saving
+from presidio_sidecar.detection import DetectionResult, FindingSource
+from presidio_sidecar.detection.models import LanguageSegment
 from presidio_sidecar.saving import output_plan, text_fallback
+from presidio_sidecar.vault import TokenVault
 from test_api_v2 import (
     ALL_CATEGORIES,
     ANONYMIZE,
     AUTH,
+    BLOCK_MARKER,
     DOCUMENT,
     REVERSIBLE,
     Harness,
@@ -309,6 +317,251 @@ def test_nothing_is_saved_during_detection_or_for_text_entries(
         assert busy.json()["detail"]["code"] == "still_processing"
     finally:
         api.analyzer.release.set()
+
+
+# -- Invented names in an entry with several files -------------------------
+
+SURROGATES = {**REVERSIBLE, "style": "surrogates"}
+#: Every person gets the first of these that is free.
+NAMES = ("Eva Huber", "Ina Vogel", "Udo Kranz", "Pia Lenz")
+SHARED_VALUES = {
+    "Max Mustermann": "PERSON",
+    "max.mustermann@musterbau.example": "EMAIL_ADDRESS",
+    "+49 30 1234567": "PHONE_NUMBER",
+    "Hauptstraße 5, 10115 Berlin": "STREET_ADDRESS",
+}
+GERMAN_LETTER = (
+    "Guten Tag Max Mustermann,\nSie sind unter max.mustermann@musterbau.example und "
+    "+49 30 1234567 erreichbar und wohnen in Hauptstraße 5, 10115 Berlin.\n"
+)
+ENGLISH_LETTER = (
+    "Dear Max Mustermann,\nwe can reach you at max.mustermann@musterbau.example and "
+    "+49 30 1234567, and you live at Hauptstraße 5, 10115 Berlin.\n"
+)
+
+
+def _find(api: Harness, monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> None:
+    """Let detection find ``values`` and read a file that starts with "Dear" as English."""
+
+    analyze = api.analyzer.analyze_for_profile
+
+    def with_language(text: str, *args: Any, **kwargs: Any) -> DetectionResult:
+        language = "en" if text.startswith("Dear") else "de"
+        result = analyze(text, *args, **kwargs)
+        return replace(result, languages=(LanguageSegment(0, len(text), language),))
+
+    monkeypatch.setattr(
+        api.analyzer,
+        "CONFIRMED",
+        {value: (entity, 0.97, FindingSource.NER) for value, entity in values.items()},
+    )
+    monkeypatch.setattr(api.analyzer, "analyze_for_profile", with_language)
+
+
+def _choose_from_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    generate = TokenVault._generate_surrogate
+
+    def choose(
+        vault: TokenVault, entity: str, token: str, attempt: int, value: str, language: str = "de"
+    ) -> str:
+        if entity == "PERSON":
+            return NAMES[attempt]
+        return generate(vault, entity, token, attempt, value, language)
+
+    monkeypatch.setattr(TokenVault, "_generate_surrogate", choose)
+
+
+def _saved_texts(api: Harness, entry_id: str) -> dict[str, str]:
+    response = _save(api, entry_id, SURROGATES)
+    assert response.status_code == 200, response.text
+    return {
+        item["file_id"]: Path(item["path"]).read_text(encoding="utf-8")
+        for item in response.json()["staged"]
+    }
+
+
+def _restored(api: Harness, entry_id: str, text: str) -> str:
+    response = api.client.post(
+        "/restore/text",
+        headers=AUTH,
+        json={"text": text, "entry_id": entry_id, "surrogates": True},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["text"]
+
+
+@pytest.mark.parametrize(
+    "previewed", [(), (0, 1), (1, 0)], ids=["no preview", "German first", "English first"]
+)
+def test_files_in_two_languages_share_their_invented_values(
+    api: Harness, monkeypatch: pytest.MonkeyPatch, previewed: tuple[int, ...]
+) -> None:
+    _find(api, monkeypatch, SHARED_VALUES)
+    originals = (GERMAN_LETTER, ENGLISH_LETTER)
+    entry_id, files = _entry_with_files(
+        api, {"brief.txt": GERMAN_LETTER, "letter.txt": ENGLISH_LETTER}
+    )
+    _wait_ready(api, entry_id)
+    previews = {files[index]: _apply(api, files[index], SURROGATES)["text"] for index in previewed}
+
+    saved = _saved_texts(api, entry_id)
+    assert {file_id: saved[file_id] for file_id in previews} == previews
+    invented = [surrogate for surrogate, _ in api.services.vault().surrogate_index()]
+    assert len(invented) == len(SHARED_VALUES)
+    for file_id, original in zip(files, originals, strict=True):
+        assert all(surrogate in saved[file_id] for surrogate in invented)
+        assert not any(value in saved[file_id] for value in SHARED_VALUES)
+        assert _restored(api, entry_id, saved[file_id]) == original
+
+
+@pytest.mark.parametrize(
+    ("values", "texts"),
+    [
+        pytest.param(
+            {"Max Mustermann": "PERSON", "Tom Huber": "PERSON"},
+            ("An Max Mustermann.", "Von Tom Huber an Max Mustermann."),
+            id="a name in one file rules out an invented one",
+        ),
+        pytest.param(
+            {"Max Mustermann": "PERSON", "Tom Beispiel": "PERSON"},
+            ("An Max Mustermann.", "An Tom Beispiel."),
+            id="two people would get the same invented name",
+        ),
+        pytest.param(
+            {"nb-40718": "CUSTOMER_NUMBER", "NB-40718": "CUSTOMER_NUMBER"},
+            ("Kundennummer nb-40718.", "Kundennummer NB-40718."),
+            id="two spellings of one value",
+        ),
+    ],
+)
+def test_files_in_one_language_do_not_contradict_each_other(
+    api: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    values: dict[str, str],
+    texts: tuple[str, str],
+) -> None:
+    _find(api, monkeypatch, values)
+    _choose_from_names(monkeypatch)
+    entry_id, files = _entry_with_files(api, {"a.txt": texts[0], "b.txt": texts[1]})
+    _wait_ready(api, entry_id)
+    previews = {file_id: _apply(api, file_id, SURROGATES)["text"] for file_id in files}
+    names = " ".join(values).split()
+    assert not any(name in text for text in previews.values() for name in names)
+
+    assert _saved_texts(api, entry_id) == previews
+    for file_id, original in zip(files, texts, strict=True):
+        # The vault keeps one spelling per value.
+        assert _restored(api, entry_id, previews[file_id]).casefold() == original.casefold()
+
+
+def test_preview_keeps_its_invented_name_when_another_file_becomes_ready(
+    api: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody computes the first preview again, so the second file has to follow it."""
+
+    _find(api, monkeypatch, {"Max Mustermann": "PERSON", "Tom Huber": "PERSON"})
+    _choose_from_names(monkeypatch)
+    # Slow on Windows, and the blocked file does not wait for long.
+    api.services.vault()
+    api.analyzer.release.clear()
+    entry_id, (first, second) = _entry_with_files(
+        api,
+        {"a.txt": "An Max Mustermann.", "b.txt": f"{BLOCK_MARKER} Tom Huber, Max Mustermann."},
+    )
+    deadline = time.monotonic() + 20
+    while api.services.jobs().get(first).status_dict()["status"] != "completed":
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    previews = {first: _apply(api, first, SURROGATES)["text"]}
+    assert previews[first] == "An Eva Huber."
+    api.analyzer.release.set()
+    _wait_ready(api, entry_id)
+
+    previews[second] = _apply(api, second, SURROGATES)["text"]
+    assert previews[second] == f"{BLOCK_MARKER} Ina Vogel, Eva Huber."
+    # The other file does not make an invented name change that has been shown, either.
+    assert _apply(api, first, SURROGATES)["text"] == previews[first]
+    assert _saved_texts(api, entry_id) == previews
+
+
+@pytest.mark.parametrize("shown_elsewhere", [False, True])
+def test_marked_name_replaces_an_invented_one_unless_another_file_shows_it(
+    api: Harness, monkeypatch: pytest.MonkeyPatch, shown_elsewhere: bool
+) -> None:
+    _find(api, monkeypatch, {"Max Mustermann": "PERSON"})
+    _choose_from_names(monkeypatch)
+    entry_id, (first, second) = _entry_with_files(
+        api, {"a.txt": "Von Huber an Max Mustermann.", "b.txt": "An Max Mustermann."}
+    )
+    _wait_ready(api, entry_id)
+    assert _apply(api, first, SURROGATES)["text"] == "Von Huber an Eva Huber."
+    if shown_elsewhere:
+        assert _apply(api, second, SURROGATES)["text"] == "An Eva Huber."
+
+    marks = [{"entity_type": "PERSON", "start": 4, "end": 9}]
+    marked = _apply(api, first, SURROGATES, manual=marks)["text"]
+    assert not marked.startswith("Von Huber")
+    assert marked.endswith("an Eva Huber.") is shown_elsewhere
+    previews = {first: marked, second: _apply(api, second, SURROGATES)["text"]}
+    assert previews[second].removeprefix("An ") == marked.partition(" an ")[2]
+    assert _saved_texts(api, entry_id) == previews
+
+
+def test_previews_at_the_same_time_share_their_invented_values(
+    api: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _find(api, monkeypatch, SHARED_VALUES)
+    entry_id, files = _entry_with_files(
+        api, {"brief.txt": GERMAN_LETTER, "letter.txt": ENGLISH_LETTER}
+    )
+    _wait_ready(api, entry_id)
+    # Slow on Windows. The second preview has to start while the first one chooses.
+    api.services.vault()
+    generate = TokenVault._generate_surrogate
+    chooses = threading.Event()
+
+    def choose_slowly(*args: Any) -> str:
+        if not chooses.is_set():
+            chooses.set()
+            time.sleep(0.3)
+        return generate(*args)
+
+    monkeypatch.setattr(TokenVault, "_generate_surrogate", choose_slowly)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        german = executor.submit(_apply, api, files[0], SURROGATES)
+        assert chooses.wait(timeout=20)
+        english = executor.submit(_apply, api, files[1], SURROGATES)
+        previews = {files[0]: german.result()["text"], files[1]: english.result()["text"]}
+    assert _saved_texts(api, entry_id) == previews
+
+
+def test_collision_while_saving_is_reported_and_the_next_save_works(
+    api: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While files are exported, another entry can store a name for the same person."""
+
+    # The vault only notices the collision after it has taken in the first person.
+    _find(api, monkeypatch, {"Tom Beispiel": "PERSON", "Max Mustermann": "PERSON"})
+    text = "Von Tom Beispiel an Max Mustermann."
+    entry_id, (file_id,) = _entry_with_files(api, {"a.txt": text})
+    _wait_ready(api, entry_id)
+    vault = api.services.vault()
+    export = saving._export
+
+    def store_meanwhile(*args: Any) -> Any:
+        pending = vault.prepare_token("PERSON", "Max Mustermann")
+        vault.commit([replace(pending, surrogate="Eva Huber")], entry_id="another")
+        return export(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(saving, "_export", store_meanwhile)
+        refused = _save(api, entry_id, SURROGATES)
+    assert refused.status_code == 409, refused.text
+    assert api.mappings() == 1
+
+    saved = _saved_texts(api, entry_id)[file_id]
+    assert saved.endswith(" an Eva Huber.")
+    assert _restored(api, entry_id, saved) == text
 
 
 # -- Edit again (E9) ---------------------------------------------------

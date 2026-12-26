@@ -37,6 +37,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from .busy_files import retry_while_busy
 from .masking import MaskingSpec, ResultLabel
 from .redactions import RedactionArea
 from .registry_crypto import load_or_create_registry_key
@@ -617,7 +618,7 @@ def _with_references(entries: dict[str, Entry], generate: Callable[[int], str]) 
 
 def _read_private(path: Path) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags)
+    descriptor = retry_while_busy(lambda: os.open(path, flags))
     try:
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
             return stream.read()
@@ -642,7 +643,7 @@ def _atomic_private_write(path: Path, payload: bytes) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        retry_while_busy(lambda: os.replace(temporary, path))
         temporary = None
     except OSError as error:
         raise EntryError("Der Verlauf konnte nicht gespeichert werden.") from error

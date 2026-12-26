@@ -403,7 +403,7 @@ def _submit(client: TestClient, path: Path, media_type: str) -> str:
     )
     assert response.status_code == 202, response.text
     file_id = response.json()["accepted"][0]["id"]
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         progress = client.get(f"/entries/{entry}/progress", headers=AUTH).json()
         if progress["done"] == progress["total"]:

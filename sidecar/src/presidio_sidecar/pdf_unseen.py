@@ -300,6 +300,9 @@ def _filter(page: fitz.Page, removal: _Removal) -> None:
     # It has to exist until the page is finished.
     factory = _Filter(removal)
     options = mupdf.PdfFilterOptions()
+    # MuPDF leaves this one unset. A leftover value from memory makes it keep the page as it
+    # is, without an error.
+    options.no_update = 0
     options.recurse = 1
     # A form can be cut off in one place and visible in another.
     options.instance_forms = 1

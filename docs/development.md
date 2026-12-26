@@ -80,8 +80,9 @@ The package contains no models. The shell downloads them during first-run setup
 - **Download:** `reqwest` with `rustls` only in `models.rs`, only HTTPS, only to
   the hosts of the source (also on redirects), resumable, size and SHA-256 per
   file. A deviating file is discarded; a component is installed only once it is
-  fully verified, by atomic rename. The HTTP client lives only as long as the
-  download.
+  fully verified, by atomic rename. The download stays until then, so a failed
+  installation does not cost a second one. The HTTP client lives only as long as
+  the download.
 - **Gate:** until name detection and a language pack are ready, the sidecar
   reports `setup_required` and the shell keeps `can_upload` blocked. While the
   sidecar still starts, a release build reports `setup_required` from the
@@ -155,6 +156,12 @@ The test layers:
 | Swift helpers | `vision-ocr`, `download-xpc` | `swift test --package-path <dir>` |
 | Detection quality gate | `testdata/quality`, `scripts/quality` | part of `check.mjs`; see [testdata/quality/README.md](../testdata/quality/README.md) |
 | Acceptance manifest | `acceptance/spec-11.json` | `sidecar/tests/test_acceptance_manifest.py`; see [acceptance.md](acceptance.md) |
+
+On Windows the sidecar tests that need something only macOS or Linux has (POSIX file
+modes, Unix sockets, a script with a shebang, Apple Vision) are skipped and say so; all
+others have to pass there, too. The tests for Windows file permissions and for files that
+another program has locked run only on Windows. `quality-gate.yml` runs the sidecar and the
+shell tests there, so a pull request covers them even if you work on a Mac.
 
 `npm run test:smoke:update` regenerates the reference images; renaming a test
 should rename its PNGs with `git mv` instead.
@@ -261,7 +268,8 @@ signed package with the real sandbox.
 
 - `build-guard.yml` – builds with the guard against external assets.
 - `quality-gate.yml` – the detection quality gate, the full sidecar suite with
-  Ruff, and the Rust suite with `fmt` and warning-free Clippy.
+  Ruff, and the Rust suite with `fmt` and warning-free Clippy. Both suites also run
+  on Windows, there without Ruff, `fmt` and Clippy.
 - `bundle-inputs.yml` – builds the portable Tesseract and the bundle inputs (by
   hand), and publishes the Windows Tesseract as the release
   `bundle-inputs-<run id>` for `release.yml`.
@@ -309,15 +317,18 @@ Where each guarantee is implemented and where it is tested. The sections of
 | Saving uses a daily local export folder or a chosen directory and never overwrites a copy. Job data stays out of backups. | [saving.rs](../app/src-tauri/src/saving.rs), [platform_security.rs](../app/src-tauri/src/platform_security.rs) | `cargo test`, `test_save_api.py` |
 | A recall regression gate per starter profile and master data condition | [quality-gate.yml](../.github/workflows/quality-gate.yml), [gate.py](../scripts/quality/gate.py) | `node scripts/check.mjs` |
 | History entries carry a random, immutable short reference; migrating the history schema neither extends a retention period nor writes non-atomically | [entries.py](../sidecar/src/presidio_sidecar/entries.py) | `test_entry_references.py`, `test_api_v2.py`, `history.spec.ts` |
+| A file that another program has open for a moment does not make saving or installing a model fail on Windows | [busy_files.py](../sidecar/src/presidio_sidecar/busy_files.py), [busy_files.rs](../app/src-tauri/src/busy_files.rs) | `test_busy_files.py`, `test_jobs.py`, `test_drafts.py`, `cargo test` on Windows |
 | Acceptance criteria are traceable to concrete tests; manifest, tests and specification stay identical | [spec-11.json](../acceptance/spec-11.json) | `test_acceptance_manifest.py` |
 | Text reaches 4.5:1 in light and dark; axe (WCAG 2.1 AA) with no findings on every board; focus order follows the picture | [tokens.css](../app/src/lib/styles/tokens.css), [ReviewView.svelte](../app/src/lib/features/review/ReviewView.svelte) | `contrast.spec.ts`, `npm run test:smoke` |
 | Person and company master data stay separate and encrypted | [registry.py](../sidecar/src/presidio_sidecar/registry.py) | `test_registry.py`, `test_registry_crypto.py` |
 | Rule, NER and suspicion hits stay separated by origin | [analysis.py](../sidecar/src/presidio_sidecar/analysis.py) | `test_analysis.py`, `test_analyze_api.py` |
 | Long texts are split with overlap for GLiNER and spaCy | [ner.py](../sidecar/src/presidio_sidecar/detection/ner.py) | `test_detection_ner.py` |
 | API offsets are explicitly UTF-16-compatible with the WebView | [api_common.py](../sidecar/src/presidio_sidecar/api_common.py) | `test_analyze_api.py`, `test_performance.py` |
-| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_vault.py`, `test_services.py` |
+| The vault secret and the encrypted mapping live privately outside the project | [vault.py](../sidecar/src/presidio_sidecar/vault.py), [windows_permissions.py](../sidecar/src/presidio_sidecar/windows_permissions.py) | `test_vault.py`, `test_vault_files.py`, `test_services.py` |
 | Five styles, categories instead of levels, locked account data; the level is only derived | [masking.py](../sidecar/src/presidio_sidecar/masking.py), [catalog.py](../sidecar/src/presidio_sidecar/catalog.py), [processing.py](../sidecar/src/presidio_sidecar/processing.py) | `test_api_v2.py`, `test_documents_v2.py`, `test_processing.py` |
 | Mappings arise only on saving or copying; codes can be restored after a restart | [workflow.py](../sidecar/src/presidio_sidecar/workflow.py), [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_api_v2.py`, `test_save_api.py`, `test_documents_v2.py` |
+| Mappings are stored completely or not at all; after a failed save the vault is as it was before and stays usable | [vault.py](../sidecar/src/presidio_sidecar/vault.py) | `test_vault.py` |
+| The files of an entry show the same invented value for the same original, in any language, and saving writes what the previews showed | [entry_surrogates.py](../sidecar/src/presidio_sidecar/entry_surrogates.py), [saving.py](../sidecar/src/presidio_sidecar/saving.py) | `test_save_api.py`, `test_surrogates.py` |
 | AI answers (text, Word, Excel, Markdown) are restored in memory only; changed spellings only if unambiguous, otherwise reported as unknown; the AI's file is never overwritten | [restore.py](../sidecar/src/presidio_sidecar/restore.py), [restoring.rs](../app/src-tauri/src/restoring.rs) | `test_restore.py`, `restore.spec.ts`, `cargo test` |
 | The backup of the translation table exists only with a password; name lists, terms and patterns are stored encrypted; a custom pattern with catastrophic backtracking or too broad hits is rejected | [vault_backup.py](../sidecar/src/presidio_sidecar/vault_backup.py), [vocabulary.py](../sidecar/src/presidio_sidecar/vocabulary.py) | `test_settings.py` |
 | The residual-risk heuristic reports from two classes without blocking saving; open questions are masked on saving | [residual_risk.py](../sidecar/src/presidio_sidecar/residual_risk.py), [workflow.py](../sidecar/src/presidio_sidecar/workflow.py) | `test_residual_risk.py`, `test_api_v2.py` |
