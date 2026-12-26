@@ -158,7 +158,46 @@ uses the same Mac signing scripts for `signed_release`. It also needs Windows
 signing credentials and the Windows 11 acceptance runner. Use **Release** for
 the signed rehearsal. The regular Windows release still lacks Authenticode.
 
+### Microsoft Store
+
+The Store version is an MSIX package. The Store signs it for free, so it needs
+no Authenticode certificate. From version 1.0.0 on, the Windows job packs the
+files of the MSI with [build-msix.mjs](../scripts/release/build-msix.mjs),
+installs a test-signed copy and starts the app from it
+([test-msix.ps1](../scripts/release/test-msix.ps1)). Versions below 1.0.0 skip
+this, because the Store rejects them. To try it before that release, start a dry
+run with the level `major`.
+
+1. Download the `microsoft-store-windows-x64` artifact from the run. It is kept
+   for 90 days and is not attached to the GitHub release, because Windows does
+   not install unsigned packages.
+2. In [Partner Center](https://partner.microsoft.com/dashboard), open
+   `unname-app`, start a submission and upload the `.msix`.
+3. The first time, fill in the listing, the age rating and the privacy policy
+   URL. Under **Submission options**, explain `runFullTrust`: unname is a desktop
+   app that starts a local helper process for detection. Mention the model
+   download on first start in the notes for certification.
+4. Publish the GitHub release of the same version, because the source button in
+   the app opens it. Then submit. Windows installs the update once the Store has certified it.
+
+The identity in
+[AppxManifest.xml](../app/src-tauri/microsoft-store/AppxManifest.xml) comes from
+**Product identity** in Partner Center and must match it exactly. The Store ID
+behind the button in the settings is in
+[microsoft_store.rs](../app/src-tauri/src/microsoft_store.rs).
+
+The Store version contains the same binary as the installers. At runtime it asks
+Windows whether it runs from a package. If so, it never checks GitHub for
+updates and saves to `%USERPROFILE%\unname\Exports`. Uninstalling it deletes the
+history, the translation table and the models, but not the exports.
+
+The package cannot bring the WebView2 Runtime along as the installers do.
+Windows 11 includes it, and so do most Windows 10 devices.
+
 ### In-app updates
+
+This section applies to the downloads from GitHub. The Microsoft Store updates
+its own version.
 
 [The update check](../app/src-tauri/src/updates.rs) uses GitHub’s
 [latest published release](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
