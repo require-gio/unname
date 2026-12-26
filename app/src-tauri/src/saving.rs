@@ -36,6 +36,7 @@ use crate::busy_files::{persist_when_free, retry_while_busy};
 use crate::diagnostics::{DiagnosticsLog, Severity};
 use crate::finder;
 use crate::inputs::{self, Part};
+use crate::microsoft_store;
 use crate::platform_security::{SecurityScopedBookmarks, SidecarRuntimeDirectories};
 use crate::sidecar::{SidecarConnection, SidecarState};
 
@@ -173,6 +174,19 @@ pub struct SaveOptions {
     pub tag: String,
     /// History can suggest a starting point for the picker, never grant access.
     pub last_directory: Option<PathBuf>,
+}
+
+/// Exports live in local app data, except in the Microsoft Store package.
+/// There Windows would redirect them to a private folder, which the file
+/// manager does not find under the recorded path and which disappears when the
+/// app is uninstalled. The profile folder has neither problem and, unlike
+/// Documents, is not part of the OneDrive folder backup.
+fn exports_root(app: &AppHandle) -> tauri::Result<PathBuf> {
+    if microsoft_store::packaged() {
+        Ok(app.path().home_dir()?.join("unname"))
+    } else {
+        app.path().app_local_data_dir()
+    }
 }
 
 /// The parent is either the app's Exports directory or a user-selected folder.
@@ -324,7 +338,7 @@ async fn resolve_target(
                 }
                 let _ = bookmarks.release(key);
             }
-        } else if let Ok(root) = app.path().app_local_data_dir() {
+        } else if let Ok(root) = exports_root(app) {
             match Target::managed(&root) {
                 Ok(target) => return Ok(Some(target)),
                 Err(error) => log::warn!("Exportordner nicht verfügbar: {error}"),

@@ -6,7 +6,7 @@ import { entryViewModel } from './entry.svelte.js';
 import { history } from './history.svelte.js';
 import { t } from './i18n.svelte.js';
 
-type Info = { platform: 'macos' | 'windows'; version: string };
+type Info = { platform: 'macos' | 'windows'; version: string; store?: boolean };
 type Offer = { version: string; installable: boolean };
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing';
 const STARTUP = 'unname.checkUpdatesOnLaunch';
@@ -24,10 +24,15 @@ class Updates {
 		return this.phase === 'checking' || this.phase === 'downloading' || this.phase === 'installing';
 	}
 
+	/** The Microsoft Store installs updates itself, so the app never looks for any. */
+	get fromStore() {
+		return this.info?.store ?? false;
+	}
+
 	async initialize() {
 		if (!isTauri()) return;
 		this.info = await invoke<Info | null>('update_info').catch(() => null);
-		if (!this.info) return;
+		if (!this.info || this.fromStore) return;
 		try {
 			this.onLaunch = localStorage.getItem(STARTUP) === 'yes';
 		} catch {
@@ -46,7 +51,7 @@ class Updates {
 	}
 
 	async check(background = false) {
-		if (this.busy || this.phase === 'ready') return;
+		if (this.fromStore || this.busy || this.phase === 'ready') return;
 		this.phase = 'checking';
 		this.offer = null;
 		this.error = null;
@@ -66,6 +71,14 @@ class Updates {
 			await invoke('open_releases', { installed: version === 'installed' });
 		} catch {
 			toast.error(t('updates.openFailed'));
+		}
+	}
+
+	async openStore() {
+		try {
+			await invoke('open_store');
+		} catch {
+			toast.error(t('updates.store.openFailed'));
 		}
 	}
 

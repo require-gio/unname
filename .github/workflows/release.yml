@@ -347,6 +347,7 @@ jobs:
           --sidecar "${{ steps.nsis.outputs.sidecar }}"
 
       - name: Check the MSI contents and both Windows installations' license files
+        id: msi
         if: matrix.os == 'windows'
         shell: pwsh
         env:
@@ -363,15 +364,49 @@ jobs:
           if ($apps.Count -ne 1 -or $sidecars.Count -ne 1) {
             throw "MSI contents incomplete: app=$($apps.Count), sidecar=$($sidecars.Count)."
           }
-          $files = @{ 'LICENSE.txt' = 'LICENSE'; 'THIRD_PARTY_NOTICES/pdf.md' = 'THIRD_PARTY_NOTICES/pdf.md' }
-          foreach ($folder in @((Split-Path -Parent $env:NSIS_APP), $apps[0].DirectoryName)) {
-            foreach ($file in $files.Keys) {
-              $installed = Join-Path $folder $file
-              if ((Get-FileHash $files[$file]).Hash -ne (Get-FileHash $installed).Hash) {
-                throw "Incorrect license file in $installed."
-              }
+          $nsis = Split-Path -Parent $env:NSIS_APP
+          $msiApp = $apps[0].DirectoryName
+          # Tauri renames resources in the NSIS package, but the MSI keeps the source name.
+          $files = @{
+            "$nsis/LICENSE.txt" = 'LICENSE'
+            "$msiApp/LICENSE" = 'LICENSE'
+            "$nsis/THIRD_PARTY_NOTICES/pdf.md" = 'THIRD_PARTY_NOTICES/pdf.md'
+            "$msiApp/THIRD_PARTY_NOTICES/pdf.md" = 'THIRD_PARTY_NOTICES/pdf.md'
+          }
+          foreach ($installed in $files.Keys) {
+            if ((Get-FileHash $files[$installed]).Hash -ne (Get-FileHash $installed).Hash) {
+              throw "Incorrect license file in $installed."
             }
           }
+          "directory=$msiApp" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+
+      # The Store rejects versions below 1.0.0 and signs the package itself. It
+      # is kept apart from dist/: nobody can install the unsigned file directly.
+      - name: Pack the Microsoft Store package
+        if: matrix.os == 'windows' && !startsWith(needs.version.outputs.version, '0.')
+        env:
+          APP_DIR: ${{ steps.msi.outputs.directory }}
+        run: |
+          mkdir -p dist-store
+          node scripts/release/build-msix.mjs --app-dir "$APP_DIR" --version "$VERSION" \
+            --out "dist-store/unname-$VERSION-windows-x64.msix"
+
+      # Windows PowerShell, because Add-AppxPackage does not work reliably in pwsh.
+      - name: Install a test-signed copy and start the app from it
+        if: matrix.os == 'windows' && !startsWith(needs.version.outputs.version, '0.')
+        shell: powershell
+        timeout-minutes: 10
+        run: ./scripts/release/test-msix.ps1 -Package "dist-store/unname-$($env:VERSION)-windows-x64.msix"
+
+      - name: Keep the Microsoft Store package
+        if: matrix.os == 'windows' && !startsWith(needs.version.outputs.version, '0.')
+        uses: actions/upload-artifact@v4
+        with:
+          # Not "release-*", which the publish job would attach to the GitHub release.
+          name: microsoft-store-${{ matrix.asset }}
+          path: dist-store/
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Keep the packages
         uses: actions/upload-artifact@v4

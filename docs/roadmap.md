@@ -13,6 +13,7 @@ Releases go through the release PR and `release.yml`
 |---|---|
 | **Signing, macOS** | Verify a [signed build](releasing.md#macos-signing) with a fresh browser download and an upgrade from the previous ad hoc build. The separate keychain work below still needs a provisioning profile with a keychain access group. |
 | **Signing, Windows** | A code-signing certificate installed on the build machine, `WINDOWS_CERTIFICATE_SHA1` and an HTTPS `WINDOWS_TIMESTAMP_URL`. Until then `release.yml` builds `--unsigned` and SmartScreen asks once. |
+| **Microsoft Store** | A version from 1.0.0 on, a privacy policy URL and the first [submission](releasing.md#microsoft-store). Before that, install the package on Windows 10 and 11 and run the checks below. |
 | **Model hosting** | Hugging Face (`Giorgi-KI/unname-app`, tag `v1`) answers for every address in `app/src-tauri/models.lock.json`, model card and licenses included (status check 2026-11-21). Still to do: run "Model mirror on GitHub" (`.github/workflows/models-mirror.yml`) once to fill the GitHub release `models-v1`, then `python3 scripts/models/mirror.py check` for size, SHA-256 and redirect hosts of every address. Any later change needs a new manifest **and** new tags (`v2`, `models-v2`); `v1` stays so older app versions still load. |
 | **Trust lock** | Run the "Build bundle inputs (portable Tesseract)" workflow (`.github/workflows/bundle-inputs.yml`) once by hand and enter the resulting entries into `sidecar/packaging/bundle-inputs.lock.json`; at least `windows-x64-release`, which `release.yml` needs. Then set the repository variable `BUNDLE_INPUTS_RUN_ID` to that run. Without the lock a package cannot be built for that target; `macos-arm64` and `macos-arm64-release` (both without models) are already entered. |
 | **Self-hosted runner** | A Windows 11 x64 runner with exactly 2 logical cores and 8 GB RAM, labels `windows-11` and `minimum-hardware`, for `package-smoke.yml` and A-14. |
@@ -70,6 +71,11 @@ In the running app:
   saving into the daily export folder and into OneDrive, "Hide window in screen
   sharing" with a screenshot and a Teams share; the taskbar progress and the
   notification. `tauri build` and installing the unsigned setup.exe work (0.1.0).
+- **Microsoft Store package**: the button in the settings opens the Store page; a
+  first-run setup with a real download; save, "Open folder" and "Edit again" after
+  a restart; the notification; uninstall and check that
+  `%USERPROFILE%\unname\Exports` remains. Also install it next to an existing
+  installer version and check that the history is still there.
 - **Saving**: daily exports from read-only sources under the macOS sandbox, the fallback to the
   folder dialog, "Open folder", "Edit again" after a restart.
 - **Restoring**: drop an AI file, "Open" in the responsible program, "Save as …".

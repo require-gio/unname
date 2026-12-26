@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 use crate::{
     activity::BusyActivity,
     entry_lifecycle::EntryLifecycle,
+    microsoft_store,
     models::{Fetcher, ModelStore},
 };
 
@@ -39,6 +40,8 @@ fn public_key() -> Option<[u8; 32]> {
 pub struct Info {
     platform: &'static str,
     version: &'static str,
+    /// The Microsoft Store installs the updates; the app offers none itself.
+    store: bool,
 }
 
 #[tauri::command]
@@ -46,6 +49,7 @@ pub fn update_info() -> Option<Info> {
     matches!(std::env::consts::OS, "macos" | "windows").then_some(Info {
         platform: std::env::consts::OS,
         version: CURRENT,
+        store: microsoft_store::packaged(),
     })
 }
 
@@ -205,6 +209,11 @@ pub struct Updates(Mutex<Session>);
 pub async fn check_update(state: State<'_, Updates>) -> Result<Option<Offer>> {
     let mut session = state.0.try_lock().map_err(|_| "busy")?;
     *session = Session::default();
+    // Downloading and installing both need the offer from this check. Without
+    // it, a Store install can never end up with a second copy from GitHub.
+    if microsoft_store::packaged() {
+        return Err("store");
+    }
     let bytes = small_file(LATEST, 1024 * 1024).await?;
     let release: Release = serde_json::from_slice(&bytes).map_err(|_| "release")?;
     session.offer = release.offer(CURRENT, package_suffix())?;
