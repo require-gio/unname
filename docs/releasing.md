@@ -7,7 +7,7 @@ model files get their GitHub mirror.
 
 | Tag | What it is | Made by |
 |---|---|---|
-| `v0.2.0` | An app release: DMG, Mac update ZIP, Windows installers, update signatures, checksums | [`release.yml`](../.github/workflows/release.yml) |
+| `v0.2.0` | An app release with DMG, Mac update ZIP, Windows installers, sources, update signatures and checksums | [`release.yml`](../.github/workflows/release.yml) |
 | `models-v1` | The model files the app downloads (second source after Hugging Face) | [`models-mirror.yml`](../.github/workflows/models-mirror.yml) |
 | `bundle-inputs-<run id>` | The portable Tesseract that goes into the Windows package | [`bundle-inputs.yml`](../.github/workflows/bundle-inputs.yml) |
 
@@ -39,8 +39,9 @@ node scripts/release.mjs --dry-run  # shows the PR it would open, changes nothin
    the highest `v*` tag, builds and tests both packages, and only then tags the
    merge commit and creates a **draft** release. The draft holds the files,
    short install notes and the list of merged PRs.
-5. Download the DMG and the installer from the draft, try them, then click
-   **Publish release**.
+5. Try the DMG and the installer from the draft. Check that the three
+   [source downloads](#license-and-source-downloads) and their checksums
+   are present, then click **Publish release**.
 
 The first release starts from 0.0.0: `minor` gives 0.1.0, `major` gives 1.0.0.
 Versions are plain `major.minor.patch`, because the Windows MSI accepts nothing
@@ -51,22 +52,49 @@ else (major and minor up to 255, patch up to 65535).
 | Job | Runner | Does |
 |---|---|---|
 | Version | ubuntu | label → version; a re-run reuses the tag already on the commit |
-| macOS arm64 | `macos-15` | Vision helper and download service tests, `build-distribution.mjs --adhoc`, mounts the DMG, checks that the bundled sidecar and the version are correct, starts the app (`smoke-packaged-app.mjs`) |
+| macOS arm64 | `macos-15` | Tests Vision and XPC services, signs and notarizes the app and DMG, checks the mounted app and sidecar, archives the app for updates and starts it from the DMG |
 | Windows x64 | `windows-2025` (hosted) | Tesseract from `bundle-inputs-<run id>`, verified against the trust lock; `build-distribution.mjs --unsigned`; installs the setup.exe silently and starts the installed app; unpacks the MSI and checks its contents |
-| Tag and draft release | ubuntu | Ed25519 update signatures, `SHA256SUMS.txt`, annotated tag, draft release |
+| Tag and draft release | ubuntu | Source archives, Ed25519 update signatures, `SHA256SUMS.txt`, annotated tag, draft release |
 
 The unit, sidecar, Rust and recall tests run on the release PR itself
 (`build-guard.yml`, `quality-gate.yml`), like on any PR.
 
 **Dry run.** Actions › Release › **Run workflow** builds and tests on any branch
-with the level you pick. It keeps the packages as workflow artifacts for 14
-days and creates no tag and no release. Use it to try the pipeline, or a change
-to it, before a real release.
+with the level you pick. The Mac build defaults to ad hoc signing without
+Apple credentials. The workflow keeps the packages as artifacts for 14 days
+and creates no tag or release.
+
+**Signed rehearsal.** Once this workflow is on `release`, choose that branch
+and enable **Sign and notarize with Apple** (`sign_macos`). This submits real
+builds to Apple and runs the same Mac checks as a release. Windows still
+builds unsigned. The publish job stays off. Download the DMG from the
+`release-macos-arm64` artifact in a browser and try a fresh install and an
+upgrade from the previous ad hoc build. Check that history and models remain
+available. Before publishing, repeat the download test with the draft DMG.
 
 **A failed release** creates no tag. Fix the cause on main and open a new
 release PR; for a flaky step, use **Re-run failed jobs**. A re-run builds the
 same version again, because the version job reuses a tag that already points
 at the commit.
+
+### License and source downloads
+
+unname ships under [AGPL-3.0-only](../LICENSE). The app includes the license
+in **Settings → About unname** and in its resources. The source button opens
+the GitHub release for the installed version. Keep these downloads available
+alongside the installers and updates for as long as you distribute them.
+
+- `unname-<version>-source.tar.gz` contains the tracked files after the
+  release version has been stamped, including build scripts and lockfiles.
+- `pymupdf-<version>.tar.gz` is the source distribution pinned in `sidecar/uv.lock`.
+- `mupdf-<version>-source.tar.gz` includes the native engine and its bundled
+  dependencies. PyMuPDF downloads this separately during a source build.
+
+When upgrading PyMuPDF, check the MuPDF version in the new source distribution's
+`setup.py`, verify the upstream archive and update
+[`pdf-sources.py`](../scripts/release/pdf-sources.py). The publish job checks
+both source hashes before creating the tag. Review the licenses and source
+availability of any new bundled dependencies as part of the upgrade.
 
 ### The version in the files
 
@@ -75,8 +103,10 @@ The pipeline writes the version into the checkout before it builds
 `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, `sidecar/pyproject.toml`,
 `uv.lock` and `presidio_sidecar/__init__.py`. It does not commit that change.
 The tag is the record of what was released, and main and `release` keep their
-development version, so a bot never pushes to a protected branch. To rebuild a
-release locally:
+development version, so a bot never pushes to a protected branch. To rebuild
+from the tag, follow the [build setup](development.md#building-distributions)
+and run the commands below. If you unpacked `unname-<version>-source.tar.gz`,
+skip the checkout and stamping commands.
 
 ```sh
 git checkout v0.2.0
@@ -84,15 +114,49 @@ node scripts/release/set-version.mjs 0.2.0
 node scripts/build-distribution.mjs --adhoc   # macOS; --unsigned on Windows
 ```
 
-### Signing
+### macOS signing
 
-Release packages are not signed with a developer identity yet. The macOS app
-is signed ad hoc: the sandbox is active, but Gatekeeper asks for **Open Anyway**
-once. The Windows installers carry no Authenticode signature, so SmartScreen
-asks once. The install notes in [`.github/release-notes.md`](../.github/release-notes.md)
-explain both. Once the certificates exist, the signed and notarized path in
-[`package-smoke.yml`](../.github/workflows/package-smoke.yml) (Run workflow with
-`signed_release`) is what `release.yml` should switch to.
+In **Settings → Environments**, create `macos-signing` and restrict it to the
+`release` branch under **Selected branches and tags**. Only signed Mac builds
+use this environment. Keep the private files and their backups outside the
+checkout. Configure the following values in that environment.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `APPLE_CERTIFICATE` | Base64 of the Developer ID Application certificate and private key exported together from Keychain Access as a password-protected P12 |
+| Secret | `APPLE_CERTIFICATE_PASSWORD` | P12 export password |
+| Secret | `APPLE_API_KEY_P8` | Complete text of the App Store Connect team key file, including the PEM header and footer |
+| Variable | `APPLE_SIGNING_IDENTITY` | Full `Developer ID Application: Name (TEAMID)` from `security find-identity -v -p codesigning`, without the quotes or hash |
+| Variable | `APPLE_TEAM_ID` | Ten-character team ID in the certificate name |
+| Variable | `APPLE_API_KEY` | App Store Connect key ID |
+| Variable | `APPLE_API_ISSUER` | Issuer ID for the team key |
+
+Use an [Apple Developer ID Application certificate](https://developer.apple.com/help/account/certificates/create-developer-id-certificates)
+and a dedicated [App Store Connect team key](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+with the Developer role. The runner creates `APPLE_API_KEY_PATH` from the P8
+secret. For example, to upload the files without displaying their contents,
+run these commands from the repository with the GitHub CLI signed in.
+
+```sh
+base64 -i /path/to/identity.p12 | gh secret set APPLE_CERTIFICATE --env macos-signing
+gh secret set APPLE_CERTIFICATE_PASSWORD --env macos-signing
+gh secret set APPLE_API_KEY_P8 --env macos-signing < /path/to/AuthKey_KEYID.p8
+```
+
+The [signing script](../scripts/release/build-signed-macos.sh) imports the
+identity into a temporary keychain for PyInstaller, the XPC services and Tauri.
+Tauri submits the app to Apple and staples its ticket before building the DMG.
+The [Mac checks](../scripts/release/verify-macos.mjs) submit the signed DMG
+separately, require Apple's acceptance and staple its ticket. The runner
+removes the credentials even if the build fails. It verifies both tickets,
+Gatekeeper acceptance, the signing team and the permissions of the app,
+sidecar, Vision helper and both XPC services before uploading any Mac artifacts.
+A signing failure blocks the draft.
+
+The manual [package smoke workflow](../.github/workflows/package-smoke.yml)
+uses the same Mac signing scripts for `signed_release`. It also needs Windows
+signing credentials and the Windows 11 acceptance runner. Use **Release** for
+the signed rehearsal. The regular Windows release still lacks Authenticode.
 
 ### In-app updates
 
@@ -141,7 +205,7 @@ header and footer. Only the publish step needs the private key. Keep a secure
 backup. Changing the key without a transition release signed by the previous
 key prevents existing installs from verifying subsequent updates.
 
-A dry run never reads the signing secret. Before rollout, test a version
+A dry run never reads the private update key. Before rollout, test a version
 upgrade from a writable Applications folder on macOS and from both installer
 types on Windows. Verify the app reopens at the new version and the existing
 history and models remain available. On a read-only volume or when system

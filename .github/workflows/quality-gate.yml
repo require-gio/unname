@@ -39,13 +39,13 @@ jobs:
         working-directory: sidecar
         run: >-
           uv run --frozen ruff format --check .
-          ../scripts/quality ../scripts/prepare-sidecar-assets.py
+          ../scripts/quality ../scripts/prepare-sidecar-assets.py ../scripts/release/pdf-sources.py
 
       - name: Check Python lint
         working-directory: sidecar
         run: >-
           uv run --frozen ruff check .
-          ../scripts/quality ../scripts/prepare-sidecar-assets.py
+          ../scripts/quality ../scripts/prepare-sidecar-assets.py ../scripts/release/pdf-sources.py
 
       - name: Run full sidecar test suite
         working-directory: sidecar

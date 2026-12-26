@@ -62,6 +62,8 @@ master-data/*
 !master-data/README.md
 
 # Token-Tresor, Secrets, Auditlog
+*.p12
+*.p8
 *.secret
 secret.key
 vault.sqlite*

@@ -102,6 +102,7 @@ for distribution in (
     "fastapi",
     "onnxruntime",
     "presidio-analyzer",
+    "pymupdf",
     "spacy",
     "tokenizers",
     "uvicorn",

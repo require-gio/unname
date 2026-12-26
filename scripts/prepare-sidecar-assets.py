@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 SCHEMA_VERSION = 1
+UNNAME_LICENSE = "AGPL-3.0-only"
+UNNAME_LICENSE_FILE = f"licenses/{UNNAME_LICENSE}.txt"
 GLINER_REPOSITORY = "https://huggingface.co/urchade/gliner_multi_pii-v1"
 GLINER_REVISION = "f334163a5d1dcdbacf365c4527538e3da3ecfb18"
 SPACY_REPOSITORY = "https://github.com/explosion/spacy-models/releases/tag/de_core_news_lg-3.8.0"
@@ -373,7 +375,7 @@ def prepare_assets(sources: AssetSources) -> dict[str, object]:
         )
         _copy_file(
             sources.repository_root / "LICENSE",
-            license_directory / "unname-MIT.txt",
+            temporary / UNNAME_LICENSE_FILE,
             executable=False,
             epoch=sources.source_date_epoch,
         )
@@ -399,8 +401,8 @@ def prepare_assets(sources: AssetSources) -> dict[str, object]:
                 path="vision-ocr",
                 source="repository://vision-ocr",
                 revision=_repository_revision(sources.repository_root),
-                license="MIT",
-                license_files=("licenses/unname-MIT.txt",),
+                license=UNNAME_LICENSE,
+                license_files=(UNNAME_LICENSE_FILE,),
                 details=vision_details,
             )
         else:
@@ -416,8 +418,8 @@ def prepare_assets(sources: AssetSources) -> dict[str, object]:
             path="profiles",
             source="repository://profiles",
             revision="working-tree",
-            license="MIT",
-            license_files=("licenses/unname-MIT.txt",),
+            license=UNNAME_LICENSE,
+            license_files=(UNNAME_LICENSE_FILE,),
         )
         _copy_tree(
             sources.repository_root / "stopwords",
@@ -428,8 +430,8 @@ def prepare_assets(sources: AssetSources) -> dict[str, object]:
             path="stopwords",
             source="repository://stopwords",
             revision="working-tree",
-            license="MIT",
-            license_files=("licenses/unname-MIT.txt",),
+            license=UNNAME_LICENSE,
+            license_files=(UNNAME_LICENSE_FILE,),
         )
 
         notices = {

@@ -61,9 +61,9 @@ class Updates {
 		}
 	}
 
-	async releases() {
+	async releases(version: 'latest' | 'installed' = 'latest') {
 		try {
-			await invoke('open_releases');
+			await invoke('open_releases', { installed: version === 'installed' });
 		} catch {
 			toast.error(t('updates.openFailed'));
 		}

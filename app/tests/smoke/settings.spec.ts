@@ -126,7 +126,11 @@ test('About explains both methods and fits the smallest app window in both langu
 	page
 }) => {
 	await page.setViewportSize({ width: 960, height: 640 });
-	await harness(context);
+	const { capture } = await harness(context, {
+		updates(command) {
+			if (command === 'update_info') return { platform: 'macos', version: '0.9.0' };
+		}
+	});
 	await open(page);
 	await page.getByRole('button', { name: 'Einstellungen' }).click();
 	const settings = page.getByRole('dialog');
@@ -149,8 +153,21 @@ test('About explains both methods and fits the smallest app window in both langu
 		await expect(article).toContainText(
 			german ? 'Sie sind dafür verantwortlich' : 'You are responsible'
 		);
-		await article.locator('summary').click();
+		await article.getByText(german ? 'Technische Details' : 'Technical details').click();
 		await expect(article.getByText(/urchade\/gliner_multi_pii-v1/)).toBeVisible();
+		await expect(article).toContainText('AGPL-3.0-only');
+		await article
+			.getByText(german ? 'Lizenztext lesen (Englisch)' : 'Read the full license')
+			.click();
+		await expect(article.locator('pre')).toContainText('GNU AFFERO GENERAL PUBLIC LICENSE');
+		await expect(article.locator('pre')).toContainText('END OF TERMS AND CONDITIONS');
+		await article.getByRole('button', { name: /0\.9\.0.*GitHub/ }).click();
+		await expect
+			.poll(() => capture.commands.filter(({ command }) => command === 'open_releases'))
+			.toHaveLength(german ? 1 : 2);
+		expect(capture.commands.findLast(({ command }) => command === 'open_releases')?.args).toEqual({
+			installed: true
+		});
 		expect(
 			await article.evaluate(
 				(node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth

@@ -122,6 +122,13 @@ def test_asset_manifest_is_deterministically_hashed_and_licensed(
     assert not (first / "models/gliner/pytorch_model.bin").exists()
     assert first_manifest["assets"]["gliner"]["revision"] == prepare_module.GLINER_REVISION
     assert first_manifest["assets"]["spacy_de_core_news_lg"]["license"] == "MIT"
+    for name in ("profiles", "stopwords"):
+        asset = first_manifest["assets"][name]
+        assert asset["license"] == "AGPL-3.0-only"
+        assert asset["license_files"] == ["licenses/AGPL-3.0-only.txt"]
+    assert (first / "licenses/AGPL-3.0-only.txt").read_bytes() == (
+        REPOSITORY / "LICENSE"
+    ).read_bytes()
     assert all(
         entry["kind"] == "binary"
         for entry in first_manifest["files"]
@@ -357,7 +364,8 @@ def test_mac_package_uses_vision_helper_instead_of_tesseract(
     assert not (assets / "licenses" / "tesseract").exists()
     vision = manifest["assets"]["vision_ocr"]
     assert vision["source"] == "repository://vision-ocr"
-    assert vision["license"] == "MIT"
+    assert vision["license"] == "AGPL-3.0-only"
+    assert vision["license_files"] == ["licenses/AGPL-3.0-only.txt"]
     assert {"swift", "sdk"} <= set(vision)
     (vision_entry,) = [item for item in manifest["files"] if item["path"].startswith("vision-ocr/")]
     assert vision_entry == {

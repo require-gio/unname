@@ -107,7 +107,7 @@ fn build<R: Runtime>(app: &AppHandle<R>, labels: &MenuLabels) -> tauri::Result<M
     };
     let separator = || PredefinedMenuItem::separator(app);
     let about = AboutMetadata {
-        copyright: Some("© unname contributors".to_string()),
+        copyright: Some("© 2026 unname contributors (AGPL-3.0-only)".to_string()),
         ..AboutMetadata::default()
     };
 

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Lokaler PII-Sidecar: FastAPI + Presidio, gebunden an 127.0.0.1"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-license = { text = "MIT" }
+license = "AGPL-3.0-only"
 
 dependencies = [
     "fastapi>=0.115",

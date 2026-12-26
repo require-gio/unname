@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { t } from '#lib/state/i18n.svelte.js';
+	import { updates } from '#lib/state/updates.svelte.js';
+	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
+	import license from '../../../../../LICENSE?raw';
 
 	const steps = [
 		['read', 'document'],
@@ -109,6 +112,24 @@
 			{/each}
 		</dl>
 	</details>
+
+	<section class="space-y-2">
+		<h3>{t('settings.about.license')}</h3>
+		<p>{t('settings.about.copyright')}</p>
+		<p>{t('settings.about.license.terms')}</p>
+		{#if updates.info}
+			<Button variant="link" iconRight="extern" onclick={() => updates.releases('installed')}>
+				{t('settings.about.source', { version: updates.info.version })}
+			</Button>
+		{/if}
+		<details class="group">
+			<summary class="flex cursor-pointer list-none items-center gap-2 py-2 font-medium text-ink">
+				{t('settings.about.license.full')}
+				<Icon name="aufklappen" class="group-open:rotate-180" />
+			</summary>
+			<pre class="font-mono text-label whitespace-pre-wrap select-text" lang="en">{license}</pre>
+		</details>
+	</section>
 </article>
 
 <style>
