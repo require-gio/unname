@@ -371,18 +371,9 @@ class ProcessingRequest:
     #: Confirmed but uncertain hits that count as questions. Suspicious spots are always
     #: questions and must not appear here.
     question_ids: frozenset[str] = frozenset()
-    #: Language of placeholders (``[Name]`` / ``[Name]``, ``[Ort]`` / ``[Place]``).
+    #: Language of placeholders (``[Ort]`` / ``[Place]``) and invented names, the same in
+    #: the whole document.
     placeholder_language: str = "de"
-    #: Since phase J: language per source segment ``(start, end, language)``.
-    #: A placeholder or invented name follows the language at its position; otherwise
-    #: ``placeholder_language`` applies.
-    placeholder_languages: tuple[tuple[int, int, str], ...] = ()
-
-    def language_at(self, offset: int) -> str:
-        for start, end, language in self.placeholder_languages:
-            if start <= offset < end:
-                return language
-        return self.placeholder_language
 
     def __post_init__(self) -> None:
         try:
@@ -431,16 +422,6 @@ class ProcessingRequest:
             raise ProcessingValidationError("unresolved muss 'keep' oder 'mask' sein.") from error
         if self.placeholder_language not in LANGUAGES:
             raise ProcessingValidationError("Unbekannte Platzhaltersprache.")
-        placeholder_languages = tuple(
-            (int(start), int(end), str(language))
-            for start, end, language in self.placeholder_languages
-        )
-        if any(
-            language not in LANGUAGES or start < 0 or end < start
-            for start, end, language in placeholder_languages
-        ):
-            raise ProcessingValidationError("Ungueltige Sprachbereiche der Platzhalter.")
-        object.__setattr__(self, "placeholder_languages", placeholder_languages)
         question_ids = frozenset(self.question_ids)
         if not all(isinstance(item, str) for item in question_ids):
             raise ProcessingValidationError("question_ids darf nur Finding-IDs enthalten.")
@@ -1073,15 +1054,13 @@ class TextProcessor:
                     reserved=staging.reserved_surrogates,
                     clashes=staging.clashes,
                     agreed=staging.agreed_surrogates,
-                    language=request.language_at(selected.finding.start),
+                    language=request.placeholder_language,
                 )
                 return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
         if mode is ProcessingMode.PLACEHOLDER:
-            return placeholder_for(
-                selected.entity_type, request.language_at(selected.finding.start)
-            )
+            return placeholder_for(selected.entity_type, request.placeholder_language)
         if mode is ProcessingMode.MASK:
             return "•" * len(value)
         if mode is ProcessingMode.REMOVE:

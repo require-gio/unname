@@ -1151,7 +1151,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.languages.placeholder':
 		'Placeholders and invented names in the language of the document',
 	'settings.languages.placeholder.text':
-		'An English paragraph gets [Company], a German one [Firma]. Off: everything in the language of the app. Codes such as <<PERSON_…>> are the same in all languages.',
+		'An English document gets [Company], a German one [Firma]. Off: everything in the language of the app. Codes such as <<PERSON_…>> are the same in all languages.',
 
 	'settings.secondOpinion.switch': 'Second opinion on uncertain spots',
 	'settings.secondOpinion.text':

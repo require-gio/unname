@@ -40,9 +40,7 @@ from faker import Faker
 
 from . import vault_backup
 from .busy_files import retry_while_busy
-from .languages import PACKS, US_LOCALE
-from .surrogates import DATE_TYPES, invented_date, invented_number
-from .us_recognizers import uses_us_format
+from .surrogates import DATE_TYPES, invented_date, invented_number, surrogate_locale
 
 SECRET_SIZE: Final = 32
 NONCE_SIZE: Final = 12
@@ -660,9 +658,7 @@ class TokenVault:
         )
         if entity_type in DATE_TYPES:
             return invented_date(value, Random(seed), attempt=attempt, language=language)
-        locale = PACKS.get(language, PACKS["de"]).faker_locale
-        if uses_us_format(entity_type, value):
-            locale = US_LOCALE
+        locale = surrogate_locale(entity_type, value, language)
         # Creating a Faker takes much longer than a name, and a table needs thousands.
         if locale not in self._fakers:
             self._fakers[locale] = Faker(locale)

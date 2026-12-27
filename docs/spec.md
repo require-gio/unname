@@ -376,8 +376,11 @@ names, field labels, placeholders and invented names; German and English ship.
 - **Countries independent of language:** tax, social security and ID numbers
   belong to the country. An English contract from Vienna contains Austrian
   numbers. DE, AT and US are available. CH and UK are planned.
-- **Placeholders in the language of the paragraph:** an English paragraph gets
-  `[Company]`, a German one `[Firma]`. Codes are language-independent.
+- **Placeholders in the language of the document:** an English document gets
+  `[Company]`, a German one `[Firma]`. In a mixed document, the language of most of
+  the text counts. Codes are language-independent.
+- **Invented values from the country of the original:** a Viennese address in an
+  English contract becomes another Austrian address.
 
 ### 6.5 Second opinion (local classifier)
 
@@ -1201,7 +1204,7 @@ the preconditions, but the real proof is produced outside the repository. See
 | **A-16** | **When in doubt, mask:** an open question is masked in the output and counted in the review report as "masked without a decision". | automated |
 | **A-17** | **Restoring** text and DOCX with codes from two entries and one unknown code. | automated |
 | **A-18** | **History:** titles contain no recognized name; entries disappear after their retention period, the table stays. | automated |
-| **A-19** | **Document languages:** a mixed DE/EN document paragraph by paragraph; an English contract from Vienna with Austrian numbers; placeholders in the language of the paragraph. | automated |
+| **A-19** | **Document languages:** a mixed DE/EN document paragraph by paragraph; an English contract from Vienna with Austrian numbers; placeholders in the language of the document. | automated |
 | **A-20** | **Models:** a file with a deviating checksum is discarded and reported; without models, dropping is blocked. | automated |
 | **A-21** | **Second opinion:** fewer open questions at equal or better recall; every AI decision visible and reversible. | automated (invented corpus) |
 | **A-22** | **Recall measurement as a release gate:** per area of use a versioned corpus of at least 200 real, previously pseudonymized documents; precision, recall, false positives and **false negatives**, separately with and without name lists, plus the second opinion on the same corpus. Without this number the protective effect cannot be shown to a supervisory authority. | external (real corpus) |

@@ -20,7 +20,12 @@ import re
 from random import Random
 from typing import Final
 
-from .languages import PACKS
+import phonenumbers
+from faker.providers.address.de_AT import Provider as AustrianPlaces
+from faker.providers.address.de_DE import Provider as GermanPlaces
+
+from .languages import AT_LOCALE, PACKS, US_LOCALE
+from .us_recognizers import uses_us_format
 
 #: Characters that must be random for a value to be distinctive in a reply.
 MIN_RANDOM_CHARACTERS: Final = 6
@@ -283,3 +288,54 @@ def _month_name(original: str, hyphenated: bool, random: Random, language: str) 
             return name.upper()
         return name.lower() if original.islower() else name
     return None
+
+
+def surrogate_locale(entity_type: str, value: str, language: str) -> str:
+    """Where an invented value comes from.
+
+    An address, a place or a phone number shows its country. Only if it does not, and for
+    names, the language of the document decides.
+    """
+
+    if uses_us_format(entity_type, value):
+        return US_LOCALE
+    default = PACKS.get(language, PACKS["de"]).faker_locale
+    german = PACKS["de"].faker_locale
+    if entity_type == "PHONE_NUMBER":
+        return _phone_locale(value) or default
+    if entity_type in {"ADDRESS", "STREET_ADDRESS", "LOCATION", "DE_PLZ"}:
+        if match := _POSTAL_CODE.search(value):
+            return AT_LOCALE if len(match["code"]) == 4 else german
+        words = value.casefold()
+        for locale, cities in ((AT_LOCALE, _AT_CITIES), (german, _DE_CITIES)):
+            if any(words == city or words.endswith((f" {city}", f",{city}")) for city in cities):
+                return locale
+        if default != german and _GERMAN_STREET.search(value):
+            return german
+    return default
+
+
+#: "1040 Wien" or "80331 München", and the code alone.
+_POSTAL_CODE = re.compile(
+    r"(?<![\w-])(?:(?:A|D|AT|DE)-)?(?P<code>\d{4,5})(?:\s+[A-ZÄÖÜ][a-zäöüß]|\s*$)"
+)
+_GERMAN_STREET = re.compile(
+    r"(?:stra(?:ß|ss)e|str\.|gasse|weg|platz|allee|ufer)\s+\d", re.IGNORECASE
+)
+_AT_CITIES = frozenset(city.casefold() for city in (*AustrianPlaces.cities, "Wien", "Vienna"))
+_DE_CITIES = frozenset(city.casefold() for city in (*GermanPlaces.cities, "Munich", "Cologne"))
+
+
+def _phone_locale(value: str) -> str | None:
+    locales = {"AT": AT_LOCALE, "DE": PACKS["de"].faker_locale, "GB": PACKS["en"].faker_locale}
+
+    def valid_in(region: str) -> bool:
+        try:
+            number = phonenumbers.parse(value, region)
+        except phonenumbers.NumberParseException:
+            return False
+        return phonenumbers.is_valid_number_for_region(number, region)
+
+    # Without a country code, a number can be valid in several countries.
+    found = [locale for region, locale in locales.items() if valid_in(region)]
+    return found[0] if len(found) == 1 else None

@@ -1171,21 +1171,18 @@ def dry_run(
         for item in review.manual
     )
     current = services.settings_store().get()
-    # Placeholder names follow the paragraph language if the setting allows and detection
-    # identified languages; otherwise they use the app language.
-    placeholder_languages = (
-        tuple((segment.start, segment.end, segment.language) for segment in detection.languages)
-        if current.document_languages.placeholders_in_document_language
-        else ()
-    )
+    # One language for the whole document: "[Address]" next to "[Kundennummer]" confuses
+    # the reader, whatever the language of each paragraph.
+    language = current.general.language
+    if current.document_languages.placeholders_in_document_language:
+        language = detection.main_language(language)
     request = processing_request(
         spec,
         decisions=decisions,
         manual_findings=manual,
         unresolved=UnresolvedPolicy(review.unresolved),
         question_ids=question_ids(detection, base_profile()),
-        placeholder_language=current.general.language,
-        placeholder_languages=placeholder_languages,
+        placeholder_language=language,
     )
     result = services.processor().apply(
         text, detection, request, commit=False, redactions=areas, shared=shared

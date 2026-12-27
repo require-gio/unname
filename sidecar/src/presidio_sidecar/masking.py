@@ -161,7 +161,6 @@ def processing_request(
     unresolved: UnresolvedPolicy = UnresolvedPolicy.MASK,
     question_ids: Iterable[str] = (),
     placeholder_language: str = "de",
-    placeholder_languages: Iterable[tuple[int, int, str]] = (),
 ) -> ProcessingRequest:
     """Translate a request into the internal processing model.
 
@@ -180,7 +179,6 @@ def processing_request(
         unresolved=unresolved,
         question_ids=frozenset(question_ids),
         placeholder_language=placeholder_language,
-        placeholder_languages=tuple(placeholder_languages),
     )
 
 

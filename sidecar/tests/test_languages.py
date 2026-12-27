@@ -681,12 +681,12 @@ def _mask(client: TestClient, masking: dict[str, Any]) -> dict[str, Any]:
     return response.json()
 
 
-def test_placeholders_follow_paragraph_language(api: Any) -> None:
+def test_placeholders_have_one_language_per_document(api: Any) -> None:
     client, services = api
     text = _mask(client, PLACEHOLDERS)["result"]["text"]
     german_text, english_text = text.splitlines()
     assert "die [Firma] hat mit Frau [Name] gesprochen" in german_text
-    assert "made with [Company] and the tenant is Ms [Name]" in english_text
+    assert "made with [Firma] and the tenant is Ms [Name]" in english_text
 
     # Disabled: everything uses the app language.
     services.settings_store().update(

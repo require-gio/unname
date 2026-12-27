@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -114,6 +115,14 @@ class DetectionResult:
         if self.languages and offset >= self.languages[-1].end:
             return self.languages[-1].language
         return default
+
+    def main_language(self, default: str) -> str:
+        """The language of most of the text."""
+
+        lengths: Counter[str] = Counter()
+        for segment in self.languages:
+            lengths[segment.language] += segment.end - segment.start
+        return lengths.most_common(1)[0][0] if lengths else default
 
     @property
     def all_findings(self) -> tuple[Finding, ...]:

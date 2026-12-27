@@ -1207,7 +1207,7 @@ export const de = {
 	'settings.country.US': 'USA',
 	'settings.languages.placeholder': 'Platzhalter und erfundene Namen in der Sprache des Dokuments',
 	'settings.languages.placeholder.text':
-		'Ein englischer Absatz bekommt [Company], ein deutscher [Firma]. Aus: alles in der Sprache der App. Codes wie <<PERSON_…>> sind in allen Sprachen gleich.',
+		'Ein englisches Dokument bekommt [Company], ein deutsches [Firma]. Aus: alles in der Sprache der App. Codes wie <<PERSON_…>> sind in allen Sprachen gleich.',
 
 	'settings.secondOpinion.switch': 'Zweitmeinung bei unsicheren Stellen',
 	'settings.secondOpinion.text':
