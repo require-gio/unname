@@ -73,6 +73,7 @@ from .workflow import (
     review_state,
     shared_surrogates,
     sync_entry,
+    without_ai_releases,
 )
 
 #: Suffix for the protected copy name, in the app language.
@@ -229,7 +230,9 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
                     review = submitted.get(item.id) or _stored_review(
                         entry, item.id, text, detection
                     )
-                    review = review.model_copy(update={"unresolved": "mask"})
+                    review = without_ai_releases(review, spec).model_copy(
+                        update={"unresolved": "mask"}
+                    )
                     result, _ = dry_run(
                         services,
                         text,

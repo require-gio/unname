@@ -890,13 +890,17 @@ def _open_questions(manager: Any, job_id: str, spec: MaskingSpec) -> int | None:
         for finding in findings
         if finding.entity_type not in kept
         and (identifier := finding_id(finding, kind=kind)) in ids
-        and not _decided_by_ai(detection, identifier)
+        and not _decided_by_ai(detection, identifier, spec)
     )
 
 
-def _decided_by_ai(detection: DetectionResult, identifier: str) -> bool:
+def _decided_by_ai(detection: DetectionResult, identifier: str, spec: MaskingSpec) -> bool:
     assessment = detection.assessments.get(identifier)
-    return assessment is not None and assessment.decided
+    return (
+        assessment is not None
+        and assessment.decided
+        and not (spec.anonymize and assessment.suggestion == "reject")
+    )
 
 
 # -- Align drafts -------------------------------------------------------------
@@ -1014,9 +1018,8 @@ def apply_job(
         surrogates, originals = shared_surrogates(services, record.entry_id, spec)
         with surrogates.lock:
             shared = surrogates.for_preview(job_id, originals)
-            result, processing = dry_run(
-                services, text, detection, spec, request.review, areas, shared
-            )
+            review = without_ai_releases(request.review, spec)
+            result, processing = dry_run(services, text, detection, spec, review, areas, shared)
             with record.lock:
                 # Nobody gets to see an outdated preview, so it must not decide anything.
                 if revision == record.processing_revision:
@@ -1347,6 +1350,21 @@ def occurrences(
 # -- Text mode --------------------------------------------------------------
 
 
+def without_ai_releases(review: Any, spec: MaskingSpec) -> Any:
+    """Under absolute anonymisation the local AI leaves nothing readable on its own.
+
+    What it would have kept is an open question again, and open questions are masked.
+    The user can still keep a place. The app does the same (``withoutAiReleases``).
+    """
+
+    if not spec.anonymize:
+        return review
+    decisions = [
+        item for item in review.decisions if item.by != "ai-suggestion" or item.action != "reject"
+    ]
+    return review.model_copy(update={"decisions": decisions})
+
+
 def with_ai_decisions(review: Any, detection: DetectionResult) -> Any:
     """Add AI decisions where none exist yet.
 
@@ -1386,7 +1404,7 @@ def text_mask(services: PhaseOneServices, request: Any) -> dict[str, Any]:
 
     _check_text_size(services, request.text)
     detection = _text_detection(services, request.text)
-    review = with_ai_decisions(request.review, detection)
+    review = without_ai_releases(with_ai_decisions(request.review, detection), request.masking)
     result, _ = dry_run(services, request.text, detection, request.masking, review)
     view = serialize_detection("text", request.text, detection, profile=base_profile())
     return {
@@ -1404,7 +1422,9 @@ def text_commit(services: PhaseOneServices, request: Any) -> dict[str, Any]:
 
     _check_text_size(services, request.text)
     detection = _text_detection(services, request.text)
-    review = with_ai_decisions(request.review, detection).model_copy(update={"unresolved": "mask"})
+    review = without_ai_releases(
+        with_ai_decisions(request.review, detection), request.masking
+    ).model_copy(update={"unresolved": "mask"})
     result, _ = dry_run(services, request.text, detection, request.masking, review)
     store = services.entries()
     language = services.settings_store().get().general.language

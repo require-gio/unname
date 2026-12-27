@@ -14,6 +14,7 @@ import {
 	openQuestions,
 	addLaterOccurrence,
 	undo,
+	withoutAiReleases,
 	type Action,
 	type Section,
 	type Question,
@@ -592,9 +593,14 @@ class EntryViewModel {
 	categoryActive = (category: string): boolean =>
 		this.masking.categories.has(category as CategoryId);
 
+	/** The review state as it applies under the current masking. */
+	statusOf(file: File): ReviewState {
+		return this.masking.asRequest().anonymize ? withoutAiReleases(file.status) : file.status;
+	}
+
 	questionsBy(file: File): Question[] {
 		if (!file.findings) return [];
-		return questions(file.findings.findings, file.status, this.categoryActive);
+		return questions(file.findings.findings, this.statusOf(file), this.categoryActive);
 	}
 
 	openBy(file: File): number {
@@ -603,7 +609,7 @@ class EntryViewModel {
 
 	/** The request currently applicable to the file. */
 	job(file: File): { request: ApplyRequest; key: string } {
-		const request = { masking: this.masking.asRequest(), review: asReview(file.status) };
+		const request = { masking: this.masking.asRequest(), review: asReview(this.statusOf(file)) };
 		return { request, key: JSON.stringify(request) };
 	}
 
@@ -656,7 +662,11 @@ class EntryViewModel {
 	decideAll(file: File, decisions: readonly (readonly [string, Action])[], by: Origin): () => void {
 		const before = file.status;
 		let status = before;
-		for (const [id, action] of decisions) status = decide(status, id, action, by);
+		for (const [id, action] of decisions) {
+			// Taking over all suggestions is the user's decision, not a release by the AI.
+			const own = action === 'reject' && this.masking.asRequest().anonymize;
+			status = decide(status, id, action, own ? 'user' : by);
+		}
 		this.#changed(file, status);
 		return () => this.#changed(file, before);
 	}
@@ -673,12 +683,12 @@ class EntryViewModel {
 	): AddendumResult {
 		const findings = file.findings?.findings;
 		if (!findings) return { ok: false, reason: 'addendum.unknown' };
-		const touched = touchedMatch(file.status, findings, section);
+		const touched = touchedMatch(this.statusOf(file), findings, section);
 		if (touched.hand.length > 0) return { ok: false, reason: 'addendum.overlaps' };
 		if (touched.findings.length > 1) return { ok: false, reason: 'addendum.several' };
 		if (touched.findings.length === 1) {
 			const target = touched.findings[0];
-			const result = correctBoundary(file.status, findings, target.id, {
+			const result = correctBoundary(this.statusOf(file), findings, target.id, {
 				start: Math.min(section.start, target.start),
 				end: Math.max(section.end, target.end)
 			});
@@ -687,7 +697,7 @@ class EntryViewModel {
 			return { ok: true, fresh: 1, files: 1 };
 		}
 		if (!occurrence) {
-			const result = addLater(file.status, findings, { ...section, type });
+			const result = addLater(this.statusOf(file), findings, { ...section, type });
 			if (!result.ok) return result;
 			this.#changed(file, result.status);
 			return { ok: true, fresh: 1, files: 1 };
@@ -717,7 +727,7 @@ class EntryViewModel {
 			if (marking?.file === kandidat && !sections.some((b) => b.start === marking.section.start)) {
 				sections.unshift(marking.section);
 			}
-			const result = addLaterOccurrence(kandidat.status, own, type, sections);
+			const result = addLaterOccurrence(this.statusOf(kandidat), own, type, sections);
 			if (result.fresh === 0) continue;
 			fresh += result.fresh;
 			betroffen += 1;
@@ -730,7 +740,7 @@ class EntryViewModel {
 	shortenPlace(file: File, findingId: string, section: Section): AddendumResult {
 		const findings = file.findings?.findings;
 		if (!findings) return { ok: false, reason: 'addendum.unknown' };
-		const result = correctBoundary(file.status, findings, findingId, section);
+		const result = correctBoundary(this.statusOf(file), findings, findingId, section);
 		if (!result.ok) return result;
 		this.#changed(file, result.status);
 		return { ok: true, fresh: 1, files: 1 };
@@ -858,7 +868,7 @@ class EntryViewModel {
 					masking,
 					files: files
 						.filter((file) => file.findings !== null)
-						.map((file) => ({ file_id: file.id, review: asReview(file.status) })),
+						.map((file) => ({ file_id: file.id, review: asReview(this.statusOf(file)) })),
 					// Save authorises permanent changes in the new copy. The original stays intact.
 					confirm_irreversible: masking.method === 'irreversible' || hasRedactions
 				},

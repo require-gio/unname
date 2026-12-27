@@ -35,6 +35,7 @@ import {
 	openQuestions,
 	addLaterOccurrence,
 	undo,
+	withoutAiReleases,
 	type ReviewState
 } from './state.js';
 import { ApplyQueue } from './queue.js';
@@ -320,6 +321,16 @@ describe('Second opinion', () => {
 		);
 		expect(umgekehrt.decisions).toEqual({ f_wachtel: { action: 'reject', by: 'user' } });
 		expect(fromSaved(null, FINDINGS, TEXT)).toBe(EMPTY_STATE);
+	});
+
+	it('asks again about what the AI would keep under absolute anonymisation', () => {
+		let status = decide(EMPTY_STATE, 'f_wachtel', 'accept', 'ai-suggestion');
+		expect(withoutAiReleases(status)).toBe(status);
+		status = decide(status, 'f_muster', 'reject', 'ai-suggestion');
+		status = decide(status, 'f_hofer', 'reject');
+		expect(Object.keys(withoutAiReleases(status).decisions)).toEqual(['f_wachtel', 'f_hofer']);
+		// The decision comes back with another masking.
+		expect(Object.keys(status.decisions)).toContain('f_muster');
 	});
 
 	it('reads suggestion, safety and rationale from assessment', () => {

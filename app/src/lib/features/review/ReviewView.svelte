@@ -332,7 +332,7 @@
 			? {
 					text: findings.text,
 					findings: findings.findings,
-					status: currentFile.status,
+					status: entryView.statusOf(currentFile),
 					result: currentFile.result,
 					questions: questionsList,
 					categoryActive: entryView.categoryActive
@@ -742,7 +742,7 @@
 			segment,
 			{
 				question: finding?.question != null,
-				decision: currentFile.status.decisions[id],
+				decision: entryView.statusOf(currentFile).decisions[id],
 				locked: CATALOG.find((k) => k.id === category)?.locked ?? false,
 				places: birthDate
 					? findings.findings.filter((f) => f.type === 'BIRTH_DATE').length

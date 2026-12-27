@@ -209,6 +209,35 @@ def test_save_takes_ui_state_and_masks_open_questions(
     assert unknown.json()["detail"]["code"] == "unknown_file"
 
 
+@pytest.mark.parametrize(("origin", "readable"), [("ai-suggestion", False), ("user", True)])
+def test_absolute_anonymisation_keeps_nothing_on_the_word_of_the_ai(
+    api: Harness, origin: str, readable: bool
+) -> None:
+    entry_id, (job_id,) = _entry_with_files(api, {"rechnung.txt": DOCUMENT})
+    _wait_ready(api, entry_id)
+    findings = api.client.get(f"/jobs/{job_id}/findings", headers=AUTH).json()
+    hans = next(item for item in findings["findings"] if item["text"] == "Hans Meier")
+    review = {"decisions": [{"finding_id": hans["id"], "action": "reject", "by": origin}]}
+
+    applied = api.client.post(
+        f"/jobs/{job_id}/apply", headers=AUTH, json={"masking": ANONYMIZE, "review": review}
+    )
+    assert applied.status_code == 200, applied.text
+    assert ("Hans Meier" in applied.json()["text"]) is readable
+
+    saved = _save(
+        api,
+        entry_id,
+        ANONYMIZE,
+        files=[{"file_id": job_id, "review": review}],
+        confirm_irreversible=True,
+    )
+    assert saved.status_code == 200, saved.text
+    text = Path(saved.json()["staged"][0]["path"]).read_text(encoding="utf-8")
+    assert ("Hans Meier" in text) is readable
+    assert saved.json()["entry"]["files"][0]["output"]["decided_by_ai"] == 0
+
+
 def test_irreversible_confirmed_once_per_entry(api: Harness) -> None:
     entry_id, _ = _entry_with_files(api, {"rechnung.txt": DOCUMENT})
     _wait_ready(api, entry_id)

@@ -114,6 +114,22 @@ function aiEntschieden(findings: readonly FindingOut[]): ReviewState {
 	return Object.keys(decisions).length > 0 ? { ...EMPTY_STATE, decisions } : EMPTY_STATE;
 }
 
+/**
+ * With absolute anonymisation the local AI leaves nothing readable on its own: what it
+ * would have kept is an open question again, and open questions are masked. The stored
+ * decisions stay, so they apply again when another masking is chosen. The sidecar does
+ * the same (`without_ai_releases`).
+ */
+export function withoutAiReleases(status: ReviewState): ReviewState {
+	const entries = Object.entries(status.decisions);
+	const kept = entries.filter(
+		([, { action, by }]) => by !== 'ai-suggestion' || action !== 'reject'
+	);
+	return kept.length === entries.length
+		? status
+		: { ...status, decisions: Object.fromEntries(kept) };
+}
+
 export function asReview(status: ReviewState): ReviewIn {
 	return {
 		decisions: Object.entries(status.decisions).map(([finding_id, { action, by }]) => ({

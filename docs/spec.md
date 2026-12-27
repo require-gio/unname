@@ -396,6 +396,9 @@ What it may decide on its own is set by the user:
 If it takes a name suspicion from 80 % to be a company, product or place, the
 spot counts as such: it is masked if the spec includes companies or places.
 
+Under absolute anonymisation the AI lets nothing stand on its own. What it would
+keep becomes a question again, and open questions are masked.
+
 Every AI decision appears under "Resolved by the local AI", can be reversed with
 one click and is counted separately in the review report. A user decision
 always wins. Without a model, or when switched off, questions appear without an
