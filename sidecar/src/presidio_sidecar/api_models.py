@@ -91,7 +91,8 @@ class EntryListResponse(_Response):
 class RejectedFile(_Response):
     name: str
     #: ``format_not_allowed`` · ``unsupported_file_format`` ·
-    #: ``missing_file_extension`` · ``file_too_large`` · ``empty`` · ``unreadable``
+    #: ``old_office_format`` · ``missing_file_extension`` ·
+    #: ``file_too_large`` · ``empty`` · ``unreadable``
     code: str
     message: str
 

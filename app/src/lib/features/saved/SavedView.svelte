@@ -6,7 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { timePoint } from '#lib/format.js';
-	import { ablehnungsText } from '#lib/inputs/rejection.js';
+	import { rejectionText } from '#lib/inputs/rejection.js';
 	import { entryReport, entryReportAsText } from '#lib/export/entry-report.js';
 	import {
 		reportFileName,
@@ -190,7 +190,7 @@
 					{#each last.notSaved as file, index (index)}
 						<li class="flex flex-col">
 							<span class="font-semibold wrap-anywhere">{file.name}</span>
-							<span class="text-label">{t(ablehnungsText(file.code))}</span>
+							<span class="text-label">{rejectionText(file.code, t)}</span>
 						</li>
 					{/each}
 				</ul>

@@ -1,4 +1,4 @@
-import type { MessageKey } from '#lib/i18n/translate.js';
+import type { MessageKey, Translator } from '#lib/i18n/translate.js';
 
 /**
  * Reason a file was rejected – for display on the desktop.
@@ -20,6 +20,18 @@ const TEXTS: Record<string, MessageKey> = {
 	invalid_file_size: 'rejection.unreadable',
 	missing_filename: 'rejection.unreadable',
 	extraction_failed: 'rejection.unreadable',
+	damaged: 'rejection.damaged',
+	password_protected: 'rejection.password',
+	old_office_format: 'rejection.oldOffice',
+	text_encoding: 'rejection.encoding',
+	too_many_pages: 'rejection.tooManyPages',
+	embedded_content: 'rejection.embedded',
+	charts_and_pictures: 'rejection.chartsAndPictures',
+	footnotes: 'rejection.footnotes',
+	form_fields: 'rejection.formFields',
+	tracked_changes: 'rejection.trackedChanges',
+	comments: 'rejection.comments',
+	text_boxes: 'rejection.textBoxes',
 	ocr_unavailable: 'rejection.ocr',
 	analysis_failed: 'rejection.analysis',
 	timeout: 'rejection.analysis',
@@ -28,6 +40,45 @@ const TEXTS: Record<string, MessageKey> = {
 	storage_failed: 'rejection.storage',
 	cloud_not_downloaded: 'rejection.cloud'
 };
+
+/** What the user can do about it. Not every reason has a next step. */
+const TIPS: Record<string, MessageKey> = {
+	damaged: 'rejection.damaged.tip',
+	password_protected: 'rejection.password.tip',
+	old_office_format: 'rejection.oldOffice.tip',
+	text_encoding: 'rejection.encoding.tip',
+	too_many_pages: 'rejection.tooManyPages.tip',
+	embedded_content: 'rejection.embedded.tip',
+	charts_and_pictures: 'rejection.chartsAndPictures.tip',
+	footnotes: 'rejection.footnotes.tip',
+	form_fields: 'rejection.formFields.tip',
+	tracked_changes: 'rejection.trackedChanges.tip',
+	comments: 'rejection.comments.tip',
+	text_boxes: 'rejection.textBoxes.tip'
+};
+
+/** Reasons that are in the file itself. Reading the same copy again fails again. */
+const PERMANENT: ReadonlySet<string> = new Set([
+	...Object.keys(TIPS),
+	'unsupported',
+	'empty',
+	'too_large'
+]);
+
+/** Whether another try with the same copy of the file can work. */
+export function canRetry(code: string | null | undefined): boolean {
+	return !code || !PERMANENT.has(code);
+}
+
+export function rejectionTip(code: string | null | undefined): MessageKey | undefined {
+	return code ? TIPS[code] : undefined;
+}
+
+/** The reason and the next step, if there is one. */
+export function rejectionText(code: string | null | undefined, t: Translator): string {
+	const tip = rejectionTip(code);
+	return tip ? `${t(ablehnungsText(code))} ${t(tip)}` : t(ablehnungsText(code));
+}
 
 /** Whether any code indicates OCR was unavailable. */
 export function missingOcr(codes: Iterable<string | null | undefined>): boolean {

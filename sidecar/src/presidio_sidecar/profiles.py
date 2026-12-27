@@ -87,6 +87,8 @@ DOCUMENT_FORMAT_ALIASES: Mapping[str, DocumentFormat] = {
     "jpe": DocumentFormat.JPG,
     "markdown": DocumentFormat.MARKDOWN,
 }
+#: Word and Excel can save these in the format that the app reads.
+_OLD_OFFICE_FORMATS = frozenset({"doc", "dot", "rtf", "odt", "xls", "xlt", "ods"})
 
 
 class OcrMode(StrEnum):
@@ -829,6 +831,11 @@ def document_format_from_filename(filename: str) -> DocumentFormat:
     try:
         return DocumentFormat(suffix)
     except ValueError as error:
+        if suffix in _OLD_OFFICE_FORMATS:
+            raise ProfileRuleViolation(
+                "old_office_format",
+                f"Altes Office-Format: {suffix!r}.",
+            ) from error
         raise ProfileRuleViolation(
             "unsupported_file_format",
             f"Unbekanntes Dokumentformat: {suffix!r}.",

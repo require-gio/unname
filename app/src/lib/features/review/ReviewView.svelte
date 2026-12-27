@@ -7,7 +7,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { cn } from '#lib/utils.js';
-	import { ablehnungsText } from '#lib/inputs/rejection.js';
+	import { canRetry, rejectionText } from '#lib/inputs/rejection.js';
 	import { flowMap, gridMap, pagesMap } from '#lib/layout/map.js';
 	import { CATALOG, type CategoryId } from '#lib/masking/catalog.js';
 	import { sourceSection } from '#lib/review/selection.js';
@@ -1122,7 +1122,7 @@
 			uploaderOpen = false;
 		}
 		for (const rejected of result.rejected) {
-			toast.error(`${rejected.name}: ${t(ablehnungsText(rejected.code))}`);
+			toast.error(`${rejected.name}: ${rejectionText(rejected.code, t)}`);
 		}
 	}
 
@@ -1448,18 +1448,28 @@
 						{currentFile.info.status === 'cancelled'
 							? t('review.file.cancelled')
 							: t('review.file.error', {
-									reason: t(ablehnungsText(currentFile.info.error_code))
+									reason: rejectionText(currentFile.info.error_code, t)
 								})}
 					</p>
 					<div class="flex gap-2">
+						{#if canRetry(currentFile.info.error_code)}
+							<Button
+								variant="secondary"
+								size="sm"
+								busy={entryView.pendingFiles.has(currentFile.id)}
+								disabled={!sidecarGate.mayUpload}
+								onclick={retryFile}
+							>
+								{t('review.file.retry')}
+							</Button>
+						{/if}
 						<Button
-							variant="secondary"
+							variant="ghost"
 							size="sm"
 							busy={entryView.pendingFiles.has(currentFile.id)}
-							disabled={!sidecarGate.mayUpload}
-							onclick={retryFile}
+							onclick={removeFile}
 						>
-							{t('review.file.retry')}
+							{t('review.file.remove')}
 						</Button>
 					</div>
 					{#if currentFile.info.error_code === 'ocr_unavailable'}

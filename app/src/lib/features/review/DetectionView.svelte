@@ -6,7 +6,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import FileRow from '#lib/ui/FileRow.svelte';
 	import StatGrid from '#lib/ui/StatGrid.svelte';
-	import { ablehnungsText, missingOcr } from '#lib/inputs/rejection.js';
+	import { canRetry, missingOcr, rejectionText, rejectionTip } from '#lib/inputs/rejection.js';
 	import {
 		previousFound,
 		fileMeta,
@@ -53,6 +53,8 @@
 				id: file.id,
 				name: file.name,
 				fileStatus: file.status,
+				retry: canRetry(status?.error_code ?? file.error_code),
+				tip: file.status === 'failed' ? rejectionTip(file.error_code) : undefined,
 				meta: fileMeta(
 					file,
 					status ?? {
@@ -186,15 +188,26 @@
 					{/snippet}
 					{#snippet right()}
 						{#if file.fileStatus === 'failed' || file.fileStatus === 'cancelled'}
+							{#if file.tip}<p class="text-label text-muted">{t(file.tip)}</p>{/if}
 							<div class="flex flex-wrap gap-2 pt-1">
+								{#if file.retry}
+									<Button
+										variant="secondary"
+										size="sm"
+										busy={view.pendingFiles.has(file.id)}
+										disabled={!sidecarGate.mayUpload}
+										onclick={() => retryFile(file.id)}
+									>
+										{t('review.file.retry')}
+									</Button>
+								{/if}
 								<Button
-									variant="secondary"
+									variant="ghost"
 									size="sm"
 									busy={view.pendingFiles.has(file.id)}
-									disabled={!sidecarGate.mayUpload}
-									onclick={() => retryFile(file.id)}
+									onclick={() => removeFile(file.id)}
 								>
-									{t('review.file.retry')}
+									{t('review.file.remove')}
 								</Button>
 							</div>
 						{:else if file.fileStatus === 'unavailable'}
@@ -231,7 +244,7 @@
 				{#if rejected.length > 0}
 					<ul class="flex flex-col">
 						{#each rejected as file, index (index)}
-							<FileRow name={file.name} status="error" statusText={t(ablehnungsText(file.code))} />
+							<FileRow name={file.name} status="error" statusText={rejectionText(file.code, t)} />
 						{/each}
 					</ul>
 				{/if}
