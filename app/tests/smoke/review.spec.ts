@@ -1551,7 +1551,9 @@ test('draft: an unreadable copy offers “Select original”', async ({ context,
 	await open(page, '/entry/e-1/review?file=1');
 
 	await expect(
-		page.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.')
+		page
+			.getByRole('tabpanel')
+			.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.')
 	).toBeVisible();
 	const bar = page.getByRole('complementary', { name: 'Prüfen' });
 	await expect(bar).toContainText(
@@ -1664,7 +1666,9 @@ for (const route of ['', '/review']) {
 		});
 		await open(page, `/entry/e-1${route}${route ? '?file=1' : '?overview=1'}`);
 		await expect(
-			page.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.', { exact: false })
+			page
+				.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.', { exact: false })
+				.first()
 		).toBeVisible();
 		await expect(
 			page.getByRole('button', { name: 'Original auswählen', exact: true })

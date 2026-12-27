@@ -904,7 +904,8 @@ Cancellation and "Back to overview" keep the overview open.
   overlaps a mark, both are masked as one place. If that finding is kept, only
   the mark is masked.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
-  Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
+  Alt+N jumps to the next open question, Alt+M adds, Ctrl+Z takes back the
+  last change, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel
   – although the bars float above the document.
 - **Narrow windows:** below 1200 px the question panel starts as a rail, below
