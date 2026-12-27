@@ -1119,12 +1119,12 @@ export const en: Record<MessageKey, Message> = {
 	'settings.secondOpinion.policy.suggest': 'Nothing – suggestions only',
 	'settings.secondOpinion.policy.suggest.text':
 		'You decide every uncertain spot yourself. The AI shows its guess on each question; »Accept all AI suggestions« accepts them all at once.',
-	'settings.secondOpinion.policy.protect': 'Mask only (recommended)',
+	'settings.secondOpinion.policy.protect': 'Mostly mask (recommended)',
 	'settings.secondOpinion.policy.protect.text':
-		'When the AI clearly recognises a name, a company or a place, it masks the spot itself. Whether something may stay visible is always your call.',
+		'When the AI clearly recognises a name, a company or a place, it masks the spot itself. It keeps only what stood out through its capital letters alone and is an ordinary term with at least 80 % confidence. Everything else is your call. With »Absolute anonymisation« it keeps nothing on its own.',
 	'settings.secondOpinion.policy.protect_and_keep': 'Mask and keep',
 	'settings.secondOpinion.policy.protect_and_keep.text':
-		'Like »Mask only« – and the AI also leaves ordinary words such as technical terms unmasked when it is at least {percent} % sure. Fewer questions, but if it is wrong, a name stays visible.',
+		'Like »Mostly mask« – and the AI also leaves other ordinary words such as technical terms unmasked when it is at least {percent} % sure. Fewer questions, but if it is wrong, a name stays visible.',
 	'settings.secondOpinion.reviewerTitle': 'How the reviewer works',
 	'settings.secondOpinion.reviewer.1':
 		'Detection finds names, companies and places. Anything it only suspects becomes a question – two capitalised words that no list knows, for example.',

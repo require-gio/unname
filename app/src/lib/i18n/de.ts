@@ -1172,12 +1172,12 @@ export const de = {
 	'settings.secondOpinion.policy.suggest': 'Nichts – nur Vorschläge',
 	'settings.secondOpinion.policy.suggest.text':
 		'Sie entscheiden jede unsichere Stelle selbst. Die KI zeigt in jeder Frage, was sie vermutet; mit „Alle KI-Vorschläge übernehmen" nehmen Sie alle auf einmal an.',
-	'settings.secondOpinion.policy.protect': 'Nur maskieren (empfohlen)',
+	'settings.secondOpinion.policy.protect': 'Vor allem maskieren (empfohlen)',
 	'settings.secondOpinion.policy.protect.text':
-		'Erkennt die KI sicher einen Namen, eine Firma oder einen Ort, maskiert sie die Stelle selbst. Ob etwas sichtbar bleiben darf, entscheiden immer Sie.',
+		'Erkennt die KI sicher einen Namen, eine Firma oder einen Ort, maskiert sie die Stelle selbst. Stehen lässt sie nur, was allein durch Großschreibung auffiel und zu mindestens 80 % ein gewöhnlicher Begriff ist. Alles andere entscheiden Sie. Bei „Absolute Anonymisierung“ lässt sie nichts von sich aus stehen.',
 	'settings.secondOpinion.policy.protect_and_keep': 'Maskieren und stehen lassen',
 	'settings.secondOpinion.policy.protect_and_keep.text':
-		'Wie „Nur maskieren" – und zusätzlich lässt die KI gewöhnliche Wörter wie Fachbegriffe unmaskiert, wenn sie zu mindestens {percent} % sicher ist. Weniger Fragen, aber irrt sie sich, bleibt ein Name sichtbar.',
+		'Wie „Vor allem maskieren“ – und zusätzlich lässt die KI auch andere gewöhnliche Wörter wie Fachbegriffe unmaskiert, wenn sie zu mindestens {percent} % sicher ist. Weniger Fragen, aber irrt sie sich, bleibt ein Name sichtbar.',
 	'settings.secondOpinion.reviewerTitle': 'So arbeitet der Prüfer',
 	'settings.secondOpinion.reviewer.1':
 		'Die Erkennung findet Namen, Firmen und Orte. Was sie nur vermutet, wird zur Frage – etwa zwei großgeschriebene Wörter, die keiner Liste bekannt sind.',
