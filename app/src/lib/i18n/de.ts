@@ -223,14 +223,14 @@ export const de = {
 	'text.output.irreversible': 'Dauerhaft maskiert',
 	'text.live': 'aktualisiert sich beim Tippen',
 	'text.running': 'wird aktualisiert …',
-	'text.empty': 'Hier erscheint Ihr Text – ohne persönliche Daten.',
+	'text.empty': 'Hier erscheint Ihr maskierter Text.',
 	'text.questions.no': 'keine Fragen',
 	'text.questions.masked': {
 		one: 'Eine unsichere Stelle vorsichtshalber maskiert',
 		other: '{n} unsichere Stellen vorsichtshalber maskiert'
 	},
 	'text.restore': 'Antwort zurückübersetzen',
-	'text.copied': 'Kopiert – der Text steht ohne persönliche Daten in der Zwischenablage.',
+	'text.copied': 'Kopiert. {count}. Bitte vor dem Weitergeben prüfen.',
 	'text.copy.error': 'Kopieren hat nicht geklappt. Bitte noch einmal versuchen.',
 	'text.clipboard.error':
 		'Der Text ließ sich nicht in die Zwischenablage legen. Bitte noch einmal kopieren.',

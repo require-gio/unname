@@ -209,14 +209,14 @@ export const en: Record<MessageKey, Message> = {
 	'text.output.irreversible': 'Permanently masked',
 	'text.live': 'updates as you type',
 	'text.running': 'updating …',
-	'text.empty': 'Your text appears here – without personal data.',
+	'text.empty': 'Your masked text appears here.',
 	'text.questions.no': 'no questions',
 	'text.questions.masked': {
 		one: 'One uncertain spot masked as a precaution',
 		other: '{n} uncertain spots masked as a precaution'
 	},
 	'text.restore': 'Translate a reply back',
-	'text.copied': 'Copied – the text is on the clipboard without personal data.',
+	'text.copied': 'Copied. {count}. Please check it before you share it.',
 	'text.copy.error': 'Copying did not work. Please try again.',
 	'text.clipboard.error': 'The text could not be put on the clipboard. Please copy again.',
 	'text.error': 'The text could not be masked right now.',

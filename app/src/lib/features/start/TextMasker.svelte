@@ -121,7 +121,7 @@
 			void history.update();
 			try {
 				await writeClipboard(result.result.text, 'masked');
-				toast(t('text.copied'));
+				toast(t('text.copied', { count: outputCount(result.result, t) }));
 			} catch {
 				toast(t('text.clipboard.error'));
 			}
