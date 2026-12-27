@@ -182,6 +182,9 @@ def find_name_suspicions(
         candidate_run = run[first_candidate:]
         if len(candidate_run) < 2:
             continue
+        # "Frau Dr." is what remains in front of a recognized name.
+        if all(normalize_term(word.text) in _FORMS_OF_ADDRESS for word in candidate_run):
+            continue
         if _is_uppercase_attribute(candidate_run, words, text):
             continue
         start = candidate_run[0].start
