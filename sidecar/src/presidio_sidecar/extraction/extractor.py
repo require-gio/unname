@@ -6,7 +6,7 @@ import codecs
 import csv
 import re
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -82,6 +82,8 @@ _DIRECT_FORMATS: Final = {
 _OCR_LANGUAGE = re.compile(r"^[A-Za-z0-9_-]+$")
 _SCAN_AREA_RATIO: Final = 0.25
 _SCAN_INK_RATIO: Final = 0.10
+#: Smaller pictures, in points, are bullets, lines and icons.
+_MIN_PICTURE_SIDE: Final = 16
 _SCAN_TEXT_LAYER_WORDS: Final = 20
 _INK_GRID: Final = 64
 _INK_LEVEL: Final = 250
@@ -299,6 +301,7 @@ class DocumentExtractor:
         text_layer_pages: list[int] = []
         text_used_pages: list[int] = []
         ocr_pages: list[int] = []
+        pictures: list[BoundingBox] = []
         ink_ratios: dict[int, float] = {}
         try:
             if document.needs_pass:
@@ -332,6 +335,7 @@ class DocumentExtractor:
                 ):
                     _append_pdf_words(assembler, words, page_index)
                     text_used_pages.append(page_index)
+                    pictures.extend(self._unread_pictures(page, ink_ratios))
                     continue
                 if mode is OcrMode.NEVER:
                     continue
@@ -352,6 +356,7 @@ class DocumentExtractor:
                         raise
                     _append_pdf_words(assembler, words, page_index)
                     text_used_pages.append(page_index)
+                    pictures.extend(self._unread_pictures(page, ink_ratios))
                     continue
                 ocr_pages.append(page_index)
                 _append_ocr_words(
@@ -388,6 +393,7 @@ class DocumentExtractor:
                 page_count=document.page_count,
                 text_layer_pages=tuple(text_layer_pages),
                 ocr_pages=tuple(ocr_pages),
+                pictures=tuple(pictures),
             )
         except (EmptyDocumentError, EncryptedDocumentError, OcrUnavailableError):
             raise
@@ -395,6 +401,32 @@ class DocumentExtractor:
             raise ExtractionError("Die PDF-Datei konnte nicht extrahiert werden.") from error
         finally:
             document.close()
+
+    def _unread_pictures(self, page: Any, ink_ratios: dict[int, float]) -> Iterator[BoundingBox]:
+        """Pictures that are large enough to show something and not blank."""
+
+        import fitz
+
+        for image in page.get_image_info(xrefs=True):
+            rect = fitz.Rect(image["bbox"]) & page.rect * page.derotation_matrix
+            if rect.is_empty or min(rect.width, rect.height) < _MIN_PICTURE_SIDE:
+                continue
+            xref = int(image["xref"])
+            if xref:
+                if xref not in ink_ratios:
+                    ink_ratios[xref] = _image_ink_ratio(
+                        page.parent, xref, max_pixels=self.max_image_pixels
+                    )
+                if ink_ratios[xref] == 0:
+                    continue
+            yield BoundingBox(
+                x0=rect.x0,
+                y0=rect.y0,
+                x1=rect.x1,
+                y1=rect.y1,
+                page_index=page.number,
+                coordinate_space=CoordinateSpace.PDF_POINTS,
+            )
 
     def _extract_docx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)

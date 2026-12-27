@@ -128,6 +128,8 @@ class FileOutput(_Model):
     residual_risk: ResidualStatus = "not_run"
     residual_classes: tuple[str, ...] = ()
     anonymous_blockers: tuple[str, ...] = ()
+    #: Pictures in the copy that were not read and are not blackened.
+    open_pictures: int = Field(default=0, ge=0)
     rendered_pages: int = Field(default=0, ge=0)
     text_extraction_checked: bool = False
     verified_targets: int = Field(default=0, ge=0)

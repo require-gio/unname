@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -59,6 +60,12 @@ DEFAULT_CATEGORIES = ["names", "addresses", "contact", "numbers"]
 CODES = {"method": "reversible", "style": "codes", "categories": DEFAULT_CATEGORIES}
 REMOVE = {"method": "irreversible", "style": "remove", "categories": DEFAULT_CATEGORIES}
 MASK = {"method": "irreversible", "style": "mask", "categories": DEFAULT_CATEGORIES}
+ABSOLUTE = {
+    "method": "irreversible",
+    "style": "placeholder",
+    "categories": ALL_CATEGORIES,
+    "anonymize": True,
+}
 MEDIA_TYPES = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -791,6 +798,54 @@ def test_freehand_redaction_only_on_rotated_page(api: Harness) -> None:
         assert "Vertraulicher" not in _raw_pdf_characters(pdf[1])
         assert "Bleibt sichtbar" in pdf[1].get_text()
         assert pdf[1].get_pixmap().pixel(520, 80) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("rotation", [0, 90])
+def test_an_unread_logo_prevents_the_anonymous_label_until_blackened(
+    api: Harness, rotation: int
+) -> None:
+    source = api.tmp_path / "mit-logo.pdf"
+    logo = BytesIO()
+    Image.effect_noise((80, 40), 90).save(logo, "PNG")
+    blank = BytesIO()
+    Image.new("L", (80, 40), 255).save(blank, "PNG")
+    with fitz.open() as pdf:
+        page = pdf.new_page(width=400, height=600)
+        page.insert_text((50, 200), f"Schreiben an {SECRET} wegen der Lieferung von Holz")
+        logo_area = fitz.Rect(50, 50, 130, 90)
+        page.insert_image(logo_area, stream=logo.getvalue())
+        page.insert_image(fitz.Rect(200, 50, 280, 90), stream=blank.getvalue())
+        page.set_rotation(rotation)
+        shown = logo_area * page.rotation_matrix
+        width, height = page.rect.width, page.rect.height
+        pdf.save(source)
+    _, job = _submit(api, source)
+
+    def labels(redactions: list[dict[str, float]]) -> dict[str, Any]:
+        response = api.client.post(
+            f"/jobs/{job}/apply",
+            headers=AUTH,
+            json={"masking": ABSOLUTE, "review": {"redactions": redactions}},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["labels"]
+
+    before = labels([])
+    assert before["open_pictures"] == 1
+    assert before["anonymous_blockers"] == ["pictures"]
+    assert before["label"] == "irreversible"
+    after = labels(
+        [
+            {
+                "page": 0,
+                "x0": shown.x0 / width,
+                "y0": shown.y0 / height,
+                "x1": shown.x1 / width,
+                "y1": shown.y1 / height,
+            }
+        ]
+    )
+    assert (after["open_pictures"], after["label"]) == (0, "anonymous")
 
 
 def test_freehand_redaction_overrides_code_without_disabling_other_codes(api: Harness) -> None:

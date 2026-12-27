@@ -362,7 +362,7 @@ export const en: Record<MessageKey, Message> = {
 	'label.irreversible.technicalTerm': 'Redaction – not yet anonymous',
 	'label.level3': 'Anonymous',
 	'label.level3.explanation':
-		'Absolute anonymisation also masks places and dates. A file receives this label when the residual risk check finds no remaining clues.',
+		'Absolute anonymisation also masks places and dates. A file receives this label when the residual risk check finds no remaining clues and no unchecked picture is left.',
 	'label.level3.technicalTerm': 'Anonymisation (only without findings)',
 	'label.inReviewReport': 'In the review report: {technicalTerm}',
 	'label.inventedNames': 'contains invented names',
@@ -591,6 +591,10 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
+	'review.pictures': {
+		one: 'One picture was not checked. A logo or photo can show whom the document is about.',
+		other: '{n} pictures were not checked. Logos and photos can show whom the document is about.'
+	},
 	'review.redaction.remove': 'Remove redaction',
 	'review.redaction.remove.title': 'Remove redaction?',
 	'review.redaction.remove.text': 'The area will be visible again. Other masks will stay in place.',
@@ -800,6 +804,7 @@ export const en: Record<MessageKey, Message> = {
 	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
 	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.openPictures': { one: 'one picture not checked', other: '{n} pictures not checked' },
 	'saved.blackenedCodes': {
 		one: 'one unreadable code redacted',
 		other: '{n} unreadable codes redacted'

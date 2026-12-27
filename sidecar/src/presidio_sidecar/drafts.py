@@ -58,6 +58,7 @@ from .detection import DetectionResult, Finding, LanguageSegment
 from .detection.second_opinion import Assessment
 from .extraction import (
     BoundingBox,
+    CoordinateSpace,
     DocumentFormat,
     ExtractedDocument,
     SegmentKind,
@@ -632,6 +633,7 @@ def encode_document(document: ExtractedDocument) -> dict[str, Any]:
         "ocr_pages": list(document.ocr_pages),
         "image_size": list(document.image_size) if document.image_size is not None else None,
         "segments": [_encode_segment(segment) for segment in document.segments],
+        "pictures": [[box.page_index, box.x0, box.y0, box.x1, box.y1] for box in document.pictures],
     }
 
 
@@ -650,6 +652,18 @@ def decode_document(data: Any) -> ExtractedDocument:
             text_layer_pages=tuple(data["text_layer_pages"]),
             ocr_pages=tuple(data["ocr_pages"]),
             image_size=(image_size[0], image_size[1]) if image_size is not None else None,
+            # Missing in drafts of earlier versions.
+            pictures=tuple(
+                BoundingBox(
+                    x0=x0,
+                    y0=y0,
+                    x1=x1,
+                    y1=y1,
+                    page_index=page,
+                    coordinate_space=CoordinateSpace.PDF_POINTS,
+                )
+                for page, x0, y0, x1, y1 in data.get("pictures", ())
+            ),
         )
     except DraftUnavailableError:
         raise

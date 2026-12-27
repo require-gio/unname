@@ -394,6 +394,8 @@
 
 	let cursor = $state<'select' | 'redact'>('select');
 	let removing = $state.raw<RedactionArea | null>(null);
+	/** Logos and photos that nobody read and no redaction covers. */
+	const openPictures = $derived(currentFile?.result?.labels.open_pictures ?? 0);
 	const tool = $derived.by((): RedactionTool | undefined => {
 		const file = currentFile;
 		if (!file || !pagesView || spaceKey) return undefined;
@@ -1374,6 +1376,23 @@
 							'review.file.extractionChanged'
 						)}
 					</p>
+				{/if}
+
+				{#if openPictures > 0}
+					<div
+						role="note"
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<span class="flex min-w-0 flex-1 items-start gap-2">
+							<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+							<span class="text-pretty">{t('review.pictures', { n: openPictures })}</span>
+						</span>
+						{#if pagesView && cursor !== 'redact'}
+							<Button variant="secondary" size="sm" onclick={() => (cursor = 'redact')}>
+								{t('review.cursor.redact')}
+							</Button>
+						{/if}
+					</div>
 				{/if}
 
 				{#if redetect.length > 0}

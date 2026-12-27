@@ -516,6 +516,7 @@ def _file_output(spec: MaskingSpec, part: _Prepared) -> FileOutput:
         residual_risk=result.residual_risk.status.value,
         residual_classes=tuple(str(item) for item in result.residual_risk.classes),
         anonymous_blockers=tuple(facts["anonymous_blockers"]),
+        open_pictures=int(facts["open_pictures"]),
         rendered_pages=verification.rendered_pages if verification is not None else 0,
         text_extraction_checked=(
             verification.text_extraction_checked if verification is not None else False

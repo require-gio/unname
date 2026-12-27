@@ -268,6 +268,7 @@ export interface FileOutput {
 	residual_risk?: 'clear' | 'warning' | 'not_run' | 'failed';
 	residual_classes?: string[];
 	anonymous_blockers?: string[];
+	open_pictures?: number;
 	rendered_pages?: number;
 	text_extraction_checked?: boolean;
 	verified_targets?: number;
@@ -815,11 +816,18 @@ export interface LabelFacts {
 	label: 'reversible' | 'irreversible' | 'anonymous';
 	contains_surrogates: boolean;
 	anonymous_blockers: (
-		'not_requested' | 'modes' | 'kept_here' | 'plaintext' | 'residual_risk' | 'nothing_masked'
+		| 'not_requested'
+		| 'modes'
+		| 'kept_here'
+		| 'plaintext'
+		| 'residual_risk'
+		| 'nothing_masked'
+		| 'pictures'
 	)[];
 	protection_level: number;
 	kept_here_count: number;
 	masked_without_decision: number;
+	open_pictures: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema

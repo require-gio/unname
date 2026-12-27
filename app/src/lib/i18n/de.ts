@@ -390,7 +390,7 @@ export const de = {
 	'label.irreversible.technicalTerm': 'Schwärzung – noch nicht anonym',
 	'label.level3': 'Anonym',
 	'label.level3.explanation':
-		'Bei absoluter Anonymisierung werden auch Orte und Datumsangaben maskiert. Die Datei erhält diese Einstufung, wenn die Restrisiko-Prüfung keine Hinweise mehr findet.',
+		'Bei absoluter Anonymisierung werden auch Orte und Datumsangaben maskiert. Die Datei erhält diese Einstufung, wenn die Restrisiko-Prüfung keine Hinweise mehr findet und kein ungeprüftes Bild übrig ist.',
 	'label.level3.technicalTerm': 'Anonymisierung (nur ohne Befund)',
 	'label.inReviewReport': 'Im Prüfbericht: {technicalTerm}',
 	'label.inventedNames': 'enthält erfundene Namen',
@@ -620,6 +620,10 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
+	'review.pictures': {
+		one: 'Ein Bild wurde nicht geprüft. Ein Logo oder Foto kann zeigen, um wen es geht.',
+		other: '{n} Bilder wurden nicht geprüft. Logos und Fotos können zeigen, um wen es geht.'
+	},
 	'review.redaction.remove': 'Schwärzung entfernen',
 	'review.redaction.remove.title': 'Schwärzung entfernen?',
 	'review.redaction.remove.text':
@@ -850,6 +854,7 @@ export const de = {
 		one: 'Eine Seite als Bild gespeichert',
 		other: '{n} Seiten als Bild gespeichert'
 	},
+	'saved.openPictures': { one: 'ein Bild nicht geprüft', other: '{n} Bilder nicht geprüft' },
 	'saved.blackenedCodes': {
 		one: 'ein nicht lesbarer Code geschwärzt',
 		other: '{n} nicht lesbare Codes geschwärzt'

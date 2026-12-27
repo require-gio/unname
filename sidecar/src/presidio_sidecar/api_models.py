@@ -519,6 +519,8 @@ class LabelFacts(_Response):
     kept_here_count: int
     #: Open questions that were replaced by “mask if in doubt”.
     masked_without_decision: int
+    #: Pictures that were not read and are not blackened.
+    open_pictures: int
 
 
 class ApplyResult(_Response):

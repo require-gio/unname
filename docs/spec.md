@@ -608,7 +608,7 @@ Every saved file carries exactly one of three labels. The sidecar assigns it
 |---|---|---|
 | **Pseudonymised** | Reversible method. Invented names carry an additional notice. | Pseudonymisation |
 | **Permanently masked** | Irreversible method with at least one unmet condition for "Anonymous" | Redaction – not yet anonymous |
-| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check that finds no class of attributes at all | Anonymisation (only without findings) |
+| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check that finds no class of attributes at all, no picture left that nobody read | Anonymisation (only without findings) |
 
 If a condition is missing, the sidecar names the reason (`anonymous_blockers`)
 and the label stays "Permanently masked". The strongest term appears as a
@@ -617,6 +617,10 @@ word in no Svelte file (tested); it reaches the screen only through the label.
 This rule is not formalism: a false anonymity claim in the UI is exactly the
 assurance a user later relies on – and which, in doubt, the company bears, not
 the tool's maker.
+
+Logos and photos in a PDF with a text layer are not read. The review says how
+many there are and offers to blacken them. A picture counts as handled once a
+redaction covers it.
 
 ### 7.4 Residual-risk check
 

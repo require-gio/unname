@@ -21,6 +21,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,8 @@ from presidio_sidecar.drafts import (
 from presidio_sidecar.entries import FORMAT_HEADER as ENTRIES_HEADER
 from presidio_sidecar.entries import STORE_SCHEMA_VERSION, EntryStore
 from presidio_sidecar.extraction import (
+    BoundingBox,
+    CoordinateSpace,
     DocumentExtractor,
     OcrUnavailableError,
     OcrWord,
@@ -557,6 +560,17 @@ def test_extraction_survives_round_trip(name: str) -> None:
     if name in {"scan.pdf", "bildschirmfoto.png"}:
         assert restored.ocr_used
         assert {segment.confidence for segment in restored.segments} == {0.935, 0.7125}
+
+
+def test_unread_pictures_survive_round_trip() -> None:
+    source = DocumentExtractor().extract_bytes(b"Brief", filename="brief.txt")
+    box = BoundingBox(10, 20, 90, 60, page_index=1, coordinate_space=CoordinateSpace.PDF_POINTS)
+    document = replace(source, pictures=(box,))
+    encoded = json.loads(json.dumps(encode_document(document)))
+    assert decode_document(encoded).pictures == (box,)
+    # Drafts of earlier versions do not list pictures.
+    del encoded["pictures"]
+    assert decode_document(encoded).pictures == ()
 
 
 def test_detection_survives_round_trip() -> None:

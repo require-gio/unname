@@ -152,6 +152,9 @@ class ExtractedDocument:
     text_layer_pages: tuple[int, ...] = ()
     ocr_pages: tuple[int, ...] = ()
     image_size: tuple[int, int] | None = None
+    #: Pictures on pages whose text comes from the text layer. Nobody read them, but a
+    #: logo or photo can show whom the document is about.
+    pictures: tuple[BoundingBox, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "format", DocumentFormat(self.format))
@@ -159,6 +162,7 @@ class ExtractedDocument:
         object.__setattr__(self, "segments", tuple(self.segments))
         object.__setattr__(self, "text_layer_pages", tuple(self.text_layer_pages))
         object.__setattr__(self, "ocr_pages", tuple(self.ocr_pages))
+        object.__setattr__(self, "pictures", tuple(self.pictures))
         if not isinstance(self.text, str):
             raise TypeError("text muss eine Zeichenkette sein.")
         if not self.source_name:

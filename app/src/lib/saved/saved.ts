@@ -190,6 +190,7 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 	else if (output.saved_as_text) parts.push(t('saved.asText'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
 	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
+	if (output.open_pictures) parts.push(t('saved.openPictures', { n: output.open_pictures }));
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
 	if (output.picture_pages) parts.push(t('saved.picturePages', { n: output.picture_pages }));
 	if (output.blackened_codes) parts.push(t('saved.blackenedCodes', { n: output.blackened_codes }));

@@ -562,6 +562,7 @@
 				},
 				"residual_classes": { "default": [], "items": { "type": "string" }, "type": "array" },
 				"anonymous_blockers": { "default": [], "items": { "type": "string" }, "type": "array" },
+				"open_pictures": { "default": 0, "minimum": 0, "type": "integer" },
 				"rendered_pages": { "default": 0, "minimum": 0, "type": "integer" },
 				"text_extraction_checked": { "default": false, "type": "boolean" },
 				"verified_targets": { "default": 0, "minimum": 0, "type": "integer" },
@@ -762,7 +763,8 @@
 							"kept_here",
 							"plaintext",
 							"residual_risk",
-							"nothing_masked"
+							"nothing_masked",
+							"pictures"
 						],
 						"type": "string"
 					},
@@ -770,7 +772,8 @@
 				},
 				"protection_level": { "type": "integer" },
 				"kept_here_count": { "type": "integer" },
-				"masked_without_decision": { "type": "integer" }
+				"masked_without_decision": { "type": "integer" },
+				"open_pictures": { "type": "integer" }
 			},
 			"required": [
 				"label",
@@ -778,7 +781,8 @@
 				"anonymous_blockers",
 				"protection_level",
 				"kept_here_count",
-				"masked_without_decision"
+				"masked_without_decision",
+				"open_pictures"
 			],
 			"type": "object",
 			"title": "LabelFacts"
