@@ -37,6 +37,8 @@ export interface MenuContext {
 	locked: boolean;
 	/** Number of positions of this category in the file – used for the title. */
 	places: number;
+	/** A birth date shares the category “names”, but is none; `places` then counts birth dates. */
+	birthDate?: boolean;
 	/** Manual entry corrects the bounds of a finding. */
 	correction: boolean;
 }
@@ -78,7 +80,7 @@ export function codeMenu(segment: Segment, context: MenuContext, t: Translator):
 				entries.push(entry('code.allKeep', 'categoryFrom', { category: t(plural(category)) }));
 			}
 			return {
-				title: `${t(one(category))} (${t('code.places', { n: context.places })})`,
+				title: `${t(context.birthDate ? 'category.birthDate.one' : one(category))} (${t('code.places', { n: context.places })})`,
 				entries
 			};
 		}

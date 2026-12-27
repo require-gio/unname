@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
+    import fitz
+
     from .extraction import ExtractedDocument
 
 
@@ -47,6 +49,10 @@ class RedactionPlan:
     # Source words touched by a rectangle, in source order. Never generate a
     # reversible mapping or restore an invisible OCR word for these locations.
     spans: tuple[tuple[int, int], ...] = ()
+    #: Pictures that nobody read and no rectangle covers.
+    open_pictures: int = 0
+    #: Pictures that the copy of a Word file does not have.
+    removed_pictures: int = 0
 
     def covers(self, start: int, end: int) -> bool:
         index = bisect_left(self.spans, (end,))
@@ -62,13 +68,19 @@ class RedactionPlan:
 
 
 NO_REDACTIONS = RedactionPlan()
+#: Drawn by hand, a rectangle rarely hits the edge of a logo exactly.
+_PICTURE_COVERED = 0.9
 
 
 def plan_redactions(
     areas: Sequence[RedactionArea], document: ExtractedDocument | None, source: Path
 ) -> RedactionPlan:
     if not areas:
-        return NO_REDACTIONS
+        if document is None or not (document.pictures or document.removed_pictures):
+            return NO_REDACTIONS
+        return RedactionPlan(
+            open_pictures=len(document.pictures), removed_pictures=document.removed_pictures
+        )
 
     import fitz
 
@@ -124,4 +136,17 @@ def plan_redactions(
             for rect in by_page.get(box.page_index, ())
         )
     )
-    return RedactionPlan(tuple(native), tuple(spans))
+    open_pictures = sum(
+        not any(
+            _share_covered(rect, (box.x0, box.y0, box.x1, box.y1)) >= _PICTURE_COVERED
+            for rect in by_page.get(box.page_index, ())
+        )
+        for box in document.pictures
+    )
+    return RedactionPlan(tuple(native), tuple(spans), open_pictures)
+
+
+def _share_covered(rect: fitz.Rect, picture: tuple[float, float, float, float]) -> float:
+    common = rect & picture
+    size = (picture[2] - picture[0]) * (picture[3] - picture[1])
+    return 0.0 if common.is_empty else common.width * common.height / size

@@ -6,10 +6,14 @@ into fields, formulas and tags, for example around an address that it has recogn
 
 from __future__ import annotations
 
+import re
+import zipfile
+from io import BytesIO
 from pathlib import Path
 
 import pytest
 from docx import Document
+from PIL import Image
 
 from presidio_sidecar.extraction import ExtractionError
 from test_docx_hidden import (
@@ -17,6 +21,7 @@ from test_docx_hidden import (
     DOCUMENT,
     RUN,
     _all_xml,
+    _changed,
     _docx,
     _export,
     _part,
@@ -138,7 +143,7 @@ def test_a_letter_with_a_wrong_number_is_no_letter(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "kind", ["image", "chart", "diagramData", "oleObject", "package", "control", "aFChunk"]
+    "kind", ["chart", "diagramData", "oleObject", "package", "control", "aFChunk"]
 )
 def test_content_of_other_files_is_rejected_in_every_folder(tmp_path: Path, kind: str) -> None:
     source = _docx(tmp_path / "source.docx", _with_part("anlage/daten.xml", kind, "<daten/>"))
@@ -157,3 +162,57 @@ def test_text_in_a_drawing_of_another_program_is_rejected(tmp_path: Path) -> Non
     source = _docx(tmp_path / "source.docx", _replaced(DOCUMENT, RUN, drawing + RUN))
     with pytest.raises(ExtractionError, match="Textfelder"):
         _extract(source)
+
+
+def _picture(tag: str = "drawing") -> str:
+    """A photo with a description, as Word and as older versions write it."""
+
+    if tag == "pict":
+        return (
+            '<w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" alt="Foto von Sabine Huber">'
+            '<v:imagedata r:id="rIdPhoto"/></v:shape></w:pict>'
+        )
+    return (
+        '<w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/'
+        'wordprocessingDrawing"><wp:extent cx="9525" cy="9525"/>'
+        '<wp:docPr id="1" name="sabine-huber.jpg" descr="Foto von Sabine Huber"/>'
+        '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+        '<a:blip r:embed="rIdPhoto"/></a:graphicData></a:graphic>'
+        "</wp:inline></w:drawing>"
+    )
+
+
+@pytest.mark.parametrize("tag", ["drawing", "pict"])
+def test_the_copy_leaves_out_the_pictures(tmp_path: Path, tag: str) -> None:
+    path = tmp_path / "source.docx"
+    document = Document()
+    document.add_paragraph("Rechnung 4711")
+    photo = BytesIO()
+    Image.new("RGB", (4, 4), "red").save(photo, "PNG")
+    document.add_picture(photo)
+    document.save(path)
+    xml = _part(path, DOCUMENT)
+    start, end = xml.index("<w:drawing>"), xml.index("</w:drawing>") + len("</w:drawing>")
+    photo_id = re.search(r'r:embed="(\w+)"', xml)[1]
+    source = _changed(
+        path, _replaced(DOCUMENT, xml[start:end], _picture(tag).replace("rIdPhoto", photo_id))
+    )
+
+    extracted = _extract(source)
+    assert (extracted.text, extracted.removed_pictures) == ("Rechnung 4711", 1)
+
+    saved = _export(source, "4711")
+    with zipfile.ZipFile(saved) as archive:
+        assert not [name for name in archive.namelist() if "media" in name]
+    assert "uber" not in _all_xml(saved)
+    assert _texts(saved) == [f"Rechnung {CODE}"]
+
+
+def test_the_same_picture_for_older_programs_counts_once(tmp_path: Path) -> None:
+    both = (
+        f'<w:r><mc:AlternateContent><mc:Choice Requires="wpg">{_picture()}</mc:Choice>'
+        f"<mc:Fallback>{_picture('pict')}</mc:Fallback></mc:AlternateContent></w:r>"
+    )
+    source = _docx(tmp_path / "source.docx", _replaced(DOCUMENT, RUN, both + RUN))
+    assert _extract(source).removed_pictures == 1

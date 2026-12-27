@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import ReviewView from '#lib/features/review/ReviewView.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import { untrack } from 'svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
@@ -26,6 +27,13 @@
 	$effect(() => {
 		void sidecarGate.connection;
 		if (id) return view.open(id);
+	});
+
+	let settingsOpen = false;
+	$effect(() => {
+		const open = Boolean(page.state.settings);
+		if (settingsOpen && !open) untrack(() => view.checkSettings());
+		settingsOpen = open;
 	});
 
 	// During review the focus belongs to the document.

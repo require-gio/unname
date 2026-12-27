@@ -1,7 +1,7 @@
 import type { MessageKey, Translator } from '#lib/i18n/translate.js';
 import type { Method } from '#lib/masking/rules.js';
 import type { Segment } from '#lib/ui/segments.js';
-import type { ApplyResult } from '#lib/sidecar/api.gen.js';
+import type { ApplyResult, CopiedPlace } from '#lib/sidecar/api.gen.js';
 
 /**
  * Text mode output (Board “1 · New”, toggle “Text”).
@@ -21,7 +21,10 @@ const CODE_MODE = 'token_deterministic';
  * intact—the segments always reassemble to exactly `result.text`. Removed places
  * (length 0) produce no segment.
  */
-export function outputSegments(result: ApplyResult, original: string): Segment[] {
+export function outputSegments(
+	result: { text: string; applied_findings: readonly CopiedPlace[] },
+	original: string
+): Segment[] {
 	const places = [...result.applied_findings].sort((a, b) => a.output_start - b.output_start);
 	const segments: Segment[] = [];
 	let cursor = 0;
@@ -59,7 +62,7 @@ export function outputTitle(method: Method, result?: ApplyResult | null): Messag
 export function outputCount(result: ApplyResult, t: Translator): string {
 	const places = t('masking.places', { n: result.applied_findings.length });
 	const inDoubt = result.labels.masked_without_decision;
-	return `${places}, ${
-		inDoubt > 0 ? t('text.questions.masked', { n: inDoubt }) : t('text.questions.no')
-	}`;
+	return inDoubt > 0
+		? `${places}. ${t('text.questions.masked', { n: inDoubt })}`
+		: `${places}, ${t('text.questions.no')}`;
 }

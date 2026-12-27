@@ -44,6 +44,8 @@ export const en: Record<MessageKey, Message> = {
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
 	'help.saved.originals':
 		'Your originals stay unchanged. Each save puts the masked copies in a new folder. Choose “Open folder” to go there.',
+	'help.copied.text':
+		'Switch between the masked version and the original here. Both stay encrypted on this device until the entry is deleted.',
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
@@ -89,6 +91,7 @@ export const en: Record<MessageKey, Message> = {
 	'historyList.yesterday': 'Yesterday',
 	'historyList.empty': 'Nothing in your history yet.',
 	'historyList.files': { one: 'One file', other: '{n} files' },
+	'historyList.filesOf': '{n} of {total} files',
 	'historyList.status.processing': 'checking',
 	'historyList.status.review': 'to review',
 	'historyList.status.saved': 'saved',
@@ -116,17 +119,18 @@ export const en: Record<MessageKey, Message> = {
 	'history.status.review': 'To review',
 	'history.status.failed': 'Error',
 	'history.status.changed': 'Changed since saving',
+	'history.status.partlySaved': '{n} of {total} saved',
 	'history.status.saved': 'Saved',
 	'history.status.copied': 'Copied',
 	'history.format.scan': '{format} scan',
-	'history.format.more': { one: '+one more', other: '+{n} more' },
+	'history.format.more': { one: '+ one more', other: '+ {n} more' },
 	'history.pages': { one: 'one page', other: '{n} pages' },
 	'history.extent.empty': 'No files',
 	'history.reference': 'Reference',
 	'history.result.shown': { one: 'One', other: '{n}' },
 	'history.result.filtered': { one: '{shown} of one entry', other: '{shown} of {n} entries' },
 	'history.search.label': 'Search by title, reference, date or format',
-	'history.search.placeholder': 'Title, reference, date …',
+	'history.search.placeholder': 'Title, reference, date, format …',
 	'history.search.clear': 'Clear search',
 	'history.sort.label': 'Sort order',
 	'history.sort.newest': 'Newest first',
@@ -143,7 +147,8 @@ export const en: Record<MessageKey, Message> = {
 		'Nothing in your history yet. Documents you add and texts you mask appear here.',
 	'history.empty.open': 'Nothing is open right now.',
 	'history.empty.completed': 'Nothing completed yet.',
-	'history.empty.search': 'No matching entries.',
+	'history.empty.search':
+		'No matching entries. Your history knows title, reference, date and format, but no file names.',
 	'history.error.initial': 'Your history could not be loaded.',
 	'history.error.stale':
 		'Your history could not be refreshed just now. Showing the last known state.',
@@ -153,6 +158,8 @@ export const en: Record<MessageKey, Message> = {
 	'history.info.storage': 'Storage',
 	'history.info.storageUnknown': 'Storage use not known right now',
 	'history.openFolder': 'Open folder for {title} #{reference}',
+	'history.restore': 'Translate a reply back for {title} #{reference}',
+	'history.restore.irreversible': 'Anonymised, cannot be translated back: {title} #{reference}',
 	'history.rename.action': 'Rename {title} #{reference}',
 	'history.rename.title': 'Rename entry',
 	'history.rename.description':
@@ -207,33 +214,31 @@ export const en: Record<MessageKey, Message> = {
 	'text.output.irreversible': 'Permanently masked',
 	'text.live': 'updates as you type',
 	'text.running': 'updating …',
-	'text.empty': 'Your text appears here – without personal data.',
+	'text.empty': 'Your masked text appears here.',
 	'text.questions.no': 'no questions',
 	'text.questions.masked': {
 		one: 'One uncertain spot masked as a precaution',
 		other: '{n} uncertain spots masked as a precaution'
 	},
 	'text.restore': 'Translate a reply back',
-	'text.copied': 'Copied – the text is on the clipboard without personal data.',
+	'text.restore.error': 'Translating back could not be opened. Please try again.',
+	'text.codes.error':
+		'The text is copied, but its codes could not be stored. Please try again with “Copy”.',
+	'text.copied': 'Copied. {count}. Please check it before you share it.',
 	'text.copy.error': 'Copying did not work. Please try again.',
 	'text.clipboard.error': 'The text could not be put on the clipboard. Please copy again.',
 	'text.error': 'The text could not be masked right now.',
 	'text.tooLarge': 'The text is too long for text mode. Dropped in as a file, it works.',
 	'text.notice':
-		'Ideal for emails and chat messages. The same name gets the same code as in your documents – so translating back works too.',
+		'Ideal for emails and chat messages. The same name gets the same code as in your documents – so translating back works too. When you copy, the text stays encrypted in the history.',
 
 	// entry
 	'entry.files': 'Files',
-	'entry.created': 'Created {time}',
 	'entry.rejected': 'Not accepted',
 	'entry.partialImport': 'Some files were skipped. See the overview for details.',
 	'entry.notFound': 'This entry no longer exists. It may have been deleted or have expired.',
 	'entry.error': 'The entry could not be loaded right now.',
 	'entry.flushFailed': 'The latest changes could not be saved. Please try again.',
-	'entry.text.info':
-		'The text itself is not stored – only the fact that it was copied. The codes in it can be translated back.',
-	'entry.text.infoIrreversible':
-		'The text itself is not stored – only the fact that it was copied.',
 	'file.ready': 'ready to review',
 	'file.photo': 'Photo of a document',
 	'file.previousFound': { one: 'One spot found so far', other: '{n} spots found so far' },
@@ -244,12 +249,36 @@ export const en: Record<MessageKey, Message> = {
 	// Reasons for rejected files (`#lib/inputs/rejection.ts`)
 	'rejection.format': 'This format is not supported.',
 	'rejection.tooLarge': 'The file is larger than 50 MB.',
-	'rejection.empty': 'The file is empty.',
+	'rejection.empty': 'The file contains no text.',
 	'rejection.unreadable': 'The file could not be read.',
+	'rejection.damaged': 'The file is damaged.',
+	'rejection.damaged.tip': 'Check whether it opens in another program, and save it again there.',
+	'rejection.password': 'The file is protected with a password.',
+	'rejection.password.tip': 'Save a copy without a password and add that one.',
+	'rejection.oldOffice': 'This Office format is not supported.',
+	'rejection.oldOffice.tip': 'Save texts in Word as .docx and tables in Excel as .xlsx.',
+	'rejection.encoding': 'The characters of this text file cannot be read.',
+	'rejection.encoding.tip': 'Save the file with the encoding UTF-8.',
+	'rejection.tooManyPages': 'The PDF file has too many pages.',
+	'rejection.tooManyPages.tip': 'Split it into several files.',
+	'rejection.embedded': 'The Word file contains embedded content such as charts or tables.',
+	'rejection.embedded.tip': 'Remove it in Word, or save the file as a PDF.',
+	'rejection.footnotes': 'The Word file contains footnotes or endnotes.',
+	'rejection.footnotes.tip': 'Save the file as a PDF in Word.',
+	'rejection.formFields': 'The Word file contains form fields.',
+	'rejection.formFields.tip': 'Save the file as a PDF in Word.',
+	'rejection.trackedChanges': 'The Word file contains tracked changes.',
+	'rejection.trackedChanges.tip': 'Accept or reject the changes in Word and save the file.',
+	'rejection.comments': 'The Word file contains comments.',
+	'rejection.comments.tip': 'Delete the comments in Word and save the file.',
+	'rejection.textBoxes': 'The Word file contains text boxes.',
+	'rejection.textBoxes.tip': 'Save the file as a PDF in Word.',
 	'rejection.ocr': 'Text recognition for scans is not available right now.',
 	'rejection.analysis': 'Detection failed.',
 	'ocr.notice':
 		'Scans and photos need text recognition. Load it under Models & storage, then try again.',
+	'ocr.notice.program':
+		'The program for text recognition is missing from this installation, so scans and photos cannot be read. Reinstall unname to add it.',
 	'ocr.load': 'Load text recognition',
 	'rejection.notProvided': 'The file could not be handed to local processing.',
 	'rejection.otherwise': 'The file was not accepted.',
@@ -260,9 +289,9 @@ export const en: Record<MessageKey, Message> = {
 	// Restore translation (Board “5 · AI answer restored”)
 	'restore.navigation': 'Navigation',
 	'restore.overview': 'Overview',
-	'restore.title': 'Reply translated back',
+	'restore.title': 'Translate a reply back',
 	'restore.text':
-		'The codes were replaced using the shared translation table – including codes from earlier entries.',
+		'Paste the reply from the AI. The codes are replaced using the shared translation table – including codes from earlier entries.',
 	'restore.input': 'Reply from the AI',
 	'restore.kind': 'Type of input',
 	'restore.kind.text': 'Text',
@@ -276,7 +305,7 @@ export const en: Record<MessageKey, Message> = {
 	'restore.error': 'The codes could not be translated back right now.',
 	'restore.tooLarge': 'The reply is too long. As a file, it works.',
 	'restore.count': 'Count',
-	'restore.codes': { one: 'One code', other: '{n} codes' },
+	'restore.codes': { one: 'One place', other: '{n} places' },
 	'restore.replaced': 'replaced',
 	'restore.here': { one: 'One from here', other: '{n} from here' },
 	'restore.from': { one: 'One from »{title}«', other: '{n} from »{title}«' },
@@ -288,7 +317,9 @@ export const en: Record<MessageKey, Message> = {
 	},
 	'restore.unknown': { one: 'One unknown', other: '{n} unknown' },
 	'restore.unknown.reason': 'not in the translation table: another device or an older key',
-	'restore.noCode': 'No code found – there is nothing in the reply to translate back.',
+	'restore.unsure': { one: 'One name unclear', other: '{n} names unclear' },
+	'restore.unsure.reason': 'only part of an invented name: please check and replace it yourself',
+	'restore.noCode': 'Nothing found – there is nothing in the reply to translate back.',
 	'restore.asFile': 'Save as file',
 	'restore.asFile.title': 'Save reply with real names',
 	'restore.asFile.name': 'Reply_with_names.txt',
@@ -301,15 +332,15 @@ export const en: Record<MessageKey, Message> = {
 	},
 	'restore.file.drop': 'Drag the file from the AI here',
 	'restore.file.formats':
-		'Word, Excel, Markdown or text. The codes are replaced directly in the file; the formatting stays.',
+		'Word, Excel, Markdown or text. Codes and invented names are replaced directly in the file; the formatting stays.',
 	'restore.file.select': 'Choose file',
 	'restore.file.dialog': 'Choose the file from the AI',
 	'restore.file.running': 'Translating the file back …',
 	'restore.file.byAi': 'from the AI',
 	'restore.file.found': {
-		zero: 'no code found',
-		one: 'One code found',
-		other: '{n} codes found'
+		zero: 'no place found',
+		one: 'One place found',
+		other: '{n} places found'
 	},
 	'restore.file.new': 'New file. The original AI file is preserved.',
 	'restore.file.savedIn': 'saved in {place}',
@@ -360,7 +391,7 @@ export const en: Record<MessageKey, Message> = {
 	'label.irreversible.technicalTerm': 'Redaction – not yet anonymous',
 	'label.level3': 'Anonymous',
 	'label.level3.explanation':
-		'Absolute anonymisation also masks places and dates. A file receives this label when the residual risk check finds no remaining clues.',
+		'Absolute anonymisation also masks places and dates. A file receives this label when the residual risk check finds no remaining clues and no unchecked picture is left.',
 	'label.level3.technicalTerm': 'Anonymisation (only without findings)',
 	'label.inReviewReport': 'In the review report: {technicalTerm}',
 	'label.inventedNames': 'contains invented names',
@@ -412,7 +443,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// categories — chip, singular in menu title, plural in “Keep all …”
 	'detection.single.finance_ids': 'One account, ID or access detail',
-	'detection.single.names': 'One name',
+	'detection.single.names': 'One name or birth date',
 	'detection.single.addresses': 'One address',
 	'detection.single.contact': 'One contact',
 	'detection.single.numbers': 'One customer or file number',
@@ -422,7 +453,7 @@ export const en: Record<MessageKey, Message> = {
 	'detection.single.dates': 'One date',
 	'detection.single.other_indirect': 'One other characteristic',
 	'category.finance_ids': 'Account, ID & access data',
-	'category.names': 'Names',
+	'category.names': 'Names & birth dates',
 	'category.addresses': 'Addresses',
 	'category.contact': 'Phone & email',
 	'category.numbers': 'Customer & file numbers',
@@ -433,6 +464,7 @@ export const en: Record<MessageKey, Message> = {
 	'category.other_indirect': 'Other characteristics',
 	'category.finance_ids.one': 'Account or ID data',
 	'category.names.one': 'Name',
+	'category.birthDate.one': 'Date of birth',
 	'category.addresses.one': 'Address',
 	'category.contact.one': 'Contact',
 	'category.numbers.one': 'Number',
@@ -442,7 +474,7 @@ export const en: Record<MessageKey, Message> = {
 	'category.dates.one': 'Date',
 	'category.other_indirect.one': 'Characteristic',
 	'category.finance_ids.plural': 'account, ID & access data',
-	'category.names.plural': 'names',
+	'category.names.plural': 'names & birth dates',
 	'category.addresses.plural': 'addresses',
 	'category.contact.plural': 'phone numbers & emails',
 	'category.numbers.plural': 'customer & file numbers',
@@ -454,6 +486,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// questions and decisions (Board “Components”)
 	'question.suspicion.names': 'Possible name',
+	'question.suspicion.birthDate': 'Possible date of birth',
 	'question.suspicion.phone': 'Phone number?',
 	'question.suspicion.email': 'Possible email',
 	'question.suspicion.contact': 'Contact details?',
@@ -466,6 +499,7 @@ export const en: Record<MessageKey, Message> = {
 	'question.suspicion.dates': 'Possible date',
 	'question.suspicion.other_indirect': 'Personal detail?',
 	'question.uncertain.names': 'Check name',
+	'question.uncertain.birthDate': 'Check date of birth',
 	'question.uncertain.phone': 'Check phone',
 	'question.uncertain.email': 'Check email',
 	'question.uncertain.contact': 'Check contact',
@@ -534,6 +568,10 @@ export const en: Record<MessageKey, Message> = {
 		other: 'Will be masked in all {n} spots.'
 	},
 	'selection.everywhere.files': 'Will be masked in all {n} spots across {files} files.',
+	'selection.covered': {
+		one: 'One of them is already detected.',
+		other: '{n} of them are already detected.'
+	},
 	'selection.mask': 'Mask',
 	'selection.expand.title': 'Mask »{text}« as one spot',
 	'selection.expand': 'Extend spot',
@@ -586,6 +624,22 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
+	'review.limitedDetection':
+		'Limited detection on this device: a smaller model looks for names, companies and places and misses more. Please read the document yourself.',
+	'review.removedPictures': {
+		one: 'This Word file contains a picture. unname cannot check it and leaves it out of the copy. If it should stay visible, save the file as a PDF in Word.',
+		other:
+			'This Word file contains {n} pictures. unname cannot check them and leaves them out of the copy. If they should stay visible, save the file as a PDF in Word.'
+	},
+	'review.removedPictures.workbook': {
+		one: 'This Excel file contains a picture, a chart or a text box. unname cannot check it and leaves it out of the copy.',
+		other:
+			'This Excel file contains {n} pictures, charts or text boxes. unname cannot check them and leaves them out of the copy.'
+	},
+	'review.pictures': {
+		one: 'One picture was not checked. A logo or photo can show whom the document is about.',
+		other: '{n} pictures were not checked. Logos and photos can show whom the document is about.'
+	},
 	'review.redaction.remove': 'Remove redaction',
 	'review.redaction.remove.title': 'Remove redaction?',
 	'review.redaction.remove.text': 'The area will be visible again. Other masks will stay in place.',
@@ -661,7 +715,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.column.original': 'Original',
 	'review.column.result': 'What the file will look like',
 	'review.keyboard':
-		'Reach codes with Tab, Enter opens the menu. Alt+N jumps to the next open question, Alt+M adds a spot. Holding the space bar shows the original.',
+		'Reach codes with Tab, Enter opens the menu. Alt+N jumps to the next open question, Alt+M adds a spot. Ctrl+Z takes back the last change. Holding the space bar shows the original.',
 	'review.loads': 'Loading the file …',
 	'review.updated': 'updating …',
 	'review.file.running': 'This file is still being checked …',
@@ -671,6 +725,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.file.unavailable':
 		'The stored copy of this file can no longer be read. Please choose the original again.',
 	'review.file.chooseOriginal': 'Choose original',
+	'review.problem.title': 'Not checked',
 	'review.file.cancelled': 'Detection of this file was cancelled.',
 	'review.file.retry': 'Try again',
 	'review.file.remove': 'Remove file',
@@ -678,6 +733,10 @@ export const en: Record<MessageKey, Message> = {
 	'review.file.removeError': 'The file could not be removed just now.',
 	'review.file.extractionChanged':
 		'The file was read again and its text has changed. Your decisions only still apply where the spots stayed the same.',
+	'review.us':
+		'This looks like a document from the US. US numbers such as account and tax numbers are only detected reliably when the US is switched on.',
+	'review.us.yes': 'Switch on US and detect again',
+	'review.us.no': 'Not needed',
 	'review.redetect': 'Detect again',
 	'review.redetect.text': {
 		one: 'Something about detection has changed since this file was checked ({was}). Detecting again uses the stored copy; your decisions stay, codes and invented names may change.',
@@ -689,6 +748,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.redetect.second_opinion': 'second opinion',
 	'review.redetect.ocr_engine': 'text recognition',
 	'review.redetect.ner': 'recognition model',
+	'review.redetect.vocabulary': 'own names, terms or patterns',
 	'review.error.load': 'This file could not be loaded right now.',
 	'review.error.apply':
 		'The masking could not be calculated right now. What is shown here is not up to date.',
@@ -710,6 +770,14 @@ export const en: Record<MessageKey, Message> = {
 		other: 'The other {n} files have no open questions.'
 	},
 	'review.acceptAi': 'Accept all AI suggestions',
+	'review.similar': 'Similar questions',
+	'review.similar.mask': 'Mask all',
+	'review.similar.keep': 'Keep all',
+	'review.similar.masked': { one: 'One place masked.', other: '{n} places masked.' },
+	'review.similar.kept': {
+		one: 'One place stays as it is.',
+		other: '{n} places stay as they are.'
+	},
 	'review.aiResolved': 'Resolved by the local AI',
 	'review.notice.open': {
 		one: 'One open spot will be masked when saving.',
@@ -719,8 +787,11 @@ export const en: Record<MessageKey, Message> = {
 	'review.questionsOpen': { one: 'One question open', other: '{n} questions open' },
 	'review.save': { one: 'Save file', other: 'Save all {n} files' },
 	'review.save.short': { one: 'Save', other: 'Save all {n}' },
+	'review.save.some': 'Save {n} of {total} files',
+	'review.save.some.short': 'Save {n} of {total}',
 	'review.saveAgain': 'Save again',
 	'review.accepted': { one: 'One decision accepted.', other: '{n} decisions accepted.' },
+	'review.undone': 'Last change taken back.',
 	'review.undo': 'Undo',
 	'uploader.title': 'Drag more documents here',
 	'uploader.text': {
@@ -769,15 +840,23 @@ export const en: Record<MessageKey, Message> = {
 	'saved.downloadZip': 'Save all masked copies to Downloads as a ZIP',
 	'saved.downloaded': 'Saved “{name}” to Downloads.',
 	'saved.downloadError': 'Could not save to Downloads. Check permissions and available space.',
+	'saved.copyText': 'Copy “{name}” as text',
+	'saved.textCopied': 'The masked text is in the clipboard.',
+	'saved.copyError': 'Could not copy the text of the copy.',
 	'saved.openError': 'Could not open the file in the default viewer.',
 	'saved.unavailable':
 		'The saved copy is unavailable. Check its location or save the review again.',
 	'saved.fileChanged': 'The copy has changed since review. Save the reviewed version again.',
 	'saved.pages': { one: '1 page', other: '{n} pages' },
 	'saved.sheets': { one: '1 sheet', other: '{n} sheets' },
-	'saved.codes': { one: 'One spot masked with codes', other: '{n} spots masked with codes' },
+	'saved.places': { zero: 'No spots', one: 'One spot', other: '{n} spots' },
+	'saved.fact.extent': 'Length',
+	'saved.fact.masked': 'Masked',
+	'saved.fact.decisions': 'Decisions',
+	'saved.fact.notices': 'Notes',
+	'saved.fact.label': 'Result',
 	'saved.withCodes': 'Pseudonymised with codes',
-	'saved.details': 'Masking details',
+	'saved.details': 'Details of “{name}”',
 	'saved.downloadHelp':
 		'Choose Download to save a copy to Downloads. You can also download multiple files together as a ZIP.',
 	'saved.fileHelp': 'Click a filename to open the masked copy in the default viewer.',
@@ -785,12 +864,20 @@ export const en: Record<MessageKey, Message> = {
 	'saved.openFolder': 'Open folder',
 	'saved.folderError': 'The folder could not be opened.',
 	'saved.list': 'Saved files',
+	'saved.notSaved': 'Not saved',
+	'saved.notSaved.text': 'There is no masked copy of these files.',
 	'saved.unchanged': 'Nothing to mask – no copy needed',
 	'saved.fromImage': 'Text from the image',
 	'saved.fallback': 'Saved as text – code in the image not reliably readable',
 	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
-	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.picturePages': { one: 'one page saved as an image', other: '{n} pages saved as images' },
+	'saved.removedPictures': { one: 'one picture removed', other: '{n} pictures removed' },
+	'saved.removedPictures.workbook': {
+		one: 'one picture or chart removed',
+		other: '{n} pictures and charts removed'
+	},
+	'saved.openPictures': { one: 'one picture not checked', other: '{n} pictures not checked' },
 	'saved.blackenedCodes': {
 		one: 'one unreadable code redacted',
 		other: '{n} unreadable codes redacted'
@@ -823,6 +910,8 @@ export const en: Record<MessageKey, Message> = {
 	'saved.openFolder.short': 'Open folder',
 	'returnPath.description':
 		'Paste a reply containing codes or invented names from your masked files. unname replaces them with their original values.',
+	'returnPath.description.text':
+		'Paste a reply containing codes or invented names from the masked text. unname replaces them with their original values.',
 	'returnPath.example': 'Show example',
 	'returnPath.exampleReply': 'Please send the invoice to {name}.',
 	'returnPath.title': 'Restore names in an AI reply',
@@ -836,9 +925,31 @@ export const en: Record<MessageKey, Message> = {
 	'final.irreversible.title': 'Permanently masked',
 	'final.irreversible.text':
 		'The real names are no longer in these files and cannot be restored. That is why there is nothing to translate back here.',
+	'final.irreversible.copied':
+		'The real names are no longer in the masked text. That is why a reply to it cannot be translated back.',
 	'final.level3.title': 'Anonymous – not recoverable',
 	'final.level3.text':
 		'All details have been replaced, including places and dates, and the residual risk check found nothing more. There is nothing to translate back here.',
+
+	// copied text
+	'copied.complete': 'Masking complete',
+	'copied.today': '{title} copied today at {time}',
+	'copied.on': '{title} copied on {day} at {time}',
+	'copied.tab': 'Copied text',
+	'copied.version': 'Version',
+	'copied.masked': 'Masked',
+	'copied.original': 'Original',
+	'copied.copy': 'Copy masked text',
+	'copied.inDoubt': {
+		one: '{places}, one of them in doubt',
+		other: '{places}, {n} of them in doubt'
+	},
+	'copied.allInDoubt': {
+		one: 'One place masked when in doubt',
+		other: '{n} places masked when in doubt'
+	},
+	'copied.missing':
+		'No text is stored for this entry. Newly copied texts appear here, masked and in the original.',
 
 	// review report (`#lib/export/entryreport.ts`) – with technical terms
 	'report.title': 'Review report',
@@ -902,6 +1013,7 @@ export const en: Record<MessageKey, Message> = {
 	'dropzone.further': 'Drag more documents here',
 	'dropzone.dialog.files': 'Choose files to protect',
 	'dropzone.dialog.folder': 'Choose a folder to protect',
+	'dropzone.dialog.filter': 'Readable files',
 	'dropzone.accept': 'Taking over files …',
 	'dropzone.queued': {
 		one: 'Queued – the file starts as soon as detection is ready …',
@@ -1094,7 +1206,7 @@ export const en: Record<MessageKey, Message> = {
 	'settings.languages.placeholder':
 		'Placeholders and invented names in the language of the document',
 	'settings.languages.placeholder.text':
-		'An English paragraph gets [Company], a German one [Firma]. Off: everything in the language of the app. Codes such as <<PERSON_…>> are the same in all languages.',
+		'An English document gets [Company], a German one [Firma]. Off: everything in the language of the app. Codes such as <<PERSON_…>> are the same in all languages.',
 
 	'settings.secondOpinion.switch': 'Second opinion on uncertain spots',
 	'settings.secondOpinion.text':
@@ -1110,12 +1222,12 @@ export const en: Record<MessageKey, Message> = {
 	'settings.secondOpinion.policy.suggest': 'Nothing – suggestions only',
 	'settings.secondOpinion.policy.suggest.text':
 		'You decide every uncertain spot yourself. The AI shows its guess on each question; »Accept all AI suggestions« accepts them all at once.',
-	'settings.secondOpinion.policy.protect': 'Mask only (recommended)',
+	'settings.secondOpinion.policy.protect': 'Mostly mask (recommended)',
 	'settings.secondOpinion.policy.protect.text':
-		'When the AI clearly recognises a name, a company or a place, it masks the spot itself. Whether something may stay visible is always your call.',
+		'When the AI clearly recognises a name, a company or a place, it masks the spot itself. It keeps only what stood out through its capital letters alone and is an ordinary term with at least 80 % confidence. Everything else is your call. With »Absolute anonymisation« it keeps nothing on its own.',
 	'settings.secondOpinion.policy.protect_and_keep': 'Mask and keep',
 	'settings.secondOpinion.policy.protect_and_keep.text':
-		'Like »Mask only« – and the AI also leaves ordinary words such as technical terms unmasked when it is at least {percent} % sure. Fewer questions, but if it is wrong, a name stays visible.',
+		'Like »Mostly mask« – and the AI also leaves other ordinary words such as technical terms unmasked when it is at least {percent} % sure. Fewer questions, but if it is wrong, a name stays visible.',
 	'settings.secondOpinion.reviewerTitle': 'How the reviewer works',
 	'settings.secondOpinion.reviewer.1':
 		'Detection finds names, companies and places. Anything it only suspects becomes a question – two capitalised words that no list knows, for example.',
@@ -1179,6 +1291,9 @@ export const en: Record<MessageKey, Message> = {
 		'Assesses uncertain spots: name, company, place or term. Small classifier, as ONNX. Optional.',
 	'models.needed': 'required',
 	'models.required': 'required',
+	'models.notUsed': 'not used here',
+	'models.notUsed.text':
+		'This device has too little memory for it or could not load the model. A smaller model looks for names.',
 	'models.line.installed': 'installed',
 	'models.line.started': 'Interrupted at {percent}% of {size}',
 	'models.line.skipped': 'not selected',
@@ -1329,8 +1444,6 @@ export const en: Record<MessageKey, Message> = {
 		one: 'One match – this is how the sentence would be masked.',
 		other: '{n} matches – this is how the sentence would be masked.'
 	},
-	'settings.try.draftInvalid':
-		'The new pattern cannot be used like this – see the note at the field.',
 
 	'settings.template': 'Template',
 	'settings.template.text':
@@ -1470,6 +1583,8 @@ export const en: Record<MessageKey, Message> = {
 	'settings.technical.ocr.vision': 'Apple Vision (revision {revision}), macOS {os} ({build})',
 	'settings.technical.ocr.vision.short': 'Apple Vision',
 	'settings.technical.ocr.missing': 'not available',
+	'settings.technical.ocr.missing.program': 'not available, the program is missing',
+	'settings.technical.ocr.missing.languages': 'not available, the language data is missing',
 	'settings.technical.local': 'Local processing',
 	'settings.technical.local.ready': 'Ready on this device',
 	'settings.technical.local.not': 'not ready',

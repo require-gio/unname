@@ -114,6 +114,22 @@ function aiEntschieden(findings: readonly FindingOut[]): ReviewState {
 	return Object.keys(decisions).length > 0 ? { ...EMPTY_STATE, decisions } : EMPTY_STATE;
 }
 
+/**
+ * With absolute anonymisation the local AI leaves nothing readable on its own: what it
+ * would have kept is an open question again, and open questions are masked. The stored
+ * decisions stay, so they apply again when another masking is chosen. The sidecar does
+ * the same (`without_ai_releases`).
+ */
+export function withoutAiReleases(status: ReviewState): ReviewState {
+	const entries = Object.entries(status.decisions);
+	const kept = entries.filter(
+		([, { action, by }]) => by !== 'ai-suggestion' || action !== 'reject'
+	);
+	return kept.length === entries.length
+		? status
+		: { ...status, decisions: Object.fromEntries(kept) };
+}
+
 export function asReview(status: ReviewState): ReviewIn {
 	return {
 		decisions: Object.entries(status.decisions).map(([finding_id, { action, by }]) => ({
@@ -454,4 +470,37 @@ export function aiView(finding: FindingOut): AiView | undefined {
 		short: `ai.short.${assessment.label}`,
 		...(suggestion ? { suggestion } : {})
 	};
+}
+
+export interface SimilarQuestions {
+	category: string;
+	ids: string[];
+}
+
+/** From this many questions on, answering each of them alone is a chore. */
+const SIMILAR = 3;
+
+/** Open questions of the same category that can be answered together. */
+export function similarQuestions(list: readonly Question[]): SimilarQuestions[] {
+	const groups = new Map<string, string[]>();
+	for (const question of openQuestions(list)) {
+		const category = categoryBy(question.finding);
+		groups.set(category, [...(groups.get(category) ?? []), question.finding.id]);
+	}
+	return [...groups]
+		.filter(([, ids]) => ids.length >= SIMILAR)
+		.map(([category, ids]) => ({ category, ids }));
+}
+
+/** Questions with the same value and the same decision, so that a repetition is one line. */
+export function sameValues(list: readonly Question[]): Question[][] {
+	const groups = new Map<string, Question[]>();
+	for (const question of list) {
+		const { text, type } = question.finding;
+		const key = JSON.stringify([text, type, question.decision?.action]);
+		const group = groups.get(key);
+		if (group) group.push(question);
+		else groups.set(key, [question]);
+	}
+	return [...groups.values()];
 }

@@ -52,6 +52,7 @@ export const CATALOG: readonly Category[] = [
 			'DE_TAX_NUMBER',
 			'DE_VAT_ID',
 			'AT_UID',
+			'AT_TAX_NUMBER',
 			'DE_SOCIAL_SECURITY',
 			'AT_SVNR',
 			'DE_PASSPORT',
@@ -71,7 +72,14 @@ export const CATALOG: readonly Category[] = [
 			'PASSWORD'
 		]
 	},
-	{ id: 'names', level: 2, standard: true, locked: false, circumstances: false, types: ['PERSON'] },
+	{
+		id: 'names',
+		level: 2,
+		standard: true,
+		locked: false,
+		circumstances: false,
+		types: ['PERSON', 'BIRTH_DATE']
+	},
 	{
 		id: 'addresses',
 		level: 2,

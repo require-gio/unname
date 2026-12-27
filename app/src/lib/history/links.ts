@@ -14,6 +14,11 @@ export function entryHref(entry: Pick<Entry, 'id' | 'kind' | 'status'>): string 
 		: resolve('/(app)/entry/[id]', { id: entry.id });
 }
 
+/** The view that translates a reply to this entry back. */
+export function restoreHref(entry: Pick<Entry, 'id'>): string {
+	return resolve('/(app)/entry/[id]/restore', { id: entry.id });
+}
+
 export function historyHref(scope: HistoryScope = 'all', sort: HistorySort = 'newest'): string {
 	return `${resolve('/(app)/history')}${historyQuery(scope, sort)}`;
 }

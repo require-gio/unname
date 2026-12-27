@@ -595,9 +595,8 @@ box-shadow:inset -1px -1px 0 ${mix(18)}}`;
 							: 'border-line bg-surface-2 text-muted hover:text-ink'
 					)}
 				>
-					{sheetName(index)}{#if kandidat.hidden}<span class="text-subtle">
-							({t('review.grid.hidden')})</span
-						>{/if}
+					{sheetName(index)}
+					{#if kandidat.hidden}<span class="text-subtle">({t('review.grid.hidden')})</span>{/if}
 				</button>
 			{/each}
 		</div>

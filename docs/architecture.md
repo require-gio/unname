@@ -76,6 +76,7 @@ retains. Exported copies are ordinary documents that users can open and share.
 |---|---|---|
 | History (entries, decisions, titles, short references) | `entries.enc` in the app state folder | encrypted; content-free |
 | Drafts: original, extraction and detection per file | `drafts.noindex/<entry>/<file>/` in the app data folder | AES-256-GCM in 1 MiB blocks, one key per entry, wrapped with a master key; excluded from Spotlight and backup |
+| Copied texts: original and masked version | `drafts.noindex/<entry>/copy.enc` | same as drafts |
 | Translation table and secret | vault in the sidecar state | encrypted SQLite; the secret has `0600` permissions; exported only as a password-protected backup (scrypt + AES-GCM) |
 | Name lists, custom terms and patterns | registry in the sidecar state | encrypted |
 | Settings | settings store | no personal data |
@@ -121,6 +122,9 @@ detection are stored when they finish. The disk is the truth, memory is a cache:
 - Artifacts are written atomically (temporary file, fsync, rename); the manifest
   comes last and is the commit point. Files without a readable artifact get the
   state `unavailable`, and the way out is "Choose original".
+- A copied text has no files. Its entry keeps one artifact with the original, the masked
+  version and the replaced places. It is written after the mappings are committed, and a
+  failure is only noted in the diagnostics: the masked text still reaches the clipboard.
 - **Deleting** has one path for "Delete entry", "Clear history" and retention:
   tombstone, then the entry and its key leave `entries.enc` in one atomic write
   (crypto-shredding), then jobs, memory and files are freed. The sidecar sweeps
@@ -200,8 +204,15 @@ Rules that keep the view honest:
 - The preview copy of a DOCX is built from the same file the export writes, so
   every replacement sits in the same unit and run in both. A unit that cannot be
   mapped is shown simplified and named.
+- The Word viewer draws into an iframe of the same origin, so that the app can place its
+  markers. A Content Security Policy in the iframe blocks every script of the document. The
+  sandbox cannot do that: without `allow-scripts`, WebKit does not call the listeners of the
+  app in there either, and the view stays empty.
 - For PDFs the result view must match the rendering of the saved file (acceptance
   criterion A-26).
+- Type 3 fonts, common in payslips and bank statements, claim boxes as high as the font
+  size, although the letters are much lower. `pdf_text.py` fits the boxes to the letters.
+  Otherwise a replacement would be too large and take parts of the next line with it.
 - Text can run in any direction, and a page can be stored sideways. Every word box
   therefore carries its `turn`: how far its line is turned clockwise on the
   unrotated page. Whatever works along a line (joining words, finding space for the

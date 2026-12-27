@@ -468,6 +468,20 @@ def development_tesseract() -> Path | None:
     return Path(found) if found else None
 
 
+def ocr_program_missing() -> bool:
+    """Whether the program itself is missing. The app can only load language data."""
+
+    if selected_ocr_engine() == APPLE_VISION:
+        return ocr_location().path is None
+    try:
+        assets = bundled_assets_root()
+    except BundledAssetError:
+        return True
+    if assets is not None:
+        return not _bundled_tesseract_executable(assets).is_file()
+    return development_tesseract() is None
+
+
 def ocr_missing_reason() -> str | None:
     """Reason why OCR is unavailable; ``None`` means ready.
 
@@ -483,11 +497,9 @@ def ocr_missing_reason() -> str | None:
         location = ComponentLocation(None, "download")
     if location.path is not None:
         return None
-    assets = bundled_assets_root()
-    if assets is not None:
-        if not _bundled_tesseract_executable(assets).is_file():
+    if ocr_program_missing():
+        if bundled_assets_root() is not None:
             return "Das mitgelieferte Tesseract fehlt im Paket."
-    elif development_tesseract() is None:
         return (
             "Tesseract fehlt. Entwicklung: `scripts/tesseract-portable.py` nach "
             "`.bundle-inputs` bauen oder `brew install tesseract tesseract-lang` (macOS) "

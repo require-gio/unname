@@ -300,7 +300,7 @@ def _below_cell_labels(
 
     columns: dict[tuple[str, str], list[tuple[int, TextSegment]]] = defaultdict(list)
     for cell in cells:
-        position = _cell_position(cell)
+        position = cell_position(cell)
         if position is not None:
             table, row, column = position
             columns[(table, column)].append((row, cell))
@@ -318,7 +318,7 @@ def _below_cell_labels(
                         yield label.end, finding
 
 
-def _cell_position(cell: TextSegment) -> tuple[str, int, str] | None:
+def cell_position(cell: TextSegment) -> tuple[str, int, str] | None:
     """Table, row and column of a cell, from its reference into the source."""
 
     if cell.kind is SegmentKind.CSV_CELL:
@@ -371,4 +371,4 @@ def _finding(field: ColumnField, start: int, value: str) -> Finding:
     )
 
 
-__all__ = ["ColumnField", "column_findings", "with_column_findings"]
+__all__ = ["ColumnField", "cell_position", "column_findings", "with_column_findings"]

@@ -39,6 +39,7 @@ entities:
     - DE_TAX_NUMBER
   custom:
     - AT_UID
+    - AT_TAX_NUMBER
     - DE_VAT_ID
     - BIC
     - CUSTOMER_NUMBER

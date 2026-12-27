@@ -280,10 +280,16 @@ structured data, always active:
 - Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum),
   `DE_TAX_NUMBER`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_SOCIAL_SECURITY`,
   `DE_HEALTH_INSURANCE`, `DE_KFZ`, `DE_HANDELSREGISTER`, `DE_PLZ`
+- Austria: `AT_UID`, `AT_SVNR` and `AT_FIRMENBUCH` (each with its check digit),
+  `AT_TAX_NUMBER` (no check digit, so only with its field label)
 - `PhoneRecognizer` uses the selected regions, initially DE, AT and US, for
   numbers without a country code. A valid number with a country code counts from
   any country. Written as digits only (`0041446681800`) it could be an article
   number, so for other countries it becomes a question.
+- `BIRTH_DATE`: a date that its surroundings name as a birth date ("geb.",
+  "Geburtsdatum", "date of birth"), also below a column heading. The same date
+  elsewhere in the document counts as well. Unlike other dates, it is masked by
+  default, because it points to one person.
 - Customer numbers, case numbers and BIC codes count only with their field
   label. In forms and tables the value may stand below the label instead of
   after it; word positions and table cells link the two, so a neighbouring
@@ -370,8 +376,11 @@ names, field labels, placeholders and invented names; German and English ship.
 - **Countries independent of language:** tax, social security and ID numbers
   belong to the country. An English contract from Vienna contains Austrian
   numbers. DE, AT and US are available. CH and UK are planned.
-- **Placeholders in the language of the paragraph:** an English paragraph gets
-  `[Company]`, a German one `[Firma]`. Codes are language-independent.
+- **Placeholders in the language of the document:** an English document gets
+  `[Company]`, a German one `[Firma]`. In a mixed document, the language of most of
+  the text counts. Codes are language-independent.
+- **Invented values from the country of the original:** a Viennese address in an
+  English contract becomes another Austrian address.
 
 ### 6.5 Second opinion (local classifier)
 
@@ -389,6 +398,9 @@ What it may decide on its own is set by the user:
 
 If it takes a name suspicion from 80 % to be a company, product or place, the
 spot counts as such: it is masked if the spec includes companies or places.
+
+Under absolute anonymisation the AI lets nothing stand on its own. What it would
+keep becomes a question again, and open questions are masked.
 
 Every AI decision appears under "Resolved by the local AI", can be reversed with
 one click and is counted separately in the review report. A user decision
@@ -547,12 +559,17 @@ table shows an error. In Word, page numbers and other fields are fixed texts, an
 protection is gone.
 
 The review of a Word file shows the whole text of its paragraphs, also in fields and
-formulas. The import refuses a file with content that the review cannot show, such as
-pictures, text boxes or comments.
+formulas. The import refuses a Word file with content that the review cannot show, such as
+text boxes or comments, and says what to do about it. Pictures of a Word file and pictures,
+charts and text boxes of an Excel file are not in the copy, because nobody could check them.
+The review and the saved view say how many there were. An AI answer in Excel format with
+such content is refused, because leaving something out would go unnoticed there.
 
-A value can go over several paragraphs of a letter or cells of a table, such as an
+A value can go over several paragraphs of a letter or cells of a Word table, such as an
 address with a line for each part. The replacement then stands in the first of them,
-and the others lose their part of the value – in the review as in the file.
+and the others lose their part of the value – in the review as in the file. In Excel and
+CSV files every cell has a replacement of its own, so street, postcode and town stay in
+their columns, also after translating back.
 
 ### 7.2 Categories
 
@@ -562,8 +579,8 @@ to the classified types (`ENTITY_MINIMUM_LEVEL`).
 
 | Category | Types | Former level | Default |
 |---|---|---|---|
-| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
-| Names | `PERSON` | 2 | on |
+| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `AT_TAX_NUMBER`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
+| Names & birth dates | `PERSON`, `BIRTH_DATE` | 2 | on |
 | Addresses | `ADDRESS`, `STREET_ADDRESS` | 2 | on |
 | Phone & email | `PHONE_NUMBER`, `EMAIL_ADDRESS`, `IP_ADDRESS` | 2 | on |
 | Customer & case numbers | `CUSTOMER_NUMBER`, `CASE_NUMBER`, `DE_KFZ`, custom patterns | 2 | on |
@@ -580,8 +597,8 @@ how much of the text is masked, and the residual-risk check (7.4) says what is
 left.
 
 **Exceptions instead of overrides per type.** "Keep only here" leaves exactly
-one occurrence in place; "Keep all names" takes the category out for the whole
-entry; locked categories can only be kept per occurrence. Both appear in the
+one occurrence in place; "Keep all names & birth dates" takes the category out
+for the whole entry; locked categories can only be kept per occurrence. Both appear in the
 review report.
 
 ### 7.3 Labels: when may "Anonymous" appear on screen?
@@ -599,7 +616,7 @@ Every saved file carries exactly one of three labels. The sidecar assigns it
 |---|---|---|
 | **Pseudonymised** | Reversible method. Invented names carry an additional notice. | Pseudonymisation |
 | **Permanently masked** | Irreversible method with at least one unmet condition for "Anonymous" | Redaction – not yet anonymous |
-| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check without a finding | Anonymisation (only without findings) |
+| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check that finds no class of attributes at all, no picture left that nobody read | Anonymisation (only without findings) |
 
 If a condition is missing, the sidecar names the reason (`anonymous_blockers`)
 and the label stays "Permanently masked". The strongest term appears as a
@@ -608,6 +625,10 @@ word in no Svelte file (tested); it reaches the screen only through the label.
 This rule is not formalism: a false anonymity claim in the UI is exactly the
 assurance a user later relies on – and which, in doubt, the company bears, not
 the tool's maker.
+
+Logos and photos in a PDF with a text layer are not read. The review says how
+many there are and offers to blacken them. A picture counts as handled once a
+redaction covers it.
 
 ### 7.4 Residual-risk check
 
@@ -621,8 +642,9 @@ attributes and counts their classes:
 - rare technical terms or job titles
 
 If **two or more classes** remain, a notice appears: the combination could
-single out a person even though no name is left. This finding prevents the
-"Anonymous" label (7.3) but not saving. The check is a heuristic and is
+single out a person even though no name is left. **A single class** already
+prevents the "Anonymous" label (7.3): one city and postcode can be enough. Neither
+prevents saving. The check is a heuristic and is
 labeled as one. It does not replace a human assessment – it makes sure the
 question is asked at all.
 
@@ -646,11 +668,12 @@ Consequently:
   entry, and the same name gets the same code everywhere.
 
 **Saving is the commit.** Apply is a dry run: codes are computed (HMAC,
-deterministic) but not written to the table. Only "Save" (documents) or "Copy"
-(text) writes the mappings – together with export and audit, per code with the
-entries it was saved in and its last use. Anyone who toggles ten times and then
-discards leaves nothing in the table. A retention period (6/12 months/never)
-deletes unused mappings.
+deterministic) but not written to the table. Only "Save" (documents) or taking the
+masked text out of the window (text) writes the mappings – together with export and audit,
+per code with the entries it was saved in and its last use. For text that is "Copy",
+copying with the keyboard or the context menu, and "Restore answer". Anyone who toggles ten
+times and then discards leaves nothing in the table. A retention period (6/12
+months/never) deletes unused mappings.
 
 ### 7.6 Code format
 
@@ -675,7 +698,9 @@ All three actually occurred in the reference implementation.
 **Normalization.** `Hans Meier`, `hans  meier` and `HANS MEIER` must give the
 same code, otherwise one person falls apart into three pseudonyms and every
 analysis is worthless. Solution: NFKC, collapse whitespace, lowercase – before
-the HMAC.
+the HMAC. Numbers such as an IBAN, a card, tax or phone number also lose spaces, dots,
+slashes and hyphens, so `AT61 1904 …` and `AT611904…` are one account. A number that an
+earlier version stored with its spaces keeps its code.
 
 **Canonical spelling.** The flip side: when writing back, only *one* spelling
 can be output. Without a countermeasure, an all-caps field seen first in a scan
@@ -782,6 +807,8 @@ if every page count is known; "Text" for text entries), created (today/yesterday
 or a date) and state, plus "Details" (used space and deletion date) and
 "Rename". Saved documents with a known output folder also offer "Open folder"
 next to "Rename". It opens the latest export folder in the file manager.
+Every completed entry, text or document, has an icon that leads straight to
+restoring an answer; for an irreversible entry it is disabled and says why.
 Search runs locally over title, reference (with or without "#"),
 format and date – never over file names, paths, document text or findings; all
 words must match, case and accents do not count, an exactly matching reference
@@ -814,8 +841,15 @@ The **start page** ("New") offers "Documents | Text":
   ("Invoice.pdf → Invoice_protected.pdf") that follows the choice, and "Adjust
   masking".
 - **Text:** type or paste on the left, the result live on the right. Live
-  masking saves nothing. Only **"Copy"** writes the mappings and creates a
-  text entry marked "Copied". The text itself is never saved.
+  masking saves nothing. **"Copy"** writes the mappings and creates a
+  text entry marked "Copied". **"Restore answer"** is there as soon as the result has
+  codes, and does the same if nothing was copied before (7.5). Both also keep the original
+  and the masked text encrypted with the entry (section 10), so that it can show them
+  later (9.4). If that fails, the text is copied all the same and the entry says that it
+  has no text.
+
+Files that arrive while others are still being read in go into the same entry. macOS hands
+over a selection with several file types one type at a time.
 
 ### 9.2 Choosing the masking
 
@@ -883,7 +917,8 @@ Cancellation and "Back to overview" keep the overview open.
   overlaps a mark, both are masked as one place. If that finding is kept, only
   the mark is masked.
 - **Keyboard:** Tab through the codes in reading order, Enter opens the menu,
-  Alt+N jumps to the next open question, Alt+M adds, Escape closes. The tab
+  Alt+N jumps to the next open question, Alt+M adds, Ctrl+Z takes back the
+  last change, Escape closes. The tab
   order follows the picture – tabs on top, document, bottom bar, question panel
   – although the bars float above the document.
 - **Narrow windows:** below 1200 px the question panel starts as a rail, below
@@ -918,9 +953,11 @@ download buttons keep the file format and "Download all" creates one ZIP.
 The shell checks each copy against its recorded size and checksum. A missing
 or changed file stops the operation. Existing downloads are never overwritten.
 
-The list retains the result labels (7.3) and counts. Expand the summary to
-see how many decisions came from you or the local AI and how many spots were
-masked when in doubt. "Save review report" exports the details.
+Each file takes one line. Its chevron opens the details: the scope, the masked places,
+how many decisions came from you or the local AI, how many spots were masked when in
+doubt, and notices such as pictures that were not checked. The bottom of the list names
+the method once. A file shows a result label (7.3) of its own, in its details, only if
+the label says something else. "Save review report" exports the details.
 "Edit again" leads straight into review, even after a restart. The draft holds
 the original, extraction and detection. Only entries from before drafts and files
 whose saved copy is no longer readable need the original once more ("Choose
@@ -936,10 +973,11 @@ method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the
 detection of a file no longer matches the settings (languages, second opinion,
-text recognition, detection model), review offers "Detect again" – from the
+text recognition, detection model, own names, terms and patterns), review offers "Detect again" – from the
 saved copy, never by itself; decisions stay where the spots stayed the same,
 marks and corrected boundaries where the text did, whatever the new detection
-finds there. "Restore AI reply" is a second tab whenever at least one save
+finds there. If a file has US addresses and dollar amounts while the US is switched off, review
+offers to switch it on and detect the file again. "Restore AI reply" is a second tab whenever at least one save
 was reversible. File drops for restoration are active only on that tab.
 
 The **review report** appears in the app language and names the masking, the
@@ -949,12 +987,25 @@ text layer", "One page saved as an image" or "Saved as text – code in the imag
 reliably readable") and the checksum – never original values, replacements or text
 excerpts.
 
+A **copied text** opens in the same layout, under "Masking complete". The tab "Copied
+text" shows the masked version or the original, with the replaced places marked in both,
+and below it the method and the number of places. "Copy masked text" always copies the
+masked version, whichever one is open. "Restore AI reply" is the second tab if the
+masking was reversible; otherwise a card says why there is no way back. Entries from
+before the texts were kept say that they have no text, and restoring still works.
+
+The text of a saved copy can also be copied, in reading order. The shell first compares the
+file with the export, and the text goes straight from the sidecar to the clipboard.
+
 ### 9.5 Restoring
 
 Paste an AI answer or drop it as a file (DOCX, XLSX, Markdown, text); the codes
 are replaced through the shared translation table, tolerant of changed spelling
 (7.6). The counts show how many codes came from this entry, from other named
 entries and how many were unknown. Inserted spots can be highlighted.
+Invented names are also found in capitals, in the genitive and as a surname after a form of
+address ("Herr Schneider"). A first name or surname alone can mean someone else, so it stays
+and is marked for the user.
 Files are replaced inside the file and
 the formatting stays; a new file `<name>_with_names.<ext>` is created (`_mit_Namen` in the German UI). All in
 memory only – answers are not saved. With irreversible masking the view explains
@@ -1076,15 +1127,16 @@ board in light and dark with no findings.
   idle time and its working folder is deleted. Windows refuses this while a file
   in it is open; the folder is then deleted within seconds of the file becoming
   free.
-- **Drafts:** original, extraction and detection of every file stay until the
-  entry is deleted or its retention period ends – encrypted (AES-256-GCM, block
-  by block, one key per entry, wrapped with a master key of its own), in the app
-  data folder under `drafts.noindex`, excluded from Spotlight and backup. Page
-  images, layout maps and apply results are never stored but regenerated.
-  Deleting ("Delete entry", "Clear history", retention) removes entry and key in
-  one atomic write (crypto-shredding), then jobs, memory and files; leftovers
-  without an entry are cleaned up by the sidecar at start and hourly. The delete
-  dialog and the settings name the saved copies of the originals.
+- **Drafts:** original, extraction and detection of every file, and the original
+  and masked version of every copied text, stay until the entry is deleted or
+  its retention period ends – encrypted (AES-256-GCM, block by block, one key
+  per entry, wrapped with a master key of its own), in the app data folder under
+  `drafts.noindex`, excluded from Spotlight and backup. Page images, layout maps
+  and apply results are never stored but regenerated. Deleting ("Delete entry",
+  "Clear history", retention) removes entry and key in one atomic write
+  (crypto-shredding), then jobs, memory and files; leftovers without an entry
+  are cleaned up by the sidecar at start and hourly. The delete dialog and the
+  settings name the saved copies of the originals.
 - The audit log holds metadata only: time, masking spec, entry ID, hit count per
   type and category, decisions by origin (user / local AI / "masked without a
   decision"), export hash – no original values, no text excerpts.
@@ -1176,7 +1228,7 @@ the preconditions, but the real proof is produced outside the repository. See
 | **A-16** | **When in doubt, mask:** an open question is masked in the output and counted in the review report as "masked without a decision". | automated |
 | **A-17** | **Restoring** text and DOCX with codes from two entries and one unknown code. | automated |
 | **A-18** | **History:** titles contain no recognized name; entries disappear after their retention period, the table stays. | automated |
-| **A-19** | **Document languages:** a mixed DE/EN document paragraph by paragraph; an English contract from Vienna with Austrian numbers; placeholders in the language of the paragraph. | automated |
+| **A-19** | **Document languages:** a mixed DE/EN document paragraph by paragraph; an English contract from Vienna with Austrian numbers; placeholders in the language of the document. | automated |
 | **A-20** | **Models:** a file with a deviating checksum is discarded and reported; without models, dropping is blocked. | automated |
 | **A-21** | **Second opinion:** fewer open questions at equal or better recall; every AI decision visible and reversible. | automated (invented corpus) |
 | **A-22** | **Recall measurement as a release gate:** per area of use a versioned corpus of at least 200 real, previously pseudonymized documents; precision, recall, false positives and **false negatives**, separately with and without name lists, plus the second opinion on the same corpus. Without this number the protective effect cannot be shown to a supervisory authority. | external (real corpus) |

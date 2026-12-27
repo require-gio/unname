@@ -81,7 +81,7 @@ def build_router(services: PhaseOneServices, settings: Settings) -> APIRouter:
                 status_code=HTTP_422_UNPROCESSABLE_CONTENT, detail="Ungueltige Eintrags-ID."
             )
         max_bytes = base_profile().max_file_bytes
-        upload = await _read_single_upload(request, max_bytes=max_bytes)
+        upload = await read_single_upload(request, max_bytes=max_bytes)
         result = await call(
             restore.restore_file,
             services,
@@ -113,7 +113,7 @@ def build_router(services: PhaseOneServices, settings: Settings) -> APIRouter:
     return router
 
 
-async def _read_single_upload(request: Request, *, max_bytes: int) -> Upload:
+async def read_single_upload(request: Request, *, max_bytes: int) -> Upload:
     content_type = request.headers.get("content-type", "").split(";", 1)[0].casefold()
     if content_type != "multipart/form-data":
         raise HTTPException(
@@ -126,7 +126,7 @@ async def _read_single_upload(request: Request, *, max_bytes: int) -> Upload:
             if len(parts) != 1:
                 raise HTTPException(
                     status_code=HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail="Zurueckuebersetzen nimmt genau eine Datei an.",
+                    detail="Erlaubt ist genau eine Datei.",
                 )
             raw = await parts[0].read(max_bytes + 1)
             name = parts[0].filename or "antwort.txt"

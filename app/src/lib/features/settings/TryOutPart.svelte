@@ -1,12 +1,13 @@
 <script lang="ts">
 	import SegmentText from '#lib/ui/SegmentText.svelte';
 	import TextInput from '#lib/ui/TextInput.svelte';
-	import { testSegments } from '#lib/settings/dialog.js';
+	import { errorSentence, testSegments } from '#lib/settings/dialog.js';
 	import { testPatterns } from '#lib/sidecar/api-v2.js';
 	import type { PatternIn, PatternTestResponse } from '#lib/sidecar/api.gen.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { names } from '#lib/state/names.svelte.js';
+	import { errorCode } from './change.js';
 
 	/**
 	 * “Try out”: a sentence that would be masked like lists, terms and patterns.
@@ -18,7 +19,8 @@
 	const fieldId = $props.id();
 	let text = $derived(t('settings.try.example'));
 	let answer = $state<{ text: string; result: PatternTestResponse } | null>(null);
-	let invalid = $state(false);
+	/** Why the draft cannot be used. */
+	let invalid = $state<string | null>(null);
 
 	$effect(() => {
 		const connection = sidecarGate.connection;
@@ -39,10 +41,10 @@
 			testPatterns(connection, sentence, pattern, abort.signal)
 				.then((result) => {
 					answer = { text: sentence, result };
-					invalid = false;
+					invalid = null;
 				})
-				.catch(() => {
-					if (!abort.signal.aborted) invalid = draft !== null;
+				.catch((reason) => {
+					if (!abort.signal.aborted) invalid = draft && errorSentence(errorCode(reason), t);
 				});
 		}, 250);
 		return () => {
@@ -72,6 +74,6 @@
 		</p>
 	{/if}
 	<span role="status" class="text-label text-muted">
-		{invalid ? t('settings.try.draftInvalid') : count}
+		{invalid ?? count}
 	</span>
 </section>

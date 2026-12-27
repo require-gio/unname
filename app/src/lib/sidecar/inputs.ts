@@ -1,6 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Entry, EntryFile, RejectedFile } from './api.gen.js';
+import { reportRejected } from './api-v2.js';
+import { sidecarGate } from './gate.svelte.js';
 
 /**
  * File input via the shell.
@@ -29,13 +31,27 @@ export interface SubmitResult {
 	rejected: RejectedFile[];
 }
 
-/** System dialog for files or a folder. `null` means cancelled. */
-export function selectFiles(folder: boolean, title: string): Promise<Selection | null> {
-	return invoke<Selection | null>('pick_inputs', { folder: folder, title: title });
+/** System dialog for files or a folder; `filter` names the formats. `null` means cancelled. */
+export function selectFiles(
+	folder: boolean,
+	title: string,
+	filter: string
+): Promise<Selection | null> {
+	return invoke<Selection | null>('pick_inputs', { folder, title, filter });
 }
 
-export function submitSelection(entryId: string, selection: string): Promise<SubmitResult> {
-	return invoke<SubmitResult>('submit_inputs', { entryId: entryId, selection: selection });
+export async function submitSelection(entryId: string, selection: string): Promise<SubmitResult> {
+	const result = await invoke<SubmitResult>('submit_inputs', { entryId, selection });
+	const connection = sidecarGate.connection;
+	// Nothing to remember if no file was accepted: a new entry is deleted again then.
+	if (connection && result.accepted.length > 0 && result.rejected.length > 0) {
+		try {
+			result.entry = await reportRejected(connection, entryId, result.rejected);
+		} catch (error) {
+			console.warn('Could not remember the rejected files.', error);
+		}
+	}
+	return result;
 }
 
 /** Text from the clipboard; `null` if none. */

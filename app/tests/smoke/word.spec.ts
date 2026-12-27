@@ -242,10 +242,6 @@ test('Word: pages, table, header/footer, codes in place', async ({ context, page
 	await expect(doc.locator('.unn-question')).toHaveText(LETTER.places[2].value);
 	await expect(doc.locator('sup[data-addition]')).toHaveText('1');
 
-	// The island runs without scripts and without external targets.
-	const iframe = page.locator('iframe:not([aria-hidden="true"])');
-	await expect(iframe).toHaveAttribute('sandbox', 'allow-same-origin');
-
 	await board(page, 'layout-word');
 
 	// Space bar: show original without codes.
@@ -255,6 +251,30 @@ test('Word: pages, table, header/footer, codes in place', async ({ context, page
 	await expect(doc.locator('body')).toContainText('Mustergasse 12/1/30');
 	await page.keyboard.up('Space');
 	await expect(doc.locator('.unn-code').first()).toBeVisible();
+});
+
+test('Word: scripts of the document never run', async ({ context, page }) => {
+	await wordHarness(context);
+	await open(page, '/entry/e-w/review');
+	await islandReady(page);
+
+	// What a prepared document could bring along: a script, an event attribute, a link.
+	const ran = await page.evaluate(async () => {
+		const island = document.querySelector('iframe')!.contentDocument!;
+		const report = 'parent.document.documentElement.dataset.ran = ';
+		const script = island.createElement('script');
+		script.textContent = `${report}'script'`;
+		const image = island.createElement('img');
+		image.setAttribute('onerror', `${report}'attribute'`);
+		image.src = 'data:image/png;base64,AA';
+		const link = island.createElement('a');
+		link.href = `javascript:void(${report}'link')`;
+		island.body.append(script, image, link);
+		link.click();
+		await new Promise((done) => setTimeout(done, 300));
+		return document.documentElement.dataset.ran ?? null;
+	});
+	expect(ran).toBeNull();
 });
 
 test('Word: code menu via keyboard, focus back to island, Alt+N', async ({ context, page }) => {
@@ -481,6 +501,8 @@ test('Word: without saved line breaks view breaks after pages', async ({ context
 	await open(page, '/entry/e-w/review');
 	const doc = island(page);
 	await expect(doc.locator('section.docx').first()).toBeVisible();
+	// The island gets its height once the pages are broken.
+	await expect(page.locator('iframe')).not.toHaveAttribute('height', '0');
 
 	const docPages = await doc.locator('section.docx').evaluateAll((list) =>
 		list.map((docPage) => ({

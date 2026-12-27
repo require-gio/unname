@@ -265,13 +265,19 @@ impl InputSelections {
 }
 
 /// Opens the system dialog for files or a folder. `None` means cancelled.
+/// `filter` is the name shown for the formats that unname can read.
 pub async fn pick(
     app: &AppHandle,
     folder: bool,
     title: String,
+    filter: Option<String>,
 ) -> Result<Option<Vec<PathBuf>>, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    let dialog = app.dialog().file().set_title(title);
+    let mut dialog = app.dialog().file().set_title(title);
+    // Without a filter, Windows offers only "All Files", in English.
+    if let Some(filter) = filter.filter(|_| !folder) {
+        dialog = dialog.add_filter(filter, &FOLDER_EXTENSIONS);
+    }
     if folder {
         dialog.pick_folder(move |path| {
             let _ = sender.send(path.map(|path| vec![path]));

@@ -9,6 +9,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Final
 
+from .us_recognizers import CITY_STATE_ZIP
 from .vault import normalize_entity_type
 
 
@@ -158,6 +159,7 @@ _LOCATION_PATTERNS = (
         re.IGNORECASE,
     ),
     re.compile(r"\bZIP(?:[ -]?Code|\+4)?\s*+:?\s*\d{5}(?:-\d{4})?\b", re.IGNORECASE),
+    re.compile(rf"(?<!\w){CITY_STATE_ZIP}"),
     re.compile(r"(?<!\w)(?:A-|D-)\d{4,5}\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß.' -]{2,40}(?!\w)"),
 )
 
@@ -174,6 +176,7 @@ _RARE_TERM_PATTERNS = (
 
 _ENTITY_CLASS = {
     "DATE_TIME": ResidualRiskClass.DATE_TIME,
+    "BIRTH_DATE": ResidualRiskClass.DATE_TIME,
     "LOCATION": ResidualRiskClass.LOCATION_REGION,
     "DE_PLZ": ResidualRiskClass.LOCATION_REGION,
     "US_ZIP": ResidualRiskClass.LOCATION_REGION,
@@ -199,6 +202,12 @@ class ResidualRiskResult:
     @property
     def found(self) -> bool:
         return self.status is ResidualRiskStatus.FOUND
+
+    @property
+    def nothing_left(self) -> bool:
+        """No class at all. One is too little for a warning, but too much for "Anonymous"."""
+
+        return self.status is ResidualRiskStatus.CLEAR and not self.classes
 
     def as_dict(self) -> dict[str, object]:
         return {

@@ -11,11 +11,13 @@
 export interface UnnameApiV2 {
 	CatalogResponse: CatalogResponse;
 	CreateEntryRequest: CreateEntryRequest;
+	ReportRejectedRequest: ReportRejectedRequest;
 	PatchEntryRequest: PatchEntryRequest;
 	EntryListResponse: EntryListResponse;
 	Entry: Entry;
 	SubmitFilesResponse: SubmitFilesResponse;
 	EntryView: EntryView;
+	CopiedText: CopiedText;
 	RetryFileResponse: RetryFileResponse;
 	RedetectStatusResponse: RedetectStatusResponse;
 	RedetectRequest: RedetectRequest;
@@ -136,6 +138,26 @@ export interface MaskingSpec {
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "ReportRejectedRequest".
+ */
+export interface ReportRejectedRequest {
+	/**
+	 * @maxItems 200
+	 */
+	rejected: SkippedFile[];
+}
+/**
+ * A file that was chosen but is not part of the result – name and reason only.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "SkippedFile".
+ */
+export interface SkippedFile {
+	name: string;
+	code: string;
+}
+/**
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
  * via the `definition` "PatchEntryRequest".
  */
 export interface PatchEntryRequest {
@@ -166,6 +188,7 @@ export interface Entry {
 	updated_at: string;
 	masking: MaskingSpec;
 	files?: EntryFile[];
+	rejected?: SkippedFile[];
 	review?: {
 		[k: string]: FileReview;
 	};
@@ -246,6 +269,8 @@ export interface FileOutput {
 	residual_risk?: 'clear' | 'warning' | 'not_run' | 'failed';
 	residual_classes?: string[];
 	anonymous_blockers?: string[];
+	open_pictures?: number;
+	removed_pictures?: number;
 	rendered_pages?: number;
 	text_extraction_checked?: boolean;
 	verified_targets?: number;
@@ -310,6 +335,7 @@ export interface EntryExport {
 	directory: string;
 	revision?: number;
 	files?: ExportedFile[];
+	not_saved?: SkippedFile[];
 }
 /**
  * A file from a storage in the export history – like ``FileOutput``, but content-free.
@@ -355,6 +381,35 @@ export interface EntryView {
 	anchor?: number | null;
 	focused_question_id?: string | null;
 	preview?: 'result' | 'original' | 'side_by_side';
+}
+/**
+ * What a text entry shows: the text, what was copied, and what was replaced.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "CopiedText".
+ */
+export interface CopiedText {
+	schema_version?: 1;
+	original: string;
+	text: string;
+	applied_findings?: CopiedPlace[];
+	label: 'reversible' | 'irreversible' | 'anonymous';
+	masked_without_decision?: number;
+}
+/**
+ * A replaced place of a copied text; offsets count UTF-16 code units.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "CopiedPlace".
+ */
+export interface CopiedPlace {
+	finding_id: string;
+	entity_type: string;
+	mode: string;
+	original_start: number;
+	original_end: number;
+	output_start: number;
+	output_end: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
@@ -465,6 +520,7 @@ export interface OccurrencesResponse {
 	matches: Occurrence[];
 	count: number;
 	file_count: number;
+	suggested_type?: string | null;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
@@ -792,11 +848,19 @@ export interface LabelFacts {
 	label: 'reversible' | 'irreversible' | 'anonymous';
 	contains_surrogates: boolean;
 	anonymous_blockers: (
-		'not_requested' | 'modes' | 'kept_here' | 'plaintext' | 'residual_risk' | 'nothing_masked'
+		| 'not_requested'
+		| 'modes'
+		| 'kept_here'
+		| 'plaintext'
+		| 'residual_risk'
+		| 'nothing_masked'
+		| 'pictures'
 	)[];
 	protection_level: number;
 	kept_here_count: number;
 	masked_without_decision: number;
+	open_pictures: number;
+	removed_pictures: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
@@ -1108,6 +1172,7 @@ export interface EntryReportResponse {
 	app_version: string;
 	profile_version: string;
 	files: ReportFile[];
+	not_saved?: SkippedFile[];
 	totals: FileOutput;
 }
 /**
@@ -1179,6 +1244,7 @@ export interface RestoreCounts {
 	earlier: number;
 	unknown: number;
 	unknown_unique: number;
+	unsure_names: number;
 	tolerant: number;
 }
 /**

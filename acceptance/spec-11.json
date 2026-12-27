@@ -589,8 +589,8 @@
           "layer": "sidecar",
           "runner": "pytest",
           "file": "sidecar/tests/test_languages.py",
-          "test": "test_placeholders_follow_paragraph_language",
-          "asserts": "[Company] in the English paragraph, [Firma] in the German one."
+          "test": "test_placeholders_have_one_language_per_document",
+          "asserts": "One placeholder language for the whole document, also if a paragraph is in another one."
         }
       ]
     },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -21,6 +22,26 @@ class FindingSource(StrEnum):
     # the same data model: replacement, export, and review report must not distinguish
     # who found the location.
     MANUAL = "manual"
+
+
+#: Recognizers for what the user entered under "Names & terms".
+CUSTOM_TERM_DETECTOR = "CustomTermRecognizer"
+CUSTOM_PATTERN_DETECTOR = "CustomPatternRecognizer"
+NAME_LIST_PERSON_DETECTOR = "NameListPersonRecognizer"
+NAME_LIST_ORGANIZATION_DETECTOR = "NameListOrganizationRecognizer"
+#: The user asked for these places to be masked always, whatever the categories say.
+ALWAYS_MASKED_DETECTORS = frozenset(
+    {
+        CUSTOM_TERM_DETECTOR,
+        CUSTOM_PATTERN_DETECTOR,
+        NAME_LIST_PERSON_DETECTOR,
+        NAME_LIST_ORGANIZATION_DETECTOR,
+    }
+)
+
+#: Part of a value that says nothing on its own, such as the postcode of an address in a
+#: table. It is masked at its place, but not looked for elsewhere in the document.
+ONLY_HERE_DETECTOR = "only_here"
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +119,14 @@ class DetectionResult:
         if self.languages and offset >= self.languages[-1].end:
             return self.languages[-1].language
         return default
+
+    def main_language(self, default: str) -> str:
+        """The language of most of the text."""
+
+        lengths: Counter[str] = Counter()
+        for segment in self.languages:
+            lengths[segment.language] += segment.end - segment.start
+        return lengths.most_common(1)[0][0] if lengths else default
 
     @property
     def all_findings(self) -> tuple[Finding, ...]:

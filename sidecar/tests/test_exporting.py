@@ -1483,3 +1483,27 @@ def test_plaintext_export_returns_hash_of_new_file(tmp_path: Path) -> None:
 
     assert destination.read_text(encoding="utf-8") == "name\n[Person]\n"
     assert result.sha256 == hashlib.sha256(destination.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("name", "encoding", "marked"),
+    [
+        ("liste.csv", "utf-8-sig", True),
+        ("liste.csv", "cp1252", True),
+        ("liste.csv", "utf-16", True),
+        ("liste.csv", "utf-8", False),
+        ("brief.txt", "utf-8-sig", True),
+        ("daten.json", "utf-8-sig", False),
+    ],
+)
+def test_text_copy_says_that_it_is_utf8(
+    tmp_path: Path, name: str, encoding: str, marked: bool
+) -> None:
+    source, destination = tmp_path / name, tmp_path / f"kopie-{name}"
+    source.write_bytes("Müller;Köln".encode(encoding))
+
+    export_plain_text(source, destination, "[Person];Köln")
+
+    content = destination.read_bytes()
+    assert content.startswith(b"\xef\xbb\xbf") is marked
+    assert content.decode("utf-8-sig") == "[Person];Köln"

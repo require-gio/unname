@@ -160,6 +160,21 @@ def test_tabulator_does_not_connect_table_cells() -> None:
     assert [finding.text for finding in findings] == ["Gebrüder Wachtelhuber"]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Es gilt der Firmensitz Wien.", ("LOCATION", "Wien")),
+        ("Als Gerichtsstand Hannover vereinbart.", ("LOCATION", "Hannover")),
+        # Neither a town that follows a person nor an unknown word after a place.
+        ("Es schreibt Sachbearbeiterin Wien.", ("PERSON", "Sachbearbeiterin Wien")),
+        ("Es gilt der Firmensitz Wachtelhuber.", ("PERSON", "Firmensitz Wachtelhuber")),
+    ],
+)
+def test_a_town_after_a_kind_of_place_is_no_name(text: str, expected: tuple[str, str]) -> None:
+    (finding,) = find_name_suspicions(text)
+    assert (finding.entity_type, finding.text) == expected
+
+
 def test_pipeline_separates_confirmed_and_suspicious_categories() -> None:
     text = "Gebrüder Wachtelhuber"
 
@@ -583,3 +598,37 @@ def test_uppercase_terms_in_product_line_are_not_suspicious() -> None:
 )
 def test_name_in_uppercase_alone_remains_a_suspicion(text: str, expected: list[str]) -> None:
     assert [finding.text for finding in find_name_suspicions(text)] == expected
+
+
+def _name_parts(text: str, name: str) -> list[tuple[int, str | None]]:
+    class NameNer:
+        def detect(self, text: str) -> tuple[Finding, ...]:
+            start = text.index(name)
+            return (Finding("PERSON", start, start + len(name), 0.99, FindingSource.NER, name),)
+
+    result = DetectionPipeline(NameNer()).analyze(text)
+    return [(finding.start, finding.text) for finding in result.suspicious]
+
+
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [
+        ("Sofia Berger zieht um. Danach ruft Sofia an.", "Sofia"),
+        ("Sofia Berger zieht um. Wir haben Sofias altes Konto.", "Sofia"),
+        ("Sofia Berger zieht um. Wir haben BERGER erreicht.", "BERGER"),
+    ],
+)
+def test_single_part_of_a_recognized_name_becomes_a_question(text: str, part: str) -> None:
+    assert _name_parts(text, "Sofia Berger") == [(text.rindex(part), part)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Frau Dr. Sofia Berger zieht um. Die Frau war bei Dr. Huber.",
+        "Sofia Berger zieht um. Das liegt hinter den bergern.",
+    ],
+)
+def test_titles_and_lowercase_words_are_no_name_parts(text: str) -> None:
+    name = "Frau Dr. Sofia Berger" if text.startswith("Frau") else "Sofia Berger"
+    assert _name_parts(text, name) == []

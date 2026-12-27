@@ -13,6 +13,11 @@
 	padding-top: clamp(2rem, 22svh - 6rem, 12rem);
 }
 
+/* The result and the buttons below the two columns have to stay in the window. */
+@utility restore-column {
+	height: clamp(15rem, 100svh - 32rem, 27.5rem);
+}
+
 @theme {
 	--color-*: initial;
 

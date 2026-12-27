@@ -21,6 +21,7 @@ from presidio_sidecar.entries import (
 from presidio_sidecar.extraction import DocumentExtractor
 from presidio_sidecar.masking import MaskingSpec
 from presidio_sidecar.processing import FindingKind, finding_id
+from presidio_sidecar.vocabulary import TermIn
 from test_api_v2 import (
     ALL_CATEGORIES,
     ANONYMIZE,
@@ -506,3 +507,18 @@ def test_storage_shows_usage_and_deletion_date_and_drops_after_delete(tmp_path: 
         never = api.client.get("/storage", headers=AUTH).json()
         assert never["retention_days"] is None
         assert never["entries"][0]["delete_at"] is None
+
+
+def test_redetect_is_offered_after_a_new_term(tmp_path: Path) -> None:
+    with running(tmp_path) as api:
+        entry_id, (file_id,) = _submit(api, [("Brief.txt", DOCUMENT.encode())])
+        _wait_ready(api, entry_id)
+        _save_and_publish(api, entry_id, REVERSIBLE, tmp_path / "out")
+        vocabulary = api.services.vocabulary()
+        vocabulary.set_terms([TermIn(text="Projekt Falke", entity_type="PERSON")])
+        assert _redetect_status(api, entry_id) == [
+            {"file_id": file_id, "changes": ["vocabulary"], "reextract": False}
+        ]
+        # The same list as before needs no new detection.
+        vocabulary.set_terms([])
+        assert _redetect_status(api, entry_id) == []

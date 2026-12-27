@@ -2,6 +2,7 @@ import { request, requestBlob } from './client.js';
 import type {
 	ApplyRequest,
 	ApplyResponse,
+	CopiedText,
 	CreateEntryRequest,
 	Entry,
 	EntryView,
@@ -27,6 +28,7 @@ import type {
 	RestoreTextResponse,
 	RetryFileResponse,
 	SettingsResponse,
+	SkippedFile,
 	StorageResponse,
 	TemplateApplyResponse,
 	TemplateExportResponse,
@@ -73,11 +75,32 @@ export function fetchEntry(connection: SidecarConnection, id: string): Promise<E
 	return request<Entry>(connection, path(id));
 }
 
+/** Files that the shell could not hand over; the sidecar already knows its own rejections. */
+export function reportRejected(
+	connection: SidecarConnection,
+	id: string,
+	rejected: readonly SkippedFile[]
+): Promise<Entry> {
+	return request<Entry>(
+		connection,
+		`${path(id)}/rejected`,
+		json('POST', { rejected: rejected.map(({ name, code }) => ({ name, code })) })
+	);
+}
+
 export function fetchEntryView(
 	connection: SidecarConnection,
 	id: string
 ): Promise<EntryView | null> {
 	return request<EntryView | null>(connection, `${path(id)}/view`);
+}
+
+/** Original and masked version of a copied text; `null` if the entry has none. */
+export function fetchCopiedText(
+	connection: SidecarConnection,
+	id: string
+): Promise<CopiedText | null> {
+	return request<CopiedText | null>(connection, `${path(id)}/text`);
 }
 
 export function updateEntryView(

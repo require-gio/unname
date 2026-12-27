@@ -5,26 +5,22 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
+	import CopiedView from '#lib/features/saved/CopiedView.svelte';
 	import SavedView from '#lib/features/saved/SavedView.svelte';
 	import DetectionView from '#lib/features/review/DetectionView.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
-	import MaskLabel from '#lib/ui/MaskLabel.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
-	import { timePoint } from '#lib/format.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
-	import { entryTarget, historyMeta } from '#lib/history/entry-meta.js';
+	import { entryTarget } from '#lib/history/entry-meta.js';
 
 	/**
 	 * A single entry from the history.
 	 *
 	 * UI flow: board “2 · detection running” → overview “review”.
-	 * If saved, board “4 · saved”.
-	 *
-	 * Text: do not reopen because the text isn’t persisted (E10) –
-	 * only a short note and “answer restore”.
+	 * If saved, board “4 · saved”; a copied text gets the same view with both versions.
 	 */
 	const id = $derived(page.params.id ?? '');
 	const view = entryViewModel;
@@ -57,8 +53,6 @@
 		}
 		void goto(resolve('/(app)/entry/[id]/review', { id }), { replace: true, reset: false });
 	});
-	const meta = $derived(entry ? historyMeta(entry, t) : null);
-	const backTarget = $derived(resolve('/(app)/entry/[id]/restore', { id }));
 </script>
 
 {#if view.error === 'missing'}
@@ -81,33 +75,7 @@
 {:else if entry?.kind === 'documents'}
 	<DetectionView />
 {:else if entry}
-	<div class="mx-auto flex max-w-[960px] flex-col gap-6 px-10 pt-16 pb-10">
-		<header class="flex flex-col gap-2">
-			<HistoryBackLink class="mb-1" />
-			<h1 class="font-serif text-display font-normal tracking-[-0.015em] text-ink">
-				{entry.title}
-			</h1>
-			<p class="text-lead text-muted">
-				<span class="block">{meta?.text}</span>
-				<span class="text-label"
-					>{t('entry.created', { time: timePoint(new Date(entry.created_at)) })}</span
-				>
-			</p>
-		</header>
-		<Card gap="lg" class="items-start gap-4">
-			<MaskLabel label={entry.masking.method === 'reversible' ? 'reversible' : 'irreversible'} />
-			<p class="max-w-150 text-lead text-pretty text-muted">
-				{entry.masking.method === 'reversible'
-					? t('entry.text.info')
-					: t('entry.text.infoIrreversible')}
-			</p>
-			{#if entry.masking.method === 'reversible'}
-				<Button href={backTarget} variant="primary" icon="restore">
-					{t('text.restore')}
-				</Button>
-			{/if}
-		</Card>
-	</div>
+	{#key entry.id}<CopiedView {entry} />{/key}
 {:else}
 	<div class="mx-auto max-w-[960px] px-10 pt-16">
 		<Spinner size={22} label={t('common.loads')} class="text-subtle" />

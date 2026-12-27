@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '#lib/i18n/translate.js';
-import { technicalInfo, ocr } from './labels.js';
+import { limitedDetection, technicalInfo, ocr } from './labels.js';
 
 const de = (key: Parameters<typeof translate>[1], values?: Parameters<typeof translate>[2]) =>
 	translate('de', key, values);
@@ -69,11 +69,34 @@ describe('OCR', () => {
 		expect(ocr({ engine: 'tesseract', state: 'ready', version: '5.5.2' }, de)).toBe(
 			'Tesseract 5.5.2 (deu, eng)'
 		);
+		expect(ocr({ engine: 'tesseract', state: 'missing', missing: 'program' }, de)).toContain(
+			'Programm'
+		);
+		expect(ocr({ engine: 'tesseract', state: 'missing', missing: 'languages' }, de)).toContain(
+			'Sprachdaten'
+		);
 		expect(ocr({ engine: 'tesseract', state: 'ready' }, de)).toBe('Tesseract (deu, eng)');
 		expect(ocr(undefined, de)).toBe('Tesseract (deu, eng)');
 	});
 
 	it('reports missing OCR', () => {
 		expect(ocr({ ...vision, state: 'missing' }, de)).toBe('nicht verfügbar');
+	});
+});
+
+describe('Limited detection', () => {
+	const engine = { preferred: 'gliner', fallback: 'de_core_news_lg', loaded: null };
+
+	it('goes by the model that runs, and before that by the one that was chosen', () => {
+		expect(limitedDetection({ ...engine, active: 'gliner', selected: 'de_core_news_lg' })).toBe(
+			false
+		);
+		expect(limitedDetection({ ...engine, active: 'de_core_news_lg' })).toBe(true);
+		expect(limitedDetection({ ...engine, active: null, selected: 'de_core_news_lg' })).toBe(true);
+	});
+
+	it('claims nothing while the sidecar has not reported a model', () => {
+		expect(limitedDetection(undefined)).toBe(false);
+		expect(limitedDetection({ ...engine, active: null })).toBe(false);
 	});
 });

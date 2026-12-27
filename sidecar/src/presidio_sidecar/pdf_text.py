@@ -1,19 +1,21 @@
 """Words and characters of a PDF page, with the direction their lines run in.
 
 With small glyph heights, PyMuPDF mirrors the boxes of upside-down text at the baseline,
-so that they cover the line above instead. Here, every box fits its text.
+so that they cover the line above instead. It also makes every box as high as the font size.
+The Type 3 fonts of payroll and bank printouts are drawn much smaller than their size says, so
+these boxes reach into the lines above and below. Here, every box fits its text.
 """
 
 from __future__ import annotations
 
 import weakref
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterator, Sequence
-from typing import Any, NamedTuple
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any, Final, NamedTuple
 
 import fitz
 
-from .text_direction import Box, quarter_turn
+from .text_direction import SLANTED, Box, quarter_turn, slant, turned, turned_back
 
 # Redactions in PyMuPDF remove every character with a non-empty bounding-box
 # overlap. The compact glyph geometry prevents closely adjacent lines from being
@@ -21,6 +23,11 @@ from .text_direction import Box, quarter_turn
 # This setting is process-wide; setting it to ``True`` is therefore deterministic even
 # for parallel jobs.
 fitz.TOOLS.set_small_glyph_heights(True)
+
+#: Below this share of the font size, the letters of a Type 3 font do not fill their boxes.
+_FLAT: Final = 0.7
+#: Space above and below the letters, as a share of their height.
+_FLAT_MARGIN: Final = 0.08
 
 
 class PdfWord(NamedTuple):
@@ -68,22 +75,43 @@ def page_words(page: fitz.Page, *, sort: bool = False, annotations: bool = True)
     flags = fitz.TEXTFLAGS_WORDS
     textpage = page.get_textpage(flags=flags) if annotations else _content(page, flags)
     directions = _line_directions(textpage)
-    # Only lines that are upside down need their spans. To read those takes longer than all else.
-    spans = _spans(textpage) if any(map(_is_upside_down, directions.values())) else {}
+    flat = has_flat_fonts(page)
+    # Few pages need their spans. To read those takes longer than all else.
+    spans = _spans(textpage) if flat or any(map(_is_upside_down, directions.values())) else {}
     words: list[PdfWord] = []
     for word in page.get_text("words", textpage=textpage, sort=sort):
         direction = directions.get((word[5], word[6]), (1.0, 0.0))
         box = word[:4]
-        if _is_upside_down(direction):
+        if flat or _is_upside_down(direction):
             # Words of one line can differ in their baseline, like a code among the words
             # of a scan. The span that covers most of the word tells.
-            span = max(
-                spans[word[5], word[6]],
-                key=lambda span: min(span["bbox"][2], word[2]) - max(span["bbox"][0], word[0]),
-            )
-            box = fitting_box(box, span["origin"], direction)
+            span = _span_of(word, spans[word[5], word[6]], quarter_turn(direction))
+            box = fitting_box(box, span["origin"], direction, span if flat else None)
         words.append(PdfWord(*box, *word[4:8], direction))
     return words
+
+
+def _span_of(word: Sequence[Any], spans: Sequence[dict[str, Any]], turn: int) -> dict[str, Any]:
+    start, _y0, end, _y1 = turned(word[:4], turn)
+
+    def shared(span: dict[str, Any]) -> float:
+        x0, _y0, x1, _y1 = turned(span["bbox"], turn)
+        return min(x1, end) - max(x0, start)
+
+    return max(spans, key=shared)
+
+
+def has_flat_fonts(page: fitz.Page) -> bool:
+    """Whether the page has fonts whose size may say nothing about their height."""
+
+    return any(font[2] == "Type3" for font in page.get_fonts(full=True))
+
+
+def flatness(span: Mapping[str, Any]) -> float:
+    """The height of the letters as a share of the font size, 1 unless they are much lower."""
+
+    height = span["ascender"] - span["descender"]
+    return height if 0 < height < _FLAT else 1.0
 
 
 def _line_directions(textpage: fitz.TextPage) -> dict[tuple[int, int], tuple[float, float]]:
@@ -105,24 +133,28 @@ def _spans(textpage: fitz.TextPage) -> dict[tuple[int, int], list[dict[str, Any]
     }
 
 
-def page_characters(page: fitz.Page, *, annotations: bool = True) -> list[Character]:
-    """The characters of a page except spaces, in the order of its content.
+def page_characters(
+    page: fitz.Page, *, annotations: bool = True, spaces: bool = False
+) -> list[Character]:
+    """The characters of a page, in the order of its content; ``spaces`` adds those as well.
 
     Without ``annotations``, those of form fields and notes are left out.
     """
 
     flags = fitz.TEXTFLAGS_RAWDICT & ~fitz.TEXT_PRESERVE_IMAGES
     textpage = page.get_textpage(flags=flags) if annotations else _content(page, flags)
+    flat = has_flat_fonts(page)
     characters: list[Character] = []
     number = 0
     for block in textpage.extractRAWDICT()["blocks"]:
         for line in block.get("lines", ()):
             number += 1
             direction = line["dir"]
-            for char in (char for span in line["spans"] for char in span["chars"]):
-                if char["c"].strip():
+            pairs = ((span, char) for span in line["spans"] for char in span["chars"])
+            for span, char in pairs:
+                if char["c"].strip() or (spaces and not char.get("synthetic", True)):
                     origin = char["origin"]
-                    box = fitting_box(char["bbox"], origin, direction)
+                    box = fitting_box(char["bbox"], origin, direction, span if flat else None)
                     characters.append(Character(char["c"], origin, box, number, direction))
                 elif char.get("synthetic", True):
                     # The file has no space here, like between the cells of a table.
@@ -148,13 +180,36 @@ def _is_upside_down(direction: Sequence[float]) -> bool:
     return direction[0] == -1
 
 
-def fitting_box(box: Any, origin: Sequence[float], direction: Sequence[float]) -> Box:
-    """The box from PyMuPDF, moved to its text if the line is upside down."""
+def fitting_box(
+    box: Any,
+    origin: Sequence[float],
+    direction: Sequence[float],
+    span: Mapping[str, Any] | None = None,
+) -> Box:
+    """The box from PyMuPDF, moved to its text if the line is upside down.
 
-    if not _is_upside_down(direction):
+    With a ``span`` of a page with flat fonts, it is also as low as the letters.
+    """
+
+    if _is_upside_down(direction):
+        x0, y0, x1, y1 = box
+        box = (x0, 2 * origin[1] - y1, x1, 2 * origin[1] - y0)
+    # A slanted line needs its whole box, because its letters are at different heights.
+    if span is None or (height := flatness(span)) == 1.0 or slant(direction) > SLANTED:
         return box
-    x0, y0, x1, y1 = box
-    return (x0, 2 * origin[1] - y1, x1, 2 * origin[1] - y0)
+    turn = quarter_turn(direction)
+    x0, _y0, x1, _y1 = turned(box, turn)
+    baseline = turned((*origin, *origin), turn)[1]
+    margin = height * _FLAT_MARGIN
+    return turned_back(
+        (
+            x0,
+            baseline - (span["ascender"] + margin) * span["size"],
+            x1,
+            baseline - (span["descender"] - margin) * span["size"],
+        ),
+        turn,
+    )
 
 
 def characters_in(
@@ -177,6 +232,8 @@ __all__ = [
     "PdfWord",
     "characters_in",
     "fitting_box",
+    "flatness",
+    "has_flat_fonts",
     "page_characters",
     "page_words",
 ]

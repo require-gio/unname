@@ -120,7 +120,20 @@
 						<Icon name={option.icon} size={iconSize} strokeWidth={1.8} />
 					{/if}
 					{#if !iconsOnly && (!onlyActiveBeschriftet || checked)}
-						<span>{option.label}</span>
+						{#if onlyActiveBeschriftet}
+							<!-- As wide as the longest label, so that nothing beside it moves on a change. -->
+							<span class="grid justify-items-center">
+								{#each options as other (other.value)}
+									<span
+										aria-hidden={other !== option}
+										class={cn('col-start-1 row-start-1', other !== option && 'invisible')}
+										>{other.label}</span
+									>
+								{/each}
+							</span>
+						{:else}
+							<span>{option.label}</span>
+						{/if}
 						{#if option.example}
 							<span
 								aria-hidden="true"

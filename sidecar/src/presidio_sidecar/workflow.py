@@ -39,15 +39,17 @@ from .document_workflow import (
     pdf_page_geometry,
     plan_placements,
 )
-from .drafts import DraftError, DraftUnavailableError, EntryView
+from .drafts import CopiedPlace, CopiedText, DraftError, DraftUnavailableError, EntryView
 from .entries import (
     DecisionState,
     Entry,
+    EntryError,
     EntryFile,
     EntryNotFoundError,
     FileReview,
     FileStatus,
     ManualState,
+    SkippedFile,
 )
 from .entry_surrogates import NOT_SHARED, EntrySurrogates, Originals, SharedSurrogates
 from .exporting import ExportValidationError
@@ -81,6 +83,7 @@ from .processing import (
 from .profiles import ProfileRuleViolation, runtime_entity_type
 from .redactions import NO_REDACTIONS, RedactionPlan, plan_redactions
 from .services import PhaseOneServices
+from .surrogates import likely_type
 from .titles import TitleSource, documents_title, text_title
 
 
@@ -144,13 +147,15 @@ def submit_files(
         title = current.title
         if not current.title_custom:
             title = documents_title([TitleSource(item.name) for item in files])
-        return current.model_copy(
+        updated = current.model_copy(
             update={
                 "files": files,
                 "title": title,
                 "status": "processing" if accepted else current.status,
             }
         )
+        skipped = [SkippedFile(name=item.name, code=item.code) for item in rejected]
+        return updated.model_copy(update={"rejected": updated.with_rejected(skipped)})
 
     try:
         entry = store.update(entry_id, add_files)
@@ -162,6 +167,18 @@ def submit_files(
                 services.jobs().cancel(item.id)
         raise
     return entry, accepted, rejected
+
+
+def report_rejected(
+    services: PhaseOneServices, entry_id: str, rejected: Iterable[SkippedFile]
+) -> Entry:
+    """Remember files that the shell could not even hand over (unreadable, too large)."""
+
+    skipped = tuple(rejected)
+    return services.entries().update(
+        entry_id,
+        lambda current: current.model_copy(update={"rejected": current.with_rejected(skipped)}),
+    )
 
 
 def _submitter(services: PhaseOneServices, entry_id: str) -> Callable[[Upload], EntryFile]:
@@ -375,8 +392,8 @@ def redetect_status(services: PhaseOneServices, entry_id: str) -> list[dict[str,
     """Files whose detection no longer matches the current settings.
 
     Based on the fingerprint in the manifest: languages, second opinion,
-    OCR, NER model. Reopening never recomputes automatically; this only
-    offers a re-detect option.
+    OCR, NER model, own names, terms and patterns. Reopening never recomputes
+    automatically; this only offers a re-detect option.
     """
 
     store = services.entries()
@@ -717,7 +734,7 @@ def sync_entry(services: PhaseOneServices, entry_id: str) -> Entry:
         )
         title = current.title
         if not current.title_custom and files and all(_is_settled(item) for item in files):
-            title = _final_title(files, records)
+            title = _final_title(files, records, services.settings_store().get().general.language)
         return current.model_copy(
             update={
                 "files": files,
@@ -787,7 +804,7 @@ def _entry_status(current: Entry, files: tuple[EntryFile, ...]) -> Any:
     return "review"
 
 
-def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord]) -> str:
+def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord], language: str) -> str:
     sources: list[TitleSource] = []
     exclude: set[str] = set()
     for item in files:
@@ -802,7 +819,7 @@ def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord]) ->
                         for finding in (*record.result.confirmed, *record.result.suspicious)
                     )
         sources.append(TitleSource(item.name, text=text, ocr_used=item.ocr_used))
-    return documents_title(sources, exclude_values=exclude)
+    return documents_title(sources, exclude_values=exclude, language=language)
 
 
 def progress(services: PhaseOneServices, entry_id: str) -> dict[str, Any]:
@@ -875,13 +892,17 @@ def _open_questions(manager: Any, job_id: str, spec: MaskingSpec) -> int | None:
         for finding in findings
         if finding.entity_type not in kept
         and (identifier := finding_id(finding, kind=kind)) in ids
-        and not _decided_by_ai(detection, identifier)
+        and not _decided_by_ai(detection, identifier, spec)
     )
 
 
-def _decided_by_ai(detection: DetectionResult, identifier: str) -> bool:
+def _decided_by_ai(detection: DetectionResult, identifier: str, spec: MaskingSpec) -> bool:
     assessment = detection.assessments.get(identifier)
-    return assessment is not None and assessment.decided
+    return (
+        assessment is not None
+        and assessment.decided
+        and not (spec.anonymize and assessment.suggestion == "reject")
+    )
 
 
 # -- Align drafts -------------------------------------------------------------
@@ -999,9 +1020,8 @@ def apply_job(
         surrogates, originals = shared_surrogates(services, record.entry_id, spec)
         with surrogates.lock:
             shared = surrogates.for_preview(job_id, originals)
-            result, processing = dry_run(
-                services, text, detection, spec, request.review, areas, shared
-            )
+            review = without_ai_releases(request.review, spec)
+            result, processing = dry_run(services, text, detection, spec, review, areas, shared)
             with record.lock:
                 # Nobody gets to see an outdated preview, so it must not decide anything.
                 if revision == record.processing_revision:
@@ -1153,21 +1173,18 @@ def dry_run(
         for item in review.manual
     )
     current = services.settings_store().get()
-    # Placeholder names follow the paragraph language if the setting allows and detection
-    # identified languages; otherwise they use the app language.
-    placeholder_languages = (
-        tuple((segment.start, segment.end, segment.language) for segment in detection.languages)
-        if current.document_languages.placeholders_in_document_language
-        else ()
-    )
+    # One language for the whole document: "[Address]" next to "[Kundennummer]" confuses
+    # the reader, whatever the language of each paragraph.
+    language = current.general.language
+    if current.document_languages.placeholders_in_document_language:
+        language = detection.main_language(language)
     request = processing_request(
         spec,
         decisions=decisions,
         manual_findings=manual,
         unresolved=UnresolvedPolicy(review.unresolved),
         question_ids=question_ids(detection, base_profile()),
-        placeholder_language=current.general.language,
-        placeholder_languages=placeholder_languages,
+        placeholder_language=language,
     )
     result = services.processor().apply(
         text, detection, request, commit=False, redactions=areas, shared=shared
@@ -1295,6 +1312,7 @@ def occurrences(
         re.IGNORECASE if ignore_case else 0,
     )
     matches: list[dict[str, Any]] = []
+    detected_types: Counter[str] = Counter()
     files_with_matches: set[str] = set()
     for item in entry.files:
         try:
@@ -1307,8 +1325,13 @@ def occurrences(
             (finding.start, finding.end)
             for finding in (*detection.confirmed, *detection.suspicious)
         ]
+        types = {
+            (finding.start, finding.end): finding.entity_type for finding in detection.confirmed
+        }
         for match in pattern.finditer(text):
             start, end = match.span()
+            if match.span() in types:
+                detected_types[types[match.span()]] += 1
             matches.append(
                 {
                     "file_id": item.id,
@@ -1326,10 +1349,28 @@ def occurrences(
         "matches": matches,
         "count": len(matches),
         "file_count": len(files_with_matches),
+        "suggested_type": (
+            detected_types.most_common(1)[0][0] if detected_types else likely_type(needle)
+        ),
     }
 
 
 # -- Text mode --------------------------------------------------------------
+
+
+def without_ai_releases(review: Any, spec: MaskingSpec) -> Any:
+    """Under absolute anonymisation the local AI leaves nothing readable on its own.
+
+    What it would have kept is an open question again, and open questions are masked.
+    The user can still keep a place. The app does the same (``withoutAiReleases``).
+    """
+
+    if not spec.anonymize:
+        return review
+    decisions = [
+        item for item in review.decisions if item.by != "ai-suggestion" or item.action != "reject"
+    ]
+    return review.model_copy(update={"decisions": decisions})
 
 
 def with_ai_decisions(review: Any, detection: DetectionResult) -> Any:
@@ -1371,7 +1412,7 @@ def text_mask(services: PhaseOneServices, request: Any) -> dict[str, Any]:
 
     _check_text_size(services, request.text)
     detection = _text_detection(services, request.text)
-    review = with_ai_decisions(request.review, detection)
+    review = without_ai_releases(with_ai_decisions(request.review, detection), request.masking)
     result, _ = dry_run(services, request.text, detection, request.masking, review)
     view = serialize_detection("text", request.text, detection, profile=base_profile())
     return {
@@ -1389,7 +1430,9 @@ def text_commit(services: PhaseOneServices, request: Any) -> dict[str, Any]:
 
     _check_text_size(services, request.text)
     detection = _text_detection(services, request.text)
-    review = with_ai_decisions(request.review, detection).model_copy(update={"unresolved": "mask"})
+    review = without_ai_releases(
+        with_ai_decisions(request.review, detection), request.masking
+    ).model_copy(update={"unresolved": "mask"})
     result, _ = dry_run(services, request.text, detection, request.masking, review)
     store = services.entries()
     language = services.settings_store().get().general.language
@@ -1409,11 +1452,58 @@ def text_commit(services: PhaseOneServices, request: Any) -> dict[str, Any]:
         # history entry may claim it was "copied".
         store.delete(entry.id)
         raise
+    applied = apply_result(request.masking, result)
+    _keep_copy(services, entry.id, request.text, applied)
     return {
         "entry": entry,
-        "result": apply_result(request.masking, result),
+        "result": applied,
         "committed_mappings": committed,
     }
+
+
+def _keep_copy(
+    services: PhaseOneServices, entry_id: str, original: str, applied: dict[str, Any]
+) -> None:
+    """Keep the text and its masked version for the entry, encrypted like a draft.
+
+    Copying works without it: the mappings are written, only the entry has no text to show.
+    """
+
+    try:
+        key = services.entries().ensure_draft_key(entry_id, services.drafts().create_key)
+        services.drafts().open(entry_id, key).write_copy(
+            CopiedText(
+                original=original,
+                text=applied["text"],
+                applied_findings=tuple(
+                    CopiedPlace(**{name: place[name] for name in CopiedPlace.model_fields})
+                    for place in applied["applied_findings"]
+                ),
+                label=applied["labels"]["label"],
+                masked_without_decision=applied["labels"]["masked_without_decision"],
+            )
+        )
+    except (DraftError, EntryError, OSError) as error:
+        services.diagnostics.record(
+            "text_copy",
+            "Der kopierte Text liess sich nicht im Verlauf ablegen.",
+            severity="warning",
+            error_type=type(error).__name__,
+        )
+
+
+def copied_text(services: PhaseOneServices, entry_id: str) -> CopiedText | None:
+    """The text of an entry; ``None`` if it has none, like entries of earlier versions."""
+
+    store = services.entries()
+    store.get(entry_id)
+    key = store.draft_key(entry_id)
+    if key is None:
+        return None
+    try:
+        return services.drafts().open(entry_id, key).read_copy()
+    except DraftUnavailableError:
+        return None
 
 
 def audit_decisions(
@@ -1504,6 +1594,7 @@ __all__ = [
     "apply_job",
     "apply_result",
     "audit_decisions",
+    "copied_text",
     "default_masking",
     "dry_run",
     "get_view",

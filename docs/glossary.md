@@ -23,6 +23,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Verlauf | history | |
 | Gespeichert | saved | |
 | Prüfung abgeschlossen | review complete | Shown after saving a review. |
+| Kopierter Text | copied text | A text masked in text mode and copied; its entry keeps the original and the masked version. |
 | Geprüfte Dateien | reviewed files | Includes files that needed no masking. |
 | Maskierte Kopie | masked copy | The file published by a save. |
 | Downloads-Ordner | Downloads folder | System folder for downloaded copies and ZIP archives. |
@@ -77,6 +78,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Bankleitzahl | routing number | `ABA_ROUTING_NUMBER` in the US |
 | Steuernummer | tax ID | US tax fields include EIN, ITIN and TIN |
 | Sozialversicherungsnummer | Social Security number | SSN in the US |
+| Geburtsdatum | date of birth | `BIRTH_DATE`; in the category names & birth dates |
 | Reisepassnummer | passport number | |
 | Führerscheinnummer | driver's license number | |
 | Ausgabe | output | |

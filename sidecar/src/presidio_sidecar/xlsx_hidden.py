@@ -93,7 +93,7 @@ def keep_only_cells(workbook: Workbook, reviewed: ReviewedText) -> None:
     """Removes or replaces every text that is not in the cells as well."""
 
     texts = _Texts(reviewed)
-    # The import refuses charts and pictures, but it only knows their usual folders.
+    # Nobody checked what charts and pictures show. The review says that they are left out.
     for chart in workbook.chartsheets:
         workbook.remove(chart)
     workbook.defined_names.clear()

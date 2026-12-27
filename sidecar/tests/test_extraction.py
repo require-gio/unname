@@ -37,6 +37,9 @@ from presidio_sidecar.extraction import (
     extract_bytes,
 )
 
+#: How the container of the old Office formats starts.
+OLE_START = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+
 
 class RecordingOcr:
     def __init__(self, words: tuple[OcrWord, ...] | None = None) -> None:
@@ -909,3 +912,36 @@ def _pdf_with_text(text: str) -> bytes:
     payload = document.tobytes()
     document.close()
     return payload
+
+
+@pytest.mark.parametrize(
+    ("payload", "name", "code"),
+    [
+        (b"%PDF-1.7 kaputt", "kaputt.pdf", "damaged"),
+        (b"PK kaputt", "kaputt.docx", "damaged"),
+        (b"kaputt", "kaputt.png", "damaged"),
+        (OLE_START + "EncryptedPackage".encode("utf-16-le"), "geheim.docx", "password_protected"),
+        (OLE_START + "WordDocument".encode("utf-16-le"), "alt.docx", "old_office_format"),
+        (b"Gr\xfc\xdfe\x00\x01\x02", "daten.txt", "text_encoding"),
+        (b"", "leer.txt", "empty"),
+    ],
+)
+def test_a_file_that_cannot_be_read_says_why(payload: bytes, name: str, code: str) -> None:
+    with pytest.raises(ExtractionError) as raised:
+        DocumentExtractor().extract_bytes(payload, filename=name)
+    assert raised.value.code == code
+
+
+def test_a_pdf_with_a_password_says_so() -> None:
+    with fitz.open() as document:
+        document.new_page().insert_text((72, 72), "Geheim")
+        payload = document.tobytes(encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="geheim")
+    with pytest.raises(ExtractionError) as raised:
+        DocumentExtractor().extract_bytes(payload, filename="passwort.pdf")
+    assert raised.value.code == "password_protected"
+
+
+def test_reads_a_text_in_the_character_set_of_windows() -> None:
+    text = "Sehr geehrte Frau Müller, 100 € für „Größe“"
+    result = DocumentExtractor().extract_bytes(text.encode("cp1252"), filename="brief.txt")
+    assert result.text == text

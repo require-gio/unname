@@ -9,6 +9,7 @@
 	import type { VaultStatusResponse } from '#lib/sidecar/api.gen.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
+	import { start } from '#lib/state/start.svelte.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
 	import { change, showError, gateConnection } from './change.js';
 	import BackupDialog from './BackupDialog.svelte';
@@ -65,12 +66,18 @@
 		}
 	}
 
+	/** The table is a new one: codes of the text on the start page are not in it. */
+	function replaced(fresh: VaultStatusResponse): void {
+		status = fresh;
+		start.committed = null;
+	}
+
 	async function startOver(kind: 'key' | 'clear'): Promise<void> {
 		const connection = gateConnection();
 		if (!connection) return;
 		running = kind;
 		try {
-			status = kind === 'key' ? await rotateVault(connection) : await clearVault(connection);
+			replaced(kind === 'key' ? await rotateVault(connection) : await clearVault(connection));
 			toast(kind === 'key' ? t('settings.table.key.done') : t('settings.table.clear.done'));
 		} catch (reason) {
 			showError(reason);
@@ -146,7 +153,7 @@
 	bind:open={() => backup !== null, (open) => !open && (backup = null)}
 	kind={backup ?? 'export'}
 	mappings={status?.mapping_count ?? 0}
-	onimported={(fresh) => (status = fresh)}
+	onimported={replaced}
 />
 <ConfirmDialog
 	bind:open={newKey}

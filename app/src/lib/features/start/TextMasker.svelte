@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { cn } from '#lib/utils.js';
@@ -6,7 +7,7 @@
 	import SegmentText from '#lib/ui/SegmentText.svelte';
 	import Textarea from '#lib/ui/Textarea.svelte';
 	import { commitText, maskText } from '#lib/sidecar/api-v2.js';
-	import type { TextMaskResponse } from '#lib/sidecar/api.gen.js';
+	import type { MaskingSpec, TextCommitResponse, TextMaskResponse } from '#lib/sidecar/api.gen.js';
 	import { SidecarError } from '#lib/sidecar/client.js';
 	import { readClipboard, writeClipboard } from '#lib/sidecar/inputs.js';
 	import { GATE_TEXT, gateNotice } from '#lib/sidecar/gate-notice.js';
@@ -22,20 +23,34 @@
 	 *
 	 * “Live” means: `POST /text/mask` is debounced on every text or
 	 * masking change; the previous request is cancelled. Nothing is
-	 * persisted. Only “Copy” writes the assignments (`/text/commit`)
-	 * and creates a history entry “Text · copied”. The clipboard receives
-	 * the text from this response – it also appears in the window:
-	 * what you see is what was copied. Afterwards “Restore answer”
-	 * creates a new entry.
+	 * persisted until the text leaves the window: “Copy” writes the
+	 * assignments (`/text/commit`) and creates a history entry “Text ·
+	 * copied”. The clipboard receives the text from this response – it also
+	 * appears in the window: what you see is what was copied.
+	 *
+	 * People also copy with the keyboard or the context menu. That writes the
+	 * assignments as well, otherwise the reply could not be translated back.
+	 * “Restore answer” is there as soon as the output has codes; it writes
+	 * them first if nothing did so before.
 	 */
 	const ENTPRELLEN_MS = 300;
 	const fieldId = $props.id();
 
+	interface Answer {
+		text: string;
+		job: string;
+		masking: MaskingSpec;
+		data: Pick<TextMaskResponse, 'result'>;
+	}
+
 	/** The most recent answer and its scope. */
-	let answer = $state<{ text: string; job: string; data: TextMaskResponse } | null>(null);
+	let answer = $state.raw<Answer | null>(null);
 	let running = $state(false);
 	let error = $state<string | null>(null);
 	let copiedCurrent = $state(false);
+	let opensRestore = $state(false);
+	/** A write under way, so copying and then restoring create one entry. */
+	let writing: { answer: Answer; entryId: Promise<string> } | null = null;
 
 	const job = $derived(start.masking.asRequest());
 	const jobKey = $derived(JSON.stringify(job));
@@ -47,8 +62,10 @@
 	);
 	const segments = $derived(answer ? outputSegments(answer.data.result, answer.text) : []);
 	const title = $derived(outputTitle(start.masking.method, answer?.data.result));
-	const backTarget = $derived(
-		start.copied ? resolve('/(app)/entry/[id]/restore', { id: start.copied }) : null
+	/** Something in the output can be translated back through the table. */
+	const restorable = $derived(
+		!empty &&
+			(answer?.data.result.applied_findings ?? []).some((place) => place.reversibility === 'vault')
 	);
 
 	$effect(() => {
@@ -73,7 +90,7 @@
 					{ text, masking, review: { unresolved: 'mask' } },
 					control.signal
 				);
-				answer = { text, job: key, data };
+				answer = { text, job: key, masking, data };
 				error = null;
 			} catch (cause) {
 				if (control.signal.aborted) return;
@@ -104,24 +121,55 @@
 		}
 	}
 
-	async function copy(): Promise<void> {
+	/** Write the codes to the table and create the entry; the window shows the result. */
+	async function commit(shown: Answer): Promise<TextCommitResponse> {
 		const connection = sidecarGate.connection;
-		if (!connection || !sidecarGate.mayExport || !current) return;
-		const text = start.text;
-		const masking = job;
+		if (!connection || !sidecarGate.mayExport) throw new Error('not ready');
+		const { text, job, masking } = shown;
+		const fresh = await commitText(connection, {
+			text,
+			masking,
+			review: { unresolved: 'mask' }
+		});
+		// Someone may have typed on in the meantime; their output stays.
+		if (answer?.text === text && answer.job === job) {
+			answer = { ...shown, data: { result: fresh.result } };
+		}
+		start.committed = { entryId: fresh.entry.id, text, job };
+		history.upsert(fresh.entry);
+		return fresh;
+	}
+
+	/** The entry with the codes of this output, written now if it does not exist yet. */
+	async function entryOf(shown: Answer): Promise<string> {
+		const last = start.committed;
+		if (
+			last?.text === shown.text &&
+			last.job === shown.job &&
+			history.entries.some((entry) => entry.id === last.entryId)
+		) {
+			return last.entryId;
+		}
+		if (writing?.answer.text === shown.text && writing.answer.job === shown.job) {
+			return writing.entryId;
+		}
+		const own = { answer: shown, entryId: commit(shown).then((fresh) => fresh.entry.id) };
+		writing = own;
+		try {
+			return await own.entryId;
+		} finally {
+			if (writing === own) writing = null;
+		}
+	}
+
+	async function copy(): Promise<void> {
+		if (!answer || !current || !sidecarGate.mayExport) return;
 		copiedCurrent = true;
 		try {
-			const result = await commitText(connection, {
-				text,
-				masking,
-				review: { unresolved: 'mask' }
-			});
-			if (answer) answer = { ...answer, data: { ...answer.data, result: result.result } };
-			start.copied = result.entry.id;
-			void history.update();
+			const { result } = await commit(answer);
 			try {
-				await writeClipboard(result.result.text, 'masked');
-				toast(t('text.copied'));
+				await writeClipboard(result.text, 'masked');
+				toast(t('text.copied', { count: outputCount(result, t) }));
 			} catch {
 				toast(t('text.clipboard.error'));
 			}
@@ -129,6 +177,29 @@
 			toast(t('text.copy.error'));
 		} finally {
 			copiedCurrent = false;
+		}
+	}
+
+	/** Copied with the keyboard or the context menu: the codes have to be in the table too. */
+	async function copiedByHand(): Promise<void> {
+		if (!answer || !restorable) return;
+		try {
+			await entryOf(answer);
+		} catch {
+			toast.error(t('text.codes.error'));
+		}
+	}
+
+	async function restore(): Promise<void> {
+		if (opensRestore) return;
+		opensRestore = true;
+		try {
+			const id = restorable && answer ? await entryOf(answer) : start.committed?.entryId;
+			if (id) await goto(resolve('/(app)/entry/[id]/restore', { id }));
+		} catch {
+			toast.error(t('text.restore.error'));
+		} finally {
+			opensRestore = false;
 		}
 	}
 </script>
@@ -153,7 +224,7 @@
 			eingebettet
 			spellcheck={false}
 			placeholder={t('text.input.placeholder')}
-			class="min-h-60 flex-1 short:min-h-54"
+			class="min-h-[max(15rem,calc(100dvh-36rem))] flex-1 short:min-h-54"
 		/>
 	</div>
 
@@ -173,9 +244,10 @@
 			</span>
 		</div>
 		<div
-			class="h-47 overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink short:h-41"
+			class="h-[max(10rem,calc(100dvh-41rem))] overflow-auto px-5 py-4.5 font-doc text-doc leading-[1.6] text-doc-ink short:h-34"
 			aria-live="polite"
 			aria-busy={running}
+			oncopy={() => void copiedByHand()}
 		>
 			{#if empty}
 				<p class="font-sans text-body text-subtle">{t('text.empty')}</p>
@@ -187,15 +259,22 @@
 				<p class="font-sans text-body text-amber-ink-2">{t(GATE_TEXT[notice.position].lock)}</p>
 			{/if}
 		</div>
-		<div
-			class="flex flex-wrap items-center justify-between gap-2.5 border-t border-line-soft px-4 py-2.5"
-		>
-			<span class="text-label text-muted">
+		<!-- Two rows from the start: the card must not grow when the count and the second button appear. -->
+		<div class="flex flex-col gap-2 border-t border-line-soft px-4 py-2.5">
+			<span class="min-h-[1lh] text-label text-muted">
 				{answer && !empty ? outputCount(answer.data.result, t) : ''}
 			</span>
-			<div class="flex gap-2">
-				{#if start.masking.method === 'reversible' && backTarget}
-					<Button href={backTarget} variant="secondary" size="sm">{t('text.restore')}</Button>
+			<div class="flex flex-wrap justify-end gap-2">
+				{#if start.masking.method === 'reversible' && (restorable || start.committed)}
+					<Button
+						variant="secondary"
+						size="sm"
+						busy={opensRestore}
+						disabled={restorable && (!current || running)}
+						onclick={restore}
+					>
+						{t('text.restore')}
+					</Button>
 				{/if}
 				<Button
 					variant="primary"

@@ -39,6 +39,8 @@ _STORY_ATTRIBUTES = (
 #: one of the others, and the others in them.
 _AROUND_TEXT: Final = ("hyperlink", "smartTag", "customXml", "fldSimple", "dir", "bdo")
 _ABOUT_THEMSELVES: Final = frozenset({"smartTagPr", "customXmlPr", "fldData"})
+#: What holds the picture in a drawing, and in a shape of older versions of Word.
+_PICTURES: Final = frozenset({"blip", "imagedata"})
 #: The letters of these fonts are pictures, such as a box to tick.
 _PICTURE_FONT: Final = re.compile(r"symbol|ding|marlett|mt extra", re.IGNORECASE)
 
@@ -393,6 +395,25 @@ def docx_has_revision_markup(document: Any) -> bool:
     return False
 
 
+def docx_picture_count(document: Any) -> int:
+    """How many pictures the paragraphs, headers and footers show.
+
+    The saved copy leaves them out (``docx_hidden.py``): nobody checked what they show.
+    """
+
+    from docx.oxml.ns import qn
+
+    fallback = f"{{{_COMPATIBILITY}}}Fallback"
+    parts = {document.part, *(item.part for _name, item in docx_story_containers(document))}
+    return sum(
+        # The fallback is the same picture once more, for older programs.
+        next(shape.iterancestors(fallback), None) is None
+        and any(_name(element) in _PICTURES for element in shape.iter("*"))
+        for part in parts
+        for shape in part.element.iter(qn("w:drawing"), qn("w:pict"))
+    )
+
+
 #: Notes that Word creates in every ``footnotes.xml``/``endnotes.xml``: the
 #: separator lines above the notes. They carry no text from the document.
 _SEPARATOR_NOTE_TYPES = frozenset({"separator", "continuationSeparator", "continuationNotice"})
@@ -441,6 +462,7 @@ __all__ = [
     "docx_has_notes",
     "docx_has_revision_markup",
     "docx_paragraph_runs",
+    "docx_picture_count",
     "docx_paragraph_text",
     "docx_story_containers",
     "docx_units",

@@ -58,5 +58,16 @@
 				>
 			</span>
 		{/if}
+		{#if count.unsureNames > 0}
+			<span
+				class="inline-flex items-center gap-2 rounded-md border border-amber-line bg-amber-1 px-3 py-2 text-amber-ink"
+			>
+				<span aria-hidden="true" class="size-2 shrink-0 rounded-full bg-amber-strong"></span>
+				<span
+					><strong class="font-semibold">{t('restore.unsure', { n: count.unsureNames })}</strong>
+					– {t('restore.unsure.reason')}</span
+				>
+			</span>
+		{/if}
 	{/if}
 </div>

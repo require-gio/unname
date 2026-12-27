@@ -90,7 +90,7 @@ def with_line_positions(content: bytes) -> bytes:
     parts: list[bytes] = []
     line, leading = _START, 0.0
     saved: list[float] = []
-    for operands, operator in _instructions(content):
+    for operands, operator in instructions(content):
         if operator == b"q":
             saved.append(leading)
         elif operator == b"Q" and saved:
@@ -138,7 +138,7 @@ def without_marks(
 
     parts: list[bytes] = []
     marks: list[tuple[bool, bool]] = []
-    for operands, operator in _instructions(content):
+    for operands, operator in instructions(content):
         hidden = any(hides for hides, _kept in marks)
         if operator == b"Do" and operands and is_hidden(operands[-1]):
             continue
@@ -167,7 +167,7 @@ def has_marks(content: bytes) -> bool:
     return _MARK.search(content) is not None
 
 
-def _instructions(content: bytes) -> Iterator[tuple[list[bytes], bytes]]:
+def instructions(content: bytes) -> Iterator[tuple[list[bytes], bytes]]:
     operands: list[bytes] = []
     depth = position = 0
     while (match := _TOKEN.search(content, position)) is not None:
@@ -205,4 +205,11 @@ def _number(value: float) -> bytes:
     return f"{value:.6f}".rstrip("0").rstrip(".").encode()
 
 
-__all__ = ["has_marks", "in_points", "place_lines", "with_line_positions", "without_marks"]
+__all__ = [
+    "has_marks",
+    "in_points",
+    "instructions",
+    "place_lines",
+    "with_line_positions",
+    "without_marks",
+]

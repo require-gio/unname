@@ -479,3 +479,50 @@ def test_key_rotation_requires_explicit_confirmation(tmp_path: Path) -> None:
         assert vault.deanonymize_tokens(token).unknown == 1
     finally:
         vault.close()
+
+
+@pytest.mark.parametrize(
+    ("entity_type", "spellings"),
+    [
+        (
+            "IBAN_CODE",
+            ("AT61 1904 3002 3457 3201", "AT611904300234573201", "at61-1904-3002-34573201"),
+        ),
+        ("CREDIT_CARD", ("4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111")),
+        ("AT_UID", ("ATU 12345678", "ATU12345678")),
+        ("PHONE_NUMBER", ("+43 1 5131234", "0043 1 513 12 34", "+43 (0)1 / 513-12-34")),
+    ],
+)
+def test_the_spelling_of_a_number_does_not_change_its_code(
+    tmp_path: Path, entity_type: str, spellings: tuple[str, ...]
+) -> None:
+    vault = TokenVault(tmp_path / "state")
+    assert len({vault.token_for(entity_type, value, reversible=True) for value in spellings}) == 1
+    assert len({vault.surrogate_for(entity_type, value) for value in spellings}) == 1
+
+
+def test_gaps_matter_where_they_can_mean_something_else(tmp_path: Path) -> None:
+    vault = TokenVault(tmp_path / "state")
+    for entity_type, one, other in (
+        ("CASE_NUMBER", "1-23/4", "12-3/4"),
+        ("DE_KFZ", "B-AB 1", "BA-B 1"),
+        ("PHONE_NUMBER", "+43 1 5131234", "01 5131234"),
+    ):
+        first, second = (
+            vault.token_for(entity_type, value, reversible=False) for value in (one, other)
+        )
+        assert first != second
+
+
+@pytest.mark.parametrize("value", ["AT61 1904 3002 3457 3201", "AT611904300234573201"])
+def test_a_number_from_an_earlier_version_keeps_its_code(tmp_path: Path, value: str) -> None:
+    vault = TokenVault(tmp_path / "state")
+    stored = "at61 1904 3002 3457 3201"
+    code = vault._token("IBAN_CODE", stored)  # noqa: SLF001
+    vault.commit(
+        (PendingMapping(code, "IBAN_CODE", stored, stored.upper(), "DE00 1234 5678 9012 3456"),)
+    )
+    assert vault.prepare_token("IBAN_CODE", value).token == code
+    assert vault.surrogate_for("IBAN_CODE", value) == (code, "DE00 1234 5678 9012 3456")
+    pending = vault.prepare_surrogate("IBAN_CODE", value)
+    assert vault.commit((pending,)) == 1

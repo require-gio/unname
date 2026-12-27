@@ -38,7 +38,6 @@ from .extraction import (
     ExtractionError,
     OcrUnavailableError,
     TextSegment,
-    UnsupportedDocumentError,
 )
 from .processing import ProcessingRequest, ProcessingResult
 from .qos import QosClass, set_thread_qos, user_initiated
@@ -189,8 +188,8 @@ class JobRecord:
     #: (Board "Detection running").
     interim_counts: Counter[str] = field(default_factory=Counter, repr=False)
     #: UI-only error code (``unsupported``, ``empty``, ``ocr_unavailable``,
-    #: ``too_large``, ``extraction_failed``, ``analysis_failed``,
-    #: ``timeout``, ``cancelled``).
+    #: ``too_large``, ``analysis_failed``, ``timeout``, ``cancelled``, or the ``code``
+    #: of an ``ExtractionError``).
     error_code: str | None = None
     result: DetectionResult | None = None
     source_text: str | None = field(default=None, repr=False)
@@ -1441,15 +1440,9 @@ class _JobProgress:
 
 
 def _extraction_error_code(error: Exception) -> str:
-    if isinstance(error, UnsupportedDocumentError):
-        return "unsupported"
-    if isinstance(error, EmptyDocumentError):
-        return "empty"
     if isinstance(error, OcrUnavailableError):
         return "ocr_unavailable"
-    if isinstance(error, ExtractionError):
-        return "extraction_failed"
-    return "extraction_failed"
+    return error.code if isinstance(error, ExtractionError) else ExtractionError.code
 
 
 def _safe_error(error: Exception) -> str:

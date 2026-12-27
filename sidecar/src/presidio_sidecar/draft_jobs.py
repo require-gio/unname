@@ -85,7 +85,7 @@ def document_extractor(services: PhaseOneServices) -> Extractor:
 #: Only a change in these keys triggers a full re-detect; otherwise
 #: updates would unnecessarily force a “new detection” even when
 #: detection results stay the same.
-REDETECT_KEYS: Final = ("languages", "second_opinion", "ocr_engine", "ner")
+REDETECT_KEYS: Final = ("languages", "second_opinion", "ocr_engine", "ner", "vocabulary")
 REEXTRACT_KEYS: Final = frozenset({"languages", "ocr_engine"})
 
 
@@ -139,6 +139,8 @@ def pipeline_fingerprint(services: PhaseOneServices) -> dict[str, str]:
         fingerprint["second_opinion"] = (
             f"{opinion.fingerprint()}:{model.folder.name}" if opinion and model else "-"
         )
+    with suppress(Exception):
+        fingerprint["vocabulary"] = services.vocabulary().fingerprint()
     with suppress(Exception):
         status = services.nlp_status()
         fingerprint["ner"] = str(status.get("active") or status.get("selected") or "-")

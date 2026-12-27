@@ -359,7 +359,7 @@ test('Second opinion: on/off, policy, load model, reviewer workflow', async ({ c
 	const policy = settings.getByRole('radiogroup', {
 		name: 'Wie viel die KI selbst entscheidet'
 	});
-	await expect(policy.getByRole('radio', { name: /^Nur maskieren/ })).toBeChecked();
+	await expect(policy.getByRole('radio', { name: /^Vor allem maskieren/ })).toBeChecked();
 	await policy.getByRole('radio', { name: /Maskieren und stehen lassen/ }).click();
 	await expect.poll(puts).toContainEqual({ second_opinion: { policy: 'protect_and_keep' } });
 	await policy.getByRole('radio', { name: /Nichts – nur Vorschläge/ }).click();

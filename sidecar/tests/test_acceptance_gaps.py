@@ -24,8 +24,10 @@ from presidio_sidecar.deterministic_recognizers import (
     ApiKeyRecognizer,
     AtCompanyRegisterRecognizer,
     AtSocialSecurityRecognizer,
+    AtTaxNumberRecognizer,
     AtUidRecognizer,
     BicRecognizer,
+    BirthDateRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
     SecretRecognizer,
@@ -246,6 +248,20 @@ CUSTOM_RECOGNIZER_CASES: tuple[
         "234-56-7812",
         "SSN: X234-56-7812",
         "SSN: 234-56-7812X",
+    ),
+    (
+        AtTaxNumberRecognizer(),
+        "Steuernummer: 12 345/6789",
+        "12 345/6789",
+        "Steuernummer: X12 345/6789",
+        "Steuernummer: 12 345/6789X",
+    ),
+    (
+        BirthDateRecognizer({"mai": 5}),
+        "Geburtsdatum: 12.05.1980",
+        "12.05.1980",
+        "Geburtsdatum: X12.05.1980",
+        "Geburtsdatum: 12.05.1980X",
     ),
 )
 

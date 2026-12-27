@@ -38,7 +38,9 @@ function makeResult(text: string, places: AppliedFindingOut[], part: Partial<App
 			anonymous_blockers: ['not_requested'],
 			protection_level: 2,
 			kept_here_count: 0,
-			masked_without_decision: 0
+			masked_without_decision: 0,
+			open_pictures: 0,
+			removed_pictures: 0
 		},
 		applied_findings: places,
 		applied_by_category: {},
@@ -123,7 +125,7 @@ describe('Title and count', () => {
 		expect(outputCount(result, t)).toBe('Eine Stelle maskiert, keine Fragen');
 		result.labels.masked_without_decision = 2;
 		expect(outputCount(result, t)).toBe(
-			'Eine Stelle maskiert, 2 unsichere Stellen vorsichtshalber maskiert'
+			'Eine Stelle maskiert. 2 unsichere Stellen vorsichtshalber maskiert'
 		);
 	});
 });

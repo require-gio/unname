@@ -9,7 +9,7 @@
 	import DropZone from '#lib/ui/DropZone.svelte';
 	import { coachmark } from '#lib/ui/coachmark.svelte.js';
 	import Segmented from '#lib/ui/Segmented.svelte';
-	import { ablehnungsText } from '#lib/inputs/rejection.js';
+	import { rejectionText } from '#lib/inputs/rejection.js';
 	import { samePreset } from '#lib/masking/rules.js';
 	import { GATE_TEXT, gateNotice } from '#lib/sidecar/gate-notice.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
@@ -51,8 +51,8 @@
 	const busy = $derived(
 		dropzone.busy
 			? t('dropzone.accept')
-			: dropzone.queued
-				? t('dropzone.queued', { n: dropzone.queued.names.length })
+			: dropzone.queued.length > 0
+				? t('dropzone.queued', { n: dropzone.queued.flatMap((item) => item.names).length })
 				: undefined
 	);
 
@@ -120,7 +120,7 @@
 						{#each dropzone.message.rejected as file, index (index)}
 							<li>
 								<span class="block font-medium text-ink">{file.name}</span>
-								{t(ablehnungsText(file.code))}
+								{rejectionText(file.code, t)}
 							</li>
 						{/each}
 					</ul>

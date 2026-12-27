@@ -576,9 +576,24 @@ def _with_charts(workbook: Workbook, sheet: Worksheet) -> None:
     sheet.add_image(Picture(picture), "E9")
 
 
+def test_the_copy_leaves_out_charts_and_pictures_and_says_so(tmp_path: Path) -> None:
+    source = _workbook(tmp_path / "source.xlsx", _with_charts)
+    extracted = _extract(source)
+    # A chart and a picture on the sheet, and a chart on a sheet of its own.
+    assert extracted.removed_pictures == 3
+    grid = build_grid("job", extracted, source)
+    assert grid is not None and [sheet["name"] for sheet in grid.layout["sheets"]] == ["Liste"]
+    saved = _export(source)
+    assert SECRET not in _all_xml(saved)
+    with zipfile.ZipFile(saved) as archive:
+        assert not re.search("chart|media|drawing", " ".join(archive.namelist()))
+    workbook = load_workbook(saved)
+    assert workbook.sheetnames == ["Liste"] and workbook.active["A2"].value == CODE
+
+
 def test_charts_and_pictures_in_other_folders_do_not_stay(tmp_path: Path) -> None:
     def move(name: str, data: bytes) -> tuple[str, bytes]:
-        # The import refuses such a file if it has the usual folders.
+        # Not every program uses the usual folders.
         for usual, other in (("xl/charts/", "xl/graphs/"), ("xl/media/", "xl/files/")):
             name, data = name.replace(usual, other), data.replace(usual.encode(), other.encode())
         return name, data

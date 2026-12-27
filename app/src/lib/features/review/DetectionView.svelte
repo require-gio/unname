@@ -6,7 +6,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import FileRow from '#lib/ui/FileRow.svelte';
 	import StatGrid from '#lib/ui/StatGrid.svelte';
-	import { ablehnungsText, missingOcr } from '#lib/inputs/rejection.js';
+	import { canRetry, missingOcr, rejectionText, rejectionTip } from '#lib/inputs/rejection.js';
 	import {
 		previousFound,
 		fileMeta,
@@ -39,6 +39,8 @@
 		!running && files.length > 0 && files.every((file) => file.status !== 'review')
 	);
 	const inputs = $derived(view.inputs);
+	// The entry remembers them; the import itself only knows them until the next start.
+	const rejected = $derived(entry?.rejected?.length ? entry.rejected : (inputs?.rejected ?? []));
 	let breaks = $state(false);
 
 	const lines = $derived(
@@ -51,6 +53,8 @@
 				id: file.id,
 				name: file.name,
 				fileStatus: file.status,
+				retry: canRetry(status?.error_code ?? file.error_code),
+				tip: file.status === 'failed' ? rejectionTip(file.error_code) : undefined,
 				meta: fileMeta(
 					file,
 					status ?? {
@@ -96,7 +100,7 @@
 		missingOcr([
 			...files.map((file) => file.error_code),
 			...(progress?.files.map((file) => file.error_code) ?? []),
-			...(inputs?.rejected.map((file) => file.code) ?? [])
+			...rejected.map((file) => file.code)
 		])
 	);
 	const values = $derived(previousFound(progress?.totals, t));
@@ -184,15 +188,26 @@
 					{/snippet}
 					{#snippet right()}
 						{#if file.fileStatus === 'failed' || file.fileStatus === 'cancelled'}
+							{#if file.tip}<p class="text-label text-muted">{t(file.tip)}</p>{/if}
 							<div class="flex flex-wrap gap-2 pt-1">
+								{#if file.retry}
+									<Button
+										variant="secondary"
+										size="sm"
+										busy={view.pendingFiles.has(file.id)}
+										disabled={!sidecarGate.mayUpload}
+										onclick={() => retryFile(file.id)}
+									>
+										{t('review.file.retry')}
+									</Button>
+								{/if}
 								<Button
-									variant="secondary"
+									variant="ghost"
 									size="sm"
 									busy={view.pendingFiles.has(file.id)}
-									disabled={!sidecarGate.mayUpload}
-									onclick={() => retryFile(file.id)}
+									onclick={() => removeFile(file.id)}
 								>
-									{t('review.file.retry')}
+									{t('review.file.remove')}
 								</Button>
 							</div>
 						{:else if file.fileStatus === 'unavailable'}
@@ -223,22 +238,22 @@
 			{/each}
 		</ul>
 
-		{#if inputs && (inputs.rejected.length > 0 || inputs.skipped > 0 || inputs.shortened)}
+		{#if rejected.length > 0 || inputs?.skipped || inputs?.shortened}
 			<section aria-labelledby="entry-rejected" class="flex flex-col gap-2">
 				<h2 id="entry-rejected" class="text-title font-semibold">{t('entry.rejected')}</h2>
-				{#if inputs.rejected.length > 0}
+				{#if rejected.length > 0}
 					<ul class="flex flex-col">
-						{#each inputs.rejected as file, index (index)}
-							<FileRow name={file.name} status="error" statusText={t(ablehnungsText(file.code))} />
+						{#each rejected as file, index (index)}
+							<FileRow name={file.name} status="error" statusText={rejectionText(file.code, t)} />
 						{/each}
 					</ul>
 				{/if}
-				{#if inputs.skipped > 0}
+				{#if inputs?.skipped}
 					<p class="text-label text-muted">
 						{t('dropzone.skipped', { n: inputs.skipped })}
 					</p>
 				{/if}
-				{#if inputs.shortened}
+				{#if inputs?.shortened}
 					<p class="text-label text-muted">{t('dropzone.shortened', { max: 200 })}</p>
 				{/if}
 			</section>

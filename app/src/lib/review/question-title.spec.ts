@@ -13,6 +13,7 @@ describe('frageTitel', () => {
 
 	it('follows the category otherwise', () => {
 		expect(questionTitle(de, 'uncertain', 'DATE_TIME', 'dates')).toBe('Datum prüfen');
+		expect(questionTitle(de, 'uncertain', 'BIRTH_DATE', 'names')).toBe('Geburtsdatum prüfen');
 		expect(questionTitle(de, 'uncertain', 'DE_TAX_NUMBER', 'finance_ids')).toBe(
 			'Kennnummer prüfen'
 		);

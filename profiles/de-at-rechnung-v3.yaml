@@ -39,6 +39,7 @@ entities:
     - DE_HANDELSREGISTER
   custom:
     - AT_UID
+    - AT_TAX_NUMBER
     - AT_FIRMENBUCH
     - DE_VAT_ID
     - BIC

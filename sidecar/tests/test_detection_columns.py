@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from datetime import datetime
 from io import BytesIO
 
 import fitz
@@ -11,12 +13,17 @@ from docx import Document
 from openpyxl import Workbook
 
 from presidio_sidecar.analysis import PlainTextAnalyzer
-from presidio_sidecar.detection import DetectionPipeline, Finding
+from presidio_sidecar.base_profile import base_profile
+from presidio_sidecar.detection import DetectionPipeline, Finding, FindingSource
 from presidio_sidecar.detection.columns import column_findings
 from presidio_sidecar.deterministic_recognizers import (
+    AtTaxNumberRecognizer,
     BicRecognizer,
+    BirthDateRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
+    RegionalPhoneRecognizer,
+    StreetAddressRecognizer,
     create_deterministic_recognizers,
 )
 from presidio_sidecar.extraction import ExtractedDocument, extract_bytes
@@ -25,6 +32,10 @@ FIELDS = (
     CustomerNumberRecognizer().column_field(),
     BicRecognizer().column_field(),
     CaseNumberRecognizer().column_field(),
+    AtTaxNumberRecognizer().column_field(),
+    BirthDateRecognizer({"mai": 5}).column_field(),
+    RegionalPhoneRecognizer(supported_language="de").column_field(),
+    StreetAddressRecognizer().column_field(),
 )
 
 
@@ -321,3 +332,117 @@ def test_value_after_a_line_break_stays_without_a_column_value() -> None:
     document = _pdf([(57, 200, "Kundennummer"), (250, 200, "40718265")])
 
     assert _analyzed(document) == [("CUSTOMER_NUMBER", "40718265")]
+
+
+def test_austrian_tax_number_below_its_label() -> None:
+    document = _pdf(
+        [
+            (57, 200, "Steuernummer"),
+            (300, 200, "Zeichen"),
+            (57, 213, "12 345/6789"),
+            (300, 213, "WE"),
+        ]
+    )
+    assert _found(document) == [("AT_TAX_NUMBER", "12 345/6789")]
+
+
+def test_birth_dates_below_a_column_heading() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    for row in (
+        ("Name", "Geburtsdatum", "Eintritt"),
+        ("Maria Muster", datetime(1984, 5, 12), datetime(2020, 3, 1)),
+        ("Max Muster", "3. Mai 1990", "01.04.2021"),
+    ):
+        sheet.append(row)
+    output = BytesIO()
+    workbook.save(output)
+    document = extract_bytes(output.getvalue(), filename="personal.xlsx", ocr="never")
+    assert _found(document) == [
+        ("BIRTH_DATE", "1984-05-12T00:00:00"),
+        ("BIRTH_DATE", "3. Mai 1990"),
+    ]
+
+
+def test_a_form_asks_for_the_parts_of_an_address_one_by_one() -> None:
+    document = _pdf(
+        [
+            (50, 100, "Ausgeübter Beruf"),
+            (400, 100, "Geburtsdatum"),
+            (50, 114, "Datenpflege"),
+            (400, 114, "0 1.0.5.1997"),
+            (50, 160, "Straße"),
+            (50, 174, "Beispielstraße"),
+            (50, 200, "Hausnummer"),
+            (150, 200, "Hausnummerzusatz"),
+            (50, 214, "8"),
+            (50, 260, "Vorwahl national"),
+            (250, 260, "Rufnummer"),
+            (50, 274, "0157"),
+            (250, 274, "5550 1234"),
+        ]
+    )
+    assert _found(document) == [
+        ("BIRTH_DATE", "0 1.0.5.1997"),
+        ("PHONE_NUMBER", "5550 1234"),
+        ("STREET_ADDRESS", "Beispielstraße"),
+    ]
+
+
+def test_an_empty_form_has_no_values() -> None:
+    document = _pdf(
+        [
+            (50, 100, "Straße"),
+            (400, 100, "Rufnummer"),
+            (50, 114, "Hausnummer"),
+            (150, 114, "Platz"),
+            (400, 114, "01.02.2026"),
+        ]
+    )
+    assert _found(document) == []
+
+
+def test_a_birth_date_is_recognized_again_without_its_label() -> None:
+    text = "Geburtsdatum: 12.05.1984\nRechnung vom 01.02.2026\nPatient 12.05.1984 erschienen"
+    result = PlainTextAnalyzer(
+        _NoMasterData(),  # type: ignore[arg-type]
+        deterministic_recognizers=create_deterministic_recognizers(),
+        semantic_pipeline=DetectionPipeline(ner=_NoNer()),
+    ).analyze(text, progress=lambda _phase: None)
+    found = [(f.entity_type, text[f.start : f.end]) for f in result.confirmed]
+    assert found == [
+        ("BIRTH_DATE", "12.05.1984"),
+        ("DATE_TIME", "01.02.2026"),
+        ("BIRTH_DATE", "12.05.1984"),
+    ]
+
+
+def test_default_sheet_names_are_no_findings() -> None:
+    workbook = Workbook()
+    for title in ("Sheet1", "Tabelle2", "Meier"):
+        workbook.create_sheet(title).append(["Sheet", "Meier"])
+    output = BytesIO()
+    workbook.save(output)
+    document = extract_bytes(output.getvalue(), filename="liste.xlsx")
+
+    class CapitalizedNer:
+        def detect(self, text: str) -> tuple[Finding, ...]:
+            return tuple(
+                Finding("PERSON", match.start(), match.end(), 0.9, FindingSource.NER)
+                for match in re.finditer(r"Sheet\b|Meier", text)
+            )
+
+    analyzer = PlainTextAnalyzer(
+        _NoMasterData(),  # type: ignore[arg-type]
+        semantic_pipeline=DetectionPipeline(ner=CapitalizedNer()),
+    )
+    result = analyzer.analyze_for_profile(
+        document.text,
+        base_profile(),
+        progress=lambda _phase: None,
+        layout=document.segments,
+    )
+    names = [document.text[item.start : item.end] for item in result.confirmed]
+    # The names in the cells stay, and so does a sheet that is named after a person.
+    assert (names.count("Meier"), names.count("Sheet")) == (4, 3)
+    assert not any(document.text[item.start : item.end] == "Sheet" for item in result.suspicious)

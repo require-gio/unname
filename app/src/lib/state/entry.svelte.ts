@@ -14,6 +14,7 @@ import {
 	openQuestions,
 	addLaterOccurrence,
 	undo,
+	withoutAiReleases,
 	type Action,
 	type Section,
 	type Question,
@@ -99,6 +100,20 @@ interface Job {
 	connection: SidecarConnection;
 	request: ApplyRequest;
 	key: string;
+}
+
+interface Change {
+	file: File;
+	findings: FindingsResponse | null;
+	before: ReviewState;
+	after: ReviewState;
+}
+
+const MAX_STEPS = 100;
+
+/** After a new detection the old places no longer fit the text. */
+function isLast({ file, findings, after }: Change): boolean {
+	return file.findings === findings && file.status === after;
 }
 
 export class File {
@@ -215,6 +230,10 @@ class EntryViewModel {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#open = 0;
 	#generation = 0;
+	/** Changes to take back, one step per action; an action can touch several files. */
+	#steps: Change[][] = [];
+	#step: Change[] = [];
+	#grouped = false;
 	/** The previous request was still pending; the completion will be reported later. */
 	#lief = false;
 	#viewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -244,6 +263,8 @@ class EntryViewModel {
 				this.redetectFiles = [];
 				this.#redetectFor = null;
 			}
+			// The settings can have changed while no view of the entry was open.
+			if (this.#open === 0) this.#redetectFor = null;
 			this.#open += 1;
 			clearTimeout(this.#timer);
 			void this.#takt();
@@ -429,15 +450,22 @@ class EntryViewModel {
 			});
 	}
 
+	/** The settings were open: ask again whether the detection still matches them. */
+	checkSettings(): void {
+		const connection = sidecarGate.connection;
+		this.#redetectFor = null;
+		if (connection && this.entry) this.#redetectReview(connection, this.entry, this.#generation);
+	}
+
 	/** "Redetect": from saved state, without original. */
-	async redetect(): Promise<void> {
+	async redetect(fileIds = this.redetectFiles.map((file) => file.file_id)): Promise<void> {
 		const id = this.id;
 		const connection = sidecarGate.connection;
 		if (!id || !connection || this.detectsAgain) return;
 		this.detectsAgain = true;
 		try {
 			const answer = await redetectEntry(connection, id, {
-				file_ids: this.redetectFiles.map((file) => file.file_id)
+				file_ids: fileIds
 			});
 			if (this.id !== id) return;
 			const fresh = new Map((answer.entry.files ?? []).map((file) => [file.id, file]));
@@ -592,9 +620,14 @@ class EntryViewModel {
 	categoryActive = (category: string): boolean =>
 		this.masking.categories.has(category as CategoryId);
 
+	/** The review state as it applies under the current masking. */
+	statusOf(file: File): ReviewState {
+		return this.masking.asRequest().anonymize ? withoutAiReleases(file.status) : file.status;
+	}
+
 	questionsBy(file: File): Question[] {
 		if (!file.findings) return [];
-		return questions(file.findings.findings, file.status, this.categoryActive);
+		return questions(file.findings.findings, this.statusOf(file), this.categoryActive);
 	}
 
 	openBy(file: File): number {
@@ -603,7 +636,7 @@ class EntryViewModel {
 
 	/** The request currently applicable to the file. */
 	job(file: File): { request: ApplyRequest; key: string } {
-		const request = { masking: this.masking.asRequest(), review: asReview(file.status) };
+		const request = { masking: this.masking.asRequest(), review: asReview(this.statusOf(file)) };
 		return { request, key: JSON.stringify(request) };
 	}
 
@@ -622,8 +655,35 @@ class EntryViewModel {
 	}
 
 	#changed(file: File, status: ReviewState): void {
+		this.#step.push({ file, findings: file.findings, before: file.status, after: status });
+		if (!this.#grouped) this.#closeStep();
 		file.status = status;
 		this.apply(file);
+	}
+
+	#closeStep(): void {
+		if (this.#step.length === 0) return;
+		this.#steps.push(this.#step);
+		if (this.#steps.length > MAX_STEPS) this.#steps.shift();
+		this.#step = [];
+	}
+
+	/**
+	 * Take back the last change that touched `file`, in all files it touched. A file that
+	 * was changed again since then keeps its later state.
+	 */
+	undoLast(file: File): boolean {
+		const index = this.#steps.findLastIndex((step) =>
+			step.some((change) => change.file === file && isLast(change))
+		);
+		if (index < 0) return false;
+		const [step] = this.#steps.splice(index, 1);
+		for (const change of step) {
+			if (!isLast(change)) continue;
+			change.file.status = change.before;
+			this.apply(change.file);
+		}
+		return true;
 	}
 
 	/* -- decisions ---------------------------------------------------- */
@@ -656,7 +716,11 @@ class EntryViewModel {
 	decideAll(file: File, decisions: readonly (readonly [string, Action])[], by: Origin): () => void {
 		const before = file.status;
 		let status = before;
-		for (const [id, action] of decisions) status = decide(status, id, action, by);
+		for (const [id, action] of decisions) {
+			// Taking over all suggestions is the user's decision, not a release by the AI.
+			const own = action === 'reject' && this.masking.asRequest().anonymize;
+			status = decide(status, id, action, own ? 'user' : by);
+		}
 		this.#changed(file, status);
 		return () => this.#changed(file, before);
 	}
@@ -673,12 +737,12 @@ class EntryViewModel {
 	): AddendumResult {
 		const findings = file.findings?.findings;
 		if (!findings) return { ok: false, reason: 'addendum.unknown' };
-		const touched = touchedMatch(file.status, findings, section);
+		const touched = touchedMatch(this.statusOf(file), findings, section);
 		if (touched.hand.length > 0) return { ok: false, reason: 'addendum.overlaps' };
 		if (touched.findings.length > 1) return { ok: false, reason: 'addendum.several' };
 		if (touched.findings.length === 1) {
 			const target = touched.findings[0];
-			const result = correctBoundary(file.status, findings, target.id, {
+			const result = correctBoundary(this.statusOf(file), findings, target.id, {
 				start: Math.min(section.start, target.start),
 				end: Math.max(section.end, target.end)
 			});
@@ -687,7 +751,7 @@ class EntryViewModel {
 			return { ok: true, fresh: 1, files: 1 };
 		}
 		if (!occurrence) {
-			const result = addLater(file.status, findings, { ...section, type });
+			const result = addLater(this.statusOf(file), findings, { ...section, type });
 			if (!result.ok) return result;
 			this.#changed(file, result.status);
 			return { ok: true, fresh: 1, files: 1 };
@@ -708,6 +772,7 @@ class EntryViewModel {
 	): AddendumResult {
 		let fresh = 0;
 		let betroffen = 0;
+		this.#grouped = true;
 		for (const kandidat of this.files) {
 			const own = kandidat.findings?.findings;
 			if (!own) continue;
@@ -717,12 +782,14 @@ class EntryViewModel {
 			if (marking?.file === kandidat && !sections.some((b) => b.start === marking.section.start)) {
 				sections.unshift(marking.section);
 			}
-			const result = addLaterOccurrence(kandidat.status, own, type, sections);
+			const result = addLaterOccurrence(this.statusOf(kandidat), own, type, sections);
 			if (result.fresh === 0) continue;
 			fresh += result.fresh;
 			betroffen += 1;
 			this.#changed(kandidat, result.status);
 		}
+		this.#grouped = false;
+		this.#closeStep();
 		return { ok: true, fresh, files: betroffen };
 	}
 
@@ -730,7 +797,7 @@ class EntryViewModel {
 	shortenPlace(file: File, findingId: string, section: Section): AddendumResult {
 		const findings = file.findings?.findings;
 		if (!findings) return { ok: false, reason: 'addendum.unknown' };
-		const result = correctBoundary(file.status, findings, findingId, section);
+		const result = correctBoundary(this.statusOf(file), findings, findingId, section);
 		if (!result.ok) return result;
 		this.#changed(file, result.status);
 		return { ok: true, fresh: 1, files: 1 };
@@ -746,9 +813,9 @@ class EntryViewModel {
 	/* -- entry ----------------------------------------------------------- */
 
 	/** "+" – submit additional files via the shell into the same entry. */
-	async addFiles(title: string): Promise<SubmitResult | null> {
+	async addFiles(title: string, filter: string): Promise<SubmitResult | null> {
 		if (!this.id || !sidecarGate.mayUpload) return null;
-		const selection = await selectFiles(false, title);
+		const selection = await selectFiles(false, title, filter);
 		if (!selection) return null;
 		return this.submit(selection);
 	}
@@ -858,7 +925,7 @@ class EntryViewModel {
 					masking,
 					files: files
 						.filter((file) => file.findings !== null)
-						.map((file) => ({ file_id: file.id, review: asReview(file.status) })),
+						.map((file) => ({ file_id: file.id, review: asReview(this.statusOf(file)) })),
 					// Save authorises permanent changes in the new copy. The original stays intact.
 					confirm_irreversible: masking.method === 'irreversible' || hasRedactions
 				},

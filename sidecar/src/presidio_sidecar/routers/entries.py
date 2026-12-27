@@ -34,6 +34,7 @@ from ..api_models import (
     RedetectResponse,
     RedetectStatusResponse,
     ReplaceFileResponse,
+    ReportRejectedRequest,
     RetryFileResponse,
     SaveEntryRequest,
     SaveEntryResponse,
@@ -201,6 +202,13 @@ def build_router(services: PhaseOneServices) -> APIRouter:
         body = parse_model(EntryView, await read_json_object(request, max_bytes=4096))
         return (await call(workflow.put_view, services, entry_id, body)).model_dump(mode="json")
 
+    @router.get("/entries/{entry_id}/text")
+    async def get_text(entry_id: str) -> Any:
+        """Original and masked version of a copied text; ``null`` if none is stored."""
+
+        copy = await call(workflow.copied_text, services, entry_id)
+        return copy.model_dump(mode="json") if copy is not None else None
+
     @router.delete("/entries/{entry_id}", status_code=HTTP_204_NO_CONTENT)
     async def delete_entry(entry_id: str) -> Response:
         """Delete entry together with jobs, saved originals and intermediate data."""
@@ -231,6 +239,13 @@ def build_router(services: PhaseOneServices) -> APIRouter:
             )
 
         return (await call(run)).model_dump(mode="json")
+
+    @router.post("/entries/{entry_id}/rejected")
+    async def report_rejected(entry_id: str, request: Request) -> Any:
+        body = await read_json_object(request, max_bytes=1024 * 1024)
+        payload = parse_model(ReportRejectedRequest, body)
+        entry = await call(workflow.report_rejected, services, entry_id, payload.rejected)
+        return entry.model_dump(mode="json")
 
     @router.get("/entries/{entry_id}/progress")
     async def entry_progress(entry_id: str) -> Any:

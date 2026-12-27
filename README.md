@@ -53,7 +53,7 @@ Each save gets its own folder, for example `Exports/unname 2026-03-09/16-23-40`.
 
 ## Local processing and privacy
 
-unname runs PII detection, OCR and masking on your computer. It keeps encrypted copies of imported files in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate encrypted translation table in place.
+unname runs PII detection, OCR and masking on your computer. It keeps encrypted copies of imported files and copied texts in **History** so you can resume your work. You can change how long it keeps them in **Settings**. Deleting a history entry leaves your exported files and the separate encrypted translation table in place.
 
 If you save to a synced folder, your cloud service may upload the copy. You decide what to send to anyone else, including an AI service.
 

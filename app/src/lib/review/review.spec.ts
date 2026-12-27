@@ -33,8 +33,11 @@ import {
 	addLater,
 	nextOpen,
 	openQuestions,
+	sameValues,
+	similarQuestions,
 	addLaterOccurrence,
 	undo,
+	withoutAiReleases,
 	type ReviewState
 } from './state.js';
 import { ApplyQueue } from './queue.js';
@@ -320,6 +323,16 @@ describe('Second opinion', () => {
 		);
 		expect(umgekehrt.decisions).toEqual({ f_wachtel: { action: 'reject', by: 'user' } });
 		expect(fromSaved(null, FINDINGS, TEXT)).toBe(EMPTY_STATE);
+	});
+
+	it('asks again about what the AI would keep under absolute anonymisation', () => {
+		let status = decide(EMPTY_STATE, 'f_wachtel', 'accept', 'ai-suggestion');
+		expect(withoutAiReleases(status)).toBe(status);
+		status = decide(status, 'f_muster', 'reject', 'ai-suggestion');
+		status = decide(status, 'f_hofer', 'reject');
+		expect(Object.keys(withoutAiReleases(status).decisions)).toEqual(['f_wachtel', 'f_hofer']);
+		// The decision comes back with another masking.
+		expect(Object.keys(status.decisions)).toContain('f_muster');
 	});
 
 	it('reads suggestion, safety and rationale from assessment', () => {
@@ -662,9 +675,16 @@ describe('Menu at a single location', () => {
 			title: 'Name (3 Stellen)',
 			entries: [
 				{ label: 'Nur hier behalten', action: 'onlyHere' },
-				{ label: 'Alle Namen behalten', action: 'categoryFrom' }
+				{ label: 'Alle Namen & Geburtsdaten behalten', action: 'categoryFrom' }
 			]
 		});
+	});
+
+	it('names a birth date as such', () => {
+		const segment = { kind: 'code', text: '<<X>>', category: 'names' } as const;
+		expect(codeMenu(segment, { ...context, places: 1, birthDate: true }, t)?.title).toBe(
+			'Geburtsdatum (eine Stelle)'
+		);
 	});
 
 	it('never shows locked categories as whole (E3)', () => {
@@ -729,7 +749,7 @@ describe('Detection runs', () => {
 	it('counts "Bisher gefunden" in catalog order without zeros', () => {
 		expect(previousFound({ names: 12, finance_ids: 3, addresses: 1, dates: 0 }, t)).toEqual([
 			{ num: 3, label: 'Konto-, Ausweis- & Zugangsdaten' },
-			{ num: 12, label: 'Namen' },
+			{ num: 12, label: 'Namen & Geburtsdaten' },
 			{ num: 1, label: 'Eine Anschrift' }
 		]);
 	});
@@ -781,5 +801,40 @@ describe('detectionFinding', () => {
 
 	it('skips failed files next to completed ones', () => {
 		expect(detectionFinding(false, [file('failed'), file('review', { iban: 1 }, 0)])).toBe('found');
+	});
+});
+
+describe('Questions that belong together', () => {
+	const question = (id: string, text: string, category: string, action?: 'accept' | 'reject') =>
+		({
+			finding: { id, text, category, type: 'DATE_TIME' } as FindingOut,
+			number: 1,
+			kind: 'uncertain',
+			...(action ? { decision: { action, by: 'ai-suggestion' } } : {})
+		}) as Parameters<typeof sameValues>[0][number];
+
+	it('bundles three or more open questions of a category', () => {
+		const list = [
+			question('1', '1.2.24', 'dates'),
+			question('2', '1.3.24', 'dates'),
+			question('3', '1.4.24', 'dates'),
+			question('4', '1.5.24', 'dates', 'accept'),
+			question('5', 'Wien', 'locations')
+		];
+		expect(similarQuestions(list)).toEqual([{ category: 'dates', ids: ['1', '2', '3'] }]);
+	});
+
+	it('shows a repeated value once per decision', () => {
+		const list = [
+			question('1', 'Wien', 'locations', 'accept'),
+			question('2', 'Linz', 'locations', 'accept'),
+			question('3', 'Wien', 'locations', 'accept'),
+			question('4', 'Wien', 'locations', 'reject')
+		];
+		expect(sameValues(list).map((group) => group.map((item) => item.finding.id))).toEqual([
+			['1', '3'],
+			['2'],
+			['4']
+		]);
 	});
 });

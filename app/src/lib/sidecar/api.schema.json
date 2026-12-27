@@ -6,11 +6,13 @@
 	"properties": {
 		"CatalogResponse": { "$ref": "#/$defs/CatalogResponse" },
 		"CreateEntryRequest": { "$ref": "#/$defs/CreateEntryRequest" },
+		"ReportRejectedRequest": { "$ref": "#/$defs/ReportRejectedRequest" },
 		"PatchEntryRequest": { "$ref": "#/$defs/PatchEntryRequest" },
 		"EntryListResponse": { "$ref": "#/$defs/EntryListResponse" },
 		"Entry": { "$ref": "#/$defs/Entry" },
 		"SubmitFilesResponse": { "$ref": "#/$defs/SubmitFilesResponse" },
 		"EntryView": { "$ref": "#/$defs/EntryView" },
+		"CopiedText": { "$ref": "#/$defs/CopiedText" },
 		"RetryFileResponse": { "$ref": "#/$defs/RetryFileResponse" },
 		"RedetectStatusResponse": { "$ref": "#/$defs/RedetectStatusResponse" },
 		"RedetectRequest": { "$ref": "#/$defs/RedetectRequest" },
@@ -62,6 +64,7 @@
 		"ApplyRequest",
 		"ApplyResponse",
 		"CatalogResponse",
+		"CopiedText",
 		"CreateEntryRequest",
 		"Entry",
 		"EntryListResponse",
@@ -87,6 +90,7 @@
 		"RedetectResponse",
 		"RedetectStatusResponse",
 		"ReplaceFileResponse",
+		"ReportRejectedRequest",
 		"RestoreFileResponse",
 		"RestoreTextRequest",
 		"RestoreTextResponse",
@@ -269,6 +273,49 @@
 			"type": "object",
 			"title": "ConfiguredNames"
 		},
+		"CopiedPlace": {
+			"additionalProperties": false,
+			"description": "A replaced place of a copied text; offsets count UTF-16 code units.",
+			"properties": {
+				"finding_id": { "type": "string" },
+				"entity_type": { "type": "string" },
+				"mode": { "type": "string" },
+				"original_start": { "minimum": 0, "type": "integer" },
+				"original_end": { "minimum": 0, "type": "integer" },
+				"output_start": { "minimum": 0, "type": "integer" },
+				"output_end": { "minimum": 0, "type": "integer" }
+			},
+			"required": [
+				"finding_id",
+				"entity_type",
+				"mode",
+				"original_start",
+				"original_end",
+				"output_start",
+				"output_end"
+			],
+			"type": "object",
+			"title": "CopiedPlace"
+		},
+		"CopiedText": {
+			"additionalProperties": false,
+			"description": "What a text entry shows: the text, what was copied, and what was replaced.",
+			"properties": {
+				"schema_version": { "const": 1, "default": 1, "type": "integer" },
+				"original": { "type": "string" },
+				"text": { "type": "string" },
+				"applied_findings": {
+					"default": [],
+					"items": { "$ref": "#/$defs/CopiedPlace" },
+					"type": "array"
+				},
+				"label": { "enum": ["reversible", "irreversible", "anonymous"], "type": "string" },
+				"masked_without_decision": { "default": 0, "minimum": 0, "type": "integer" }
+			},
+			"required": ["original", "text", "label"],
+			"type": "object",
+			"title": "CopiedText"
+		},
 		"CreateEntryRequest": {
 			"additionalProperties": false,
 			"properties": {
@@ -341,6 +388,7 @@
 				"updated_at": { "format": "date-time", "type": "string" },
 				"masking": { "$ref": "#/$defs/MaskingSpec" },
 				"files": { "default": [], "items": { "$ref": "#/$defs/EntryFile" }, "type": "array" },
+				"rejected": { "default": [], "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" },
 				"review": { "additionalProperties": { "$ref": "#/$defs/FileReview" }, "type": "object" },
 				"saved_at": {
 					"anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }],
@@ -382,7 +430,8 @@
 				"masking": { "$ref": "#/$defs/MaskingSpec" },
 				"directory": { "type": "string" },
 				"revision": { "default": 0, "minimum": 0, "type": "integer" },
-				"files": { "default": [], "items": { "$ref": "#/$defs/ExportedFile" }, "type": "array" }
+				"files": { "default": [], "items": { "$ref": "#/$defs/ExportedFile" }, "type": "array" },
+				"not_saved": { "default": [], "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" }
 			},
 			"required": ["id", "saved_at", "masking", "directory"],
 			"type": "object",
@@ -454,6 +503,7 @@
 				"app_version": { "type": "string" },
 				"profile_version": { "type": "string" },
 				"files": { "items": { "$ref": "#/$defs/ReportFile" }, "type": "array" },
+				"not_saved": { "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" },
 				"totals": { "$ref": "#/$defs/FileOutput" }
 			},
 			"required": [
@@ -557,6 +607,8 @@
 				},
 				"residual_classes": { "default": [], "items": { "type": "string" }, "type": "array" },
 				"anonymous_blockers": { "default": [], "items": { "type": "string" }, "type": "array" },
+				"open_pictures": { "default": 0, "minimum": 0, "type": "integer" },
+				"removed_pictures": { "default": 0, "minimum": 0, "type": "integer" },
 				"rendered_pages": { "default": 0, "minimum": 0, "type": "integer" },
 				"text_extraction_checked": { "default": false, "type": "boolean" },
 				"verified_targets": { "default": 0, "minimum": 0, "type": "integer" },
@@ -757,7 +809,8 @@
 							"kept_here",
 							"plaintext",
 							"residual_risk",
-							"nothing_masked"
+							"nothing_masked",
+							"pictures"
 						],
 						"type": "string"
 					},
@@ -765,7 +818,9 @@
 				},
 				"protection_level": { "type": "integer" },
 				"kept_here_count": { "type": "integer" },
-				"masked_without_decision": { "type": "integer" }
+				"masked_without_decision": { "type": "integer" },
+				"open_pictures": { "type": "integer" },
+				"removed_pictures": { "type": "integer" }
 			},
 			"required": [
 				"label",
@@ -773,7 +828,9 @@
 				"anonymous_blockers",
 				"protection_level",
 				"kept_here_count",
-				"masked_without_decision"
+				"masked_without_decision",
+				"open_pictures",
+				"removed_pictures"
 			],
 			"type": "object",
 			"title": "LabelFacts"
@@ -1223,7 +1280,8 @@
 				"offset_encoding": { "const": "utf-16", "default": "utf-16", "type": "string" },
 				"matches": { "items": { "$ref": "#/$defs/Occurrence" }, "type": "array" },
 				"count": { "type": "integer" },
-				"file_count": { "type": "integer" }
+				"file_count": { "type": "integer" },
+				"suggested_type": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null }
 			},
 			"required": ["entry_id", "matches", "count", "file_count"],
 			"type": "object",
@@ -1514,6 +1572,15 @@
 			"type": "object",
 			"title": "ReportFile"
 		},
+		"ReportRejectedRequest": {
+			"additionalProperties": false,
+			"properties": {
+				"rejected": { "items": { "$ref": "#/$defs/SkippedFile" }, "maxItems": 200, "type": "array" }
+			},
+			"required": ["rejected"],
+			"type": "object",
+			"title": "ReportRejectedRequest"
+		},
 		"ResidualRiskOut": {
 			"properties": {
 				"status": { "enum": ["clear", "warning", "not_run", "failed"], "type": "string" },
@@ -1534,9 +1601,19 @@
 				"earlier": { "type": "integer" },
 				"unknown": { "type": "integer" },
 				"unknown_unique": { "type": "integer" },
+				"unsure_names": { "type": "integer" },
 				"tolerant": { "type": "integer" }
 			},
-			"required": ["restored", "here", "other", "earlier", "unknown", "unknown_unique", "tolerant"],
+			"required": [
+				"restored",
+				"here",
+				"other",
+				"earlier",
+				"unknown",
+				"unknown_unique",
+				"unsure_names",
+				"tolerant"
+			],
 			"type": "object",
 			"title": "RestoreCounts"
 		},
@@ -1752,6 +1829,17 @@
 			},
 			"type": "object",
 			"title": "SettingsResponse"
+		},
+		"SkippedFile": {
+			"additionalProperties": false,
+			"description": "A file that was chosen but is not part of the result – name and reason only.",
+			"properties": {
+				"name": { "maxLength": 1024, "type": "string" },
+				"code": { "maxLength": 64, "type": "string" }
+			},
+			"required": ["name", "code"],
+			"type": "object",
+			"title": "SkippedFile"
 		},
 		"StagedFile": {
 			"properties": {

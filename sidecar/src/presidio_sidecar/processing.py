@@ -25,6 +25,7 @@ from .detection import (
     SpanReplacement,
     replace_back_to_front,
 )
+from .detection.models import ALWAYS_MASKED_DETECTORS, ONLY_HERE_DETECTOR
 from .detection.pipeline import (
     DUPLICATE_DETECTORS,
     DUPLICATE_REST_DETECTOR,
@@ -40,6 +41,7 @@ from .residual_risk import (
     ResidualRiskResult,
     ResidualRiskStatus,
 )
+from .surrogates import DATE_TYPES
 from .value_matching import Repetition, is_repetition, marked_rule, repetition_rule
 from .vault import (
     PendingMapping,
@@ -139,6 +141,7 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "DE_TAX_NUMBER": ProtectionLevel.CRITICAL,
         "DE_VAT_ID": ProtectionLevel.CRITICAL,
         "AT_UID": ProtectionLevel.CRITICAL,
+        "AT_TAX_NUMBER": ProtectionLevel.CRITICAL,
         "DE_SOCIAL_SECURITY": ProtectionLevel.CRITICAL,
         "AT_SVNR": ProtectionLevel.CRITICAL,
         "DE_PASSPORT": ProtectionLevel.CRITICAL,
@@ -158,6 +161,7 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "PASSWORD": ProtectionLevel.CRITICAL,
         # Level 2: direct identifiers
         "PERSON": ProtectionLevel.DIRECT,
+        "BIRTH_DATE": ProtectionLevel.DIRECT,
         "EMAIL_ADDRESS": ProtectionLevel.DIRECT,
         "PHONE_NUMBER": ProtectionLevel.DIRECT,
         "ADDRESS": ProtectionLevel.DIRECT,
@@ -367,18 +371,9 @@ class ProcessingRequest:
     #: Confirmed but uncertain hits that count as questions. Suspicious spots are always
     #: questions and must not appear here.
     question_ids: frozenset[str] = frozenset()
-    #: Language of placeholders (``[Name]`` / ``[Name]``, ``[Ort]`` / ``[Place]``).
+    #: Language of placeholders (``[Ort]`` / ``[Place]``) and invented names, the same in
+    #: the whole document.
     placeholder_language: str = "de"
-    #: Since phase J: language per source segment ``(start, end, language)``.
-    #: A placeholder or invented name follows the language at its position; otherwise
-    #: ``placeholder_language`` applies.
-    placeholder_languages: tuple[tuple[int, int, str], ...] = ()
-
-    def language_at(self, offset: int) -> str:
-        for start, end, language in self.placeholder_languages:
-            if start <= offset < end:
-                return language
-        return self.placeholder_language
 
     def __post_init__(self) -> None:
         try:
@@ -427,16 +422,6 @@ class ProcessingRequest:
             raise ProcessingValidationError("unresolved muss 'keep' oder 'mask' sein.") from error
         if self.placeholder_language not in LANGUAGES:
             raise ProcessingValidationError("Unbekannte Platzhaltersprache.")
-        placeholder_languages = tuple(
-            (int(start), int(end), str(language))
-            for start, end, language in self.placeholder_languages
-        )
-        if any(
-            language not in LANGUAGES or start < 0 or end < start
-            for start, end, language in placeholder_languages
-        ):
-            raise ProcessingValidationError("Ungueltige Sprachbereiche der Platzhalter.")
-        object.__setattr__(self, "placeholder_languages", placeholder_languages)
         question_ids = frozenset(self.question_ids)
         if not all(isinstance(item, str) for item in question_ids):
             raise ProcessingValidationError("question_ids darf nur Finding-IDs enthalten.")
@@ -548,14 +533,12 @@ class ProcessingFacts:
     has_unhandled_confirmed_findings: bool
     has_unresolved_suspicions: bool
     residual_risk_status: ResidualRiskStatus
+    #: The check found no class at all; the status only warns from two classes.
+    residual_clear: bool
 
     @property
     def level_three(self) -> bool:
         return self.protection_level is ProtectionLevel.INDIRECT
-
-    @property
-    def residual_clear(self) -> bool:
-        return self.residual_risk_status is ResidualRiskStatus.CLEAR
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -791,7 +774,7 @@ class _Staging:
         # one. Both would look the same here, so the code takes its place. The same goes
         # for a name that an earlier version stored although it contains the original.
         if shows_original(surrogate, pending.canonical) or (
-            pending.entity_type == "DATE_TIME" and self._originals.appear_in(surrogate)
+            pending.entity_type in DATE_TYPES and self._originals.appear_in(surrogate)
         ):
             return token
         return surrogate
@@ -896,8 +879,11 @@ class TextProcessor:
             # would otherwise leave the type in clear text. An explicit review
             # instruction overrides the default – otherwise the UI would silently
             # drop the marking.
-            if not entry.manual and not _should_handle(
-                entity_type, request.protection_level, request.overrides
+            # The same goes for the user's own terms, patterns and name lists.
+            if (
+                not entry.manual
+                and finding.detector not in ALWAYS_MASKED_DETECTORS
+                and not _should_handle(entity_type, request.protection_level, request.overrides)
             ):
                 if finding.detector in DUPLICATE_DETECTORS:
                     repeated.append((finding_id_value, entry))
@@ -936,6 +922,7 @@ class TextProcessor:
                         text[finding.start : finding.end],
                         entity_type,
                         rest=finding.detector == DUPLICATE_REST_DETECTOR,
+                        only_here=finding.detector == ONLY_HERE_DETECTOR,
                     ),
                 )
             )
@@ -977,7 +964,7 @@ class TextProcessor:
             ]
         _validate_selected(selected, request)
         # Dates that stay readable count as well: an invented one must not look like them.
-        dates = (entry for entry in catalog.values() if entry.entity_type == "DATE_TIME")
+        dates = (entry for entry in catalog.values() if entry.entity_type in DATE_TYPES)
         staging = (
             None
             if commit
@@ -1068,15 +1055,13 @@ class TextProcessor:
                     reserved=staging.reserved_surrogates,
                     clashes=staging.clashes,
                     agreed=staging.agreed_surrogates,
-                    language=request.language_at(selected.finding.start),
+                    language=request.placeholder_language,
                 )
                 return staging.add_surrogate(pending)
             _, surrogate = self.vault.surrogate_for(selected.entity_type, value)
             return surrogate
         if mode is ProcessingMode.PLACEHOLDER:
-            return placeholder_for(
-                selected.entity_type, request.language_at(selected.finding.start)
-            )
+            return placeholder_for(selected.entity_type, request.placeholder_language)
         if mode is ProcessingMode.MASK:
             return "•" * len(value)
         if mode is ProcessingMode.REMOVE:
@@ -1536,6 +1521,7 @@ def _build_facts(
         has_unhandled_confirmed_findings=bool(kept_plain_entities),
         has_unresolved_suspicions=bool(unresolved_suspicion_entities),
         residual_risk_status=residual.status,
+        residual_clear=residual.nothing_left,
     )
 
 

@@ -74,6 +74,7 @@ from .resources import (
     cached_model_components,
     classifier_location,
     ocr_location,
+    ocr_program_missing,
     selected_ocr_engine,
     setup_required,
     spacy_available,
@@ -215,12 +216,22 @@ class PhaseOneServices:
             if self._analyzer is None:
                 thresholds = EntityThresholds(dict(self.settings.ner_thresholds))
                 selection = self.device_selection()
+                hardware = select_ner_hardware(
+                    self.capacity.memory_bytes,
+                    active_device=selection.active,
+                )
+                if not hardware.prefer_gliner:
+                    self.diagnostics.record(
+                        "model_choice",
+                        "Zu wenig Arbeitsspeicher fuer GLiNER; spaCy erkennt die Namen.",
+                        severity="warning",
+                        from_engine="gliner",
+                        to_engine="de_core_news_lg",
+                        memory_gib=round(self.capacity.memory_bytes / 1024**3, 1),
+                    )
                 pipeline = DetectionPipeline(
                     ner=build_ner_adapter(
-                        select_ner_hardware(
-                            self.capacity.memory_bytes,
-                            active_device=selection.active,
-                        ),
+                        hardware,
                         thresholds=thresholds,
                         on_fallback=self._record_ner_fallback,
                     ),
@@ -990,6 +1001,9 @@ class PhaseOneServices:
             except (OSError, BundledAssetError):
                 available = False
         status: dict[str, Any] = {"engine": engine, "state": "ready" if available else "missing"}
+        if not available:
+            # Only language data can be loaded in the settings, not the program.
+            status["missing"] = "program" if ocr_program_missing() else "languages"
         if engine == APPLE_VISION:
             from .extraction.ocr_vision import cached_helper_info
 

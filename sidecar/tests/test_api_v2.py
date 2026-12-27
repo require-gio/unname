@@ -232,6 +232,13 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
         == "Rechnung + ein weiteres Dokument"
     )
     assert documents_title([TitleSource("a.pdf"), TitleSource("b.pdf")]) == "2 Dokumente"
+    assert documents_title([TitleSource("a.pdf", text="Checking Account Statement")]) == (
+        "Kontoauszug"
+    )
+    assert (
+        documents_title([TitleSource("Credit Card Statement.pdf", text="Invoice")], language="en")
+        == "Credit card statement"
+    )
     # A detected company name is not a document type.
     assert (
         documents_title(
@@ -239,6 +246,26 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
             exclude_values=["Rechnung GmbH"],
         )
         == "Schreiben"
+    )
+
+
+def test_an_unknown_file_is_named_after_its_type() -> None:
+    assert documents_title([TitleSource("Hofer_2026.xlsx")]) == "Tabelle"
+    assert documents_title([TitleSource("Hofer.CSV")], language="en") == "Spreadsheet"
+    assert documents_title([TitleSource("Hofer.jpg", ocr_used=True)]) == "Bild"
+    assert documents_title([TitleSource("Hofer.pdf", ocr_used=True)]) == "Dokument (Scan)"
+    # The document type tells more than the file type.
+    assert documents_title([TitleSource("Rechnung_Hofer.xlsx")]) == "Rechnung"
+    assert documents_title([TitleSource("a.xlsx"), TitleSource("b.pdf")]) == "2 Dokumente"
+    assert documents_title([TitleSource("a.xlsx"), TitleSource("Angebot.pdf")]) == (
+        "Angebot + ein weiteres Dokument"
+    )
+
+
+def test_a_statement_is_no_invoice() -> None:
+    assert documents_title([TitleSource("Abrechnung_Hofer.pdf")]) == "Abrechnung"
+    assert documents_title([TitleSource("Kreditkartenabrechnung_Hofer.pdf")]) == (
+        "Kreditkartenabrechnung"
     )
 
 
@@ -613,6 +640,15 @@ def test_anonymize_with_residual_risk_is_not_anonymous(api: Harness) -> None:
     assert labels["anonymous_blockers"] == ["residual_risk"]
     assert risky.json()["result"]["residual_risk"]["status"] == "warning"
 
+    one_class = api.client.post(
+        "/text/mask",
+        headers=AUTH,
+        json={"text": "Hans Meier zahlte 1.299,00 EUR.", "masking": ANONYMIZE},
+    ).json()["result"]
+    assert one_class["residual_risk"]["status"] == "clear"
+    assert one_class["labels"]["label"] == "irreversible"
+    assert one_class["labels"]["anonymous_blockers"] == ["residual_risk"]
+
     clean = api.client.post(
         "/text/mask",
         headers=AUTH,
@@ -684,6 +720,22 @@ def test_occurrences_in_all_files_of_entry(api: Harness) -> None:
         json={"text": "Hofer", "ignore_case": True},
     ).json()
     assert ignore_case["count"] == 3
+
+
+def test_marked_text_suggests_its_kind(api: Harness) -> None:
+    entry_id, _ = _entry_with_files(api, {"a.txt": "Termin in Wien, Zeichen 4711-B, Thema Falke."})
+    _wait_ready(api, entry_id)
+
+    def suggestion(text: str) -> str | None:
+        response = api.client.post(
+            f"/entries/{entry_id}/occurrences", headers=AUTH, json={"text": text}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["suggested_type"]
+
+    assert suggestion("Wien") == "LOCATION"
+    assert suggestion("4711-B") == "CUSTOMER_NUMBER"
+    assert suggestion("Falke") is None
 
 
 def test_running_file_can_be_aborted(api: Harness) -> None:

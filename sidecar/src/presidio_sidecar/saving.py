@@ -48,6 +48,7 @@ from .entries import (
     ExportedFile,
     FileOutput,
     FileReview,
+    SkippedFile,
     confirmation_key,
 )
 from .exporting import (
@@ -72,6 +73,7 @@ from .workflow import (
     review_state,
     shared_surrogates,
     sync_entry,
+    without_ai_releases,
 )
 
 #: Suffix for the protected copy name, in the app language.
@@ -228,7 +230,9 @@ def save_entry(services: PhaseOneServices, entry_id: str, request: Any) -> dict[
                     review = submitted.get(item.id) or _stored_review(
                         entry, item.id, text, detection
                     )
-                    review = review.model_copy(update={"unresolved": "mask"})
+                    review = without_ai_releases(review, spec).model_copy(
+                        update={"unresolved": "mask"}
+                    )
                     result, _ = dry_run(
                         services,
                         text,
@@ -512,6 +516,8 @@ def _file_output(spec: MaskingSpec, part: _Prepared) -> FileOutput:
         residual_risk=result.residual_risk.status.value,
         residual_classes=tuple(str(item) for item in result.residual_risk.classes),
         anonymous_blockers=tuple(facts["anonymous_blockers"]),
+        open_pictures=int(facts["open_pictures"]),
+        removed_pictures=int(facts["removed_pictures"]),
         rendered_pages=verification.rendered_pages if verification is not None else 0,
         text_extraction_checked=(
             verification.text_extraction_checked if verification is not None else False
@@ -590,6 +596,14 @@ def record_outputs(services: PhaseOneServices, entry_id: str, request: Any) -> E
                 )
                 for item in current.files
                 if item.id in outputs
+            ),
+            not_saved=(
+                *(
+                    SkippedFile(name=item.name, code=item.error_code or item.status)
+                    for item in current.files
+                    if item.id not in outputs
+                ),
+                *current.rejected,
             ),
         )
         return current.model_copy(
@@ -676,6 +690,7 @@ def entry_report(
         "app_version": __version__,
         "profile_version": f"{BASE_PROFILE_ID}@{base_profile().version}",
         "files": files,
+        "not_saved": export.not_saved if export is not None else (),
         "totals": _totals(outputs),
     }
 

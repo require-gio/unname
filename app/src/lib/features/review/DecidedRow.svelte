@@ -11,6 +11,7 @@
 	let {
 		value,
 		result,
+		count = 1,
 		rationale,
 		byAi = false,
 		action,
@@ -18,6 +19,8 @@
 	}: {
 		value: string;
 		result: 'masked' | 'keep';
+		/** How many places with this value the row stands for. */
+		count?: number;
 		rationale?: string;
 		byAi?: boolean;
 		/** Button label; default “Change”. */
@@ -34,7 +37,8 @@
 				>{value}</span
 			>
 			<span class="text-muted"
-				>{t(result === 'masked' ? 'question.isMasked' : 'question.staysAsIs')}</span
+				>{t(result === 'masked' ? 'question.isMasked' : 'question.staysAsIs')}{#if count > 1}
+					({t('masking.places', { n: count })}){/if}</span
 			>
 		</span>
 		{#if rationale}<span class="text-caption text-subtle">{rationale}</span>{/if}

@@ -40,9 +40,13 @@ from faker import Faker
 
 from . import vault_backup
 from .busy_files import retry_while_busy
-from .languages import PACKS, US_LOCALE
-from .surrogates import invented_date, invented_number
-from .us_recognizers import uses_us_format
+from .surrogates import (
+    DATE_TYPES,
+    invented_address,
+    invented_date,
+    invented_number,
+    surrogate_locale,
+)
 
 SECRET_SIZE: Final = 32
 NONCE_SIZE: Final = 12
@@ -58,6 +62,16 @@ ROTATION_WARNING: Final = (
 )
 
 _WHITESPACE = re.compile(r"\s+")
+#: Numbers that people write with and without spaces, dots, slashes and hyphens.
+_NUMBERS_WITH_GAPS: Final = frozenset(
+    {
+        *("IBAN_CODE", "BIC", "CREDIT_CARD", "PHONE_NUMBER", "DE_TAX_ID", "DE_TAX_NUMBER"),
+        *("DE_VAT_ID", "AT_UID", "AT_TAX_NUMBER", "DE_SOCIAL_SECURITY", "AT_SVNR"),
+        *("DE_PASSPORT", "DE_ID_CARD", "DE_HEALTH_INSURANCE", "US_SSN", "US_ITIN", "US_EIN"),
+        *("US_TIN", "US_BANK_NUMBER", "ABA_ROUTING_NUMBER"),
+    }
+)
+_GAPS: Final = re.compile(r"[\s./()\-\u2010-\u2015]")
 _ENTITY_ALIASES = {
     "ORG": "ORGANIZATION",
     "PER": "PERSON",
@@ -155,6 +169,34 @@ def normalize_value(value: str) -> str:
     return normalized
 
 
+def identity_value(entity_type: str, value: str) -> str:
+    """What makes two spellings the same value, and so give them the same code.
+
+    An IBAN with and without spaces is one account. For names and file numbers a space or a
+    hyphen can make a difference, so they only get the usual normalization.
+    """
+
+    normalized = normalize_value(value)
+    if entity_type not in _NUMBERS_WITH_GAPS:
+        return normalized
+    if entity_type == "PHONE_NUMBER":
+        # "+43 (0)1 …": the zero only applies within the country.
+        normalized = re.sub(r"^(\+|00)([\d\s]+)\(0\)", r"\1\2", normalized)
+        normalized = re.sub(r"^00(?=[\s\d])", "+", normalized)
+    return _GAPS.sub("", normalized) or normalized
+
+
+def _earlier_identities(entity_type: str, value: str) -> tuple[str, ...]:
+    """What earlier versions made of the usual spellings of such a number."""
+
+    if entity_type not in _NUMBERS_WITH_GAPS:
+        return ()
+    spellings = [normalize_value(value)]
+    if entity_type in ("IBAN_CODE", "CREDIT_CARD"):
+        spellings.append(" ".join(re.findall(".{1,4}", identity_value(entity_type, value))))
+    return tuple(spellings)
+
+
 def shows_original(invented: str, value: str) -> bool:
     """Whether an invented value contains the original: "Erika Schneider" for "Schneider"."""
 
@@ -215,30 +257,41 @@ class TokenVault:
         self._lock = threading.RLock()
 
     def token_for(self, entity_type: str, value: str, *, reversible: bool) -> str:
-        entity = normalize_entity_type(entity_type)
-        normalized = normalize_value(value)
-        digest = self._token_digest(entity, normalized)
-        token = f"<<{entity}_{digest[:TOKEN_HEX_LENGTH]}>>"
+        pending = self.prepare_token(entity_type, value)
         if reversible:
             with self._lock:
                 self._mapping_store().remember(
-                    token=token,
-                    entity_type=entity,
-                    normalized_value=normalized,
+                    token=pending.token,
+                    entity_type=pending.entity_type,
+                    normalized_value=pending.normalized_value,
                     canonical=value,
                 )
-        return token
+        return pending.token
 
     def prepare_token(self, entity_type: str, value: str) -> PendingMapping:
         """Compute a token and its mapping without touching the vault."""
 
         entity = normalize_entity_type(entity_type)
-        normalized = normalize_value(value)
-        digest = self._token_digest(entity, normalized)
+        identity = identity_value(entity, value)
+        token = self._token(entity, identity)
+        earlier = {
+            self._token(entity, spelling): spelling
+            for spelling in _earlier_identities(entity, value)
+            if spelling != identity
+        }
+        if earlier:
+            # A number that an earlier version has stored keeps its code.
+            with self._lock:
+                mapping = self._existing_mapping_store()
+                stored = mapping.stored_tokens((token, *earlier)) if mapping is not None else ()
+            if token not in stored:
+                known = next((item for item in earlier if item in stored), None)
+                if known is not None:
+                    token, identity = known, earlier[known]
         return PendingMapping(
-            token=f"<<{entity}_{digest[:TOKEN_HEX_LENGTH]}>>",
+            token=token,
             entity_type=entity,
-            normalized_value=normalized,
+            normalized_value=identity,
             canonical=value,
         )
 
@@ -378,8 +431,9 @@ class TokenVault:
     def surrogate_for(self, entity_type: str, value: str) -> tuple[str, str]:
         """Returns ``(token, surrogate)``; surrogates require the vault."""
 
-        entity = normalize_entity_type(entity_type)
-        token = self.token_for(entity, value, reversible=True)
+        pending = self.prepare_token(entity_type, value)
+        entity, token = pending.entity_type, pending.token
+        self.token_for(entity, value, reversible=True)
         with self._lock:
             mapping = self._mapping_store()
             existing = mapping.surrogate_for_token(token)
@@ -395,7 +449,7 @@ class TokenVault:
                         mapping.remember(
                             token=token,
                             entity_type=entity,
-                            normalized_value=normalize_value(value),
+                            normalized_value=pending.normalized_value,
                             canonical=value,
                             surrogate=surrogate,
                         )
@@ -592,6 +646,10 @@ class TokenVault:
                 self._mapping.close()
                 self._mapping = None
 
+    def _token(self, entity_type: str, identity: str) -> str:
+        digest = self._token_digest(entity_type, identity)
+        return f"<<{entity_type}_{digest[:TOKEN_HEX_LENGTH]}>>"
+
     def _token_digest(self, entity_type: str, normalized_value: str) -> str:
         message = entity_type.encode("ascii") + b"\x00" + normalized_value.encode("utf-8")
         return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
@@ -604,11 +662,9 @@ class TokenVault:
             hmac.new(self._secret, seed_material, hashlib.sha256).digest()[:8],
             "big",
         )
-        if entity_type == "DATE_TIME":
+        if entity_type in DATE_TYPES:
             return invented_date(value, Random(seed), attempt=attempt, language=language)
-        locale = PACKS.get(language, PACKS["de"]).faker_locale
-        if uses_us_format(entity_type, value):
-            locale = US_LOCALE
+        locale = surrogate_locale(entity_type, value, language)
         # Creating a Faker takes much longer than a name, and a table needs thousands.
         if locale not in self._fakers:
             self._fakers[locale] = Faker(locale)
@@ -621,7 +677,7 @@ class TokenVault:
         if entity_type in {"LOCATION", "DE_PLZ"}:
             return fake.city()
         if entity_type in {"ADDRESS", "STREET_ADDRESS"}:
-            return fake.address().replace("\n", ", ")
+            return invented_address(value, locale, fake)
         if entity_type == "EMAIL_ADDRESS":
             return fake.ascii_safe_email()
         if entity_type == "PHONE_NUMBER":
@@ -888,6 +944,19 @@ class _EncryptedSqliteMapping:
             )
             for token, entity_type, canonical in rows
         }
+
+    def stored_tokens(self, tokens: tuple[str, ...]) -> frozenset[str]:
+        """Which of these the table had when it was read last.
+
+        This runs for every number of a document, so it does not look at the file again.
+        """
+
+        marks = ",".join("?" * len(tokens))
+        with self._lock:
+            rows = self._connection.execute(
+                f"SELECT token FROM mappings WHERE token IN ({marks})", tokens
+            ).fetchall()
+        return frozenset(str(row[0]) for row in rows)
 
     def surrogate_tokens(self) -> tuple[tuple[str, str], ...]:
         with self._lock, _exclusive_file_lock(self._lock_path):

@@ -58,7 +58,7 @@ from presidio_analyzer.predefined_recognizers import (
 )
 
 from .detection.columns import ColumnField
-from .detection.context import GERMAN_STREET_SUFFIXES
+from .detection.context import GERMAN_STREET_SUFFIXES, LABEL_SCORE
 from .languages import COUNTRIES, packs
 from .us_recognizers import UsInvoiceRecognizer
 
@@ -116,7 +116,9 @@ CUSTOM_ENTITY_TYPES = frozenset(
         "US_PASSPORT",
         "US_DRIVER_LICENSE",
         "US_ZIP",
+        "BIRTH_DATE",
         "AT_UID",
+        "AT_TAX_NUMBER",
         "AT_SVNR",
         "AT_FIRMENBUCH",
         "BIC",
@@ -239,6 +241,11 @@ _DATE_LIKE_PHONE = re.compile(
 #: Score of a valid number in international notation
 #: ("+49 177 …", "0043 …"): Data and article numbers never start this way.
 INTERNATIONAL_PHONE_SCORE = 0.95
+#: Forms ask for the area code in a field of its own. What remains is no valid number.
+_LOCAL_PHONE = re.compile(
+    rf"(?<![\w.,/+-])(?!{_DATE_LIKE_PHONE.pattern}(?!\d))"
+    r"\d(?:[ ]?[ /-]?[ ]?\d){4,14}(?![\w/-]|[.,]\d)"
+)
 _WRITTEN_COUNTRY_CODES = frozenset(
     {
         phonenumbers.CountryCodeSource.FROM_NUMBER_WITH_PLUS_SIGN,
@@ -297,6 +304,19 @@ class RegionalPhoneRecognizer(PhoneRecognizer):
                 filtered.append(result)
                 break
         return filtered
+
+    def column_field(self) -> ColumnField:
+        """A number that stands below its label, also without its area code."""
+
+        return ColumnField(
+            entity_type="PHONE_NUMBER",
+            label=re.compile(
+                r"(?<!\w)(?:Rufnummer|Telefonnummer|Phone number)(?!\w)", re.IGNORECASE
+            ),
+            accepts=lambda value: _LOCAL_PHONE.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=_LOCAL_PHONE,
+        )
 
 
 class ContextualDePlzRecognizer(DePlzRecognizer):
@@ -722,6 +742,61 @@ class CustomerNumberRecognizer(_CaptureGroupRecognizer):
         )
 
 
+_AT_TAX_LABEL = (
+    r"(?:steuer[ _-]?(?:nummer|nr\.?)|st\.?[ _-]?nr\.?"
+    r"|abgabenkonto(?:[ _-]?(?:nummer|nr\.?))?|tax[ _-](?:number|no\.?))"
+)
+#: Tax office (two digits, often left out) and seven digits: "12 345/6789",
+#: "12-345/6789", "123/4567". Without a slash the tax office is required, because
+#: seven digits alone could be any number.
+_AT_TAX_VALUE = (
+    r"(?:(?:\d{2}[ \u00a0/-]?)?\d{3}/\d{4}|\d{2}[ \u00a0-]?\d{3}[ \u00a0]?\d{4})(?![\w/-])"
+)
+_AT_TAX_VALUE_PATTERN = re.compile(rf"(?<![\w/-]){_AT_TAX_VALUE}")
+_AT_UID_VALUE = r"(?:AT[ ]?)?U[ ]?\d{8}"
+
+
+class AtTaxNumberRecognizer(_CaptureGroupRecognizer):
+    """Detects Austrian tax numbers after their field label.
+
+    The number has no check digit, so the label is the only proof. Letterheads
+    often name it together with the VAT ID ("UID-Nr. / Steuernummer: ATU… / 123/4567").
+    """
+
+    COUNTRY_CODE = "at"
+    CAPTURE_PATTERNS = (
+        _CapturePattern(
+            "Österreichische Steuernummer nach Feldbezeichner",
+            re.compile(
+                rf"(?<!\w){_AT_TAX_LABEL}(?!\w)"
+                r"(?:\s*/\s*UID(?:[ _-]?(?:nummer|nr\.?))?)?"
+                r"(?:\s*\([^()\n]{1,20}\))?\s*(?:(?:lautet|ist|is)\s+|[#:=-]\s*)?"
+                rf"(?:{_AT_UID_VALUE}\s*[/,;|]?\s*)?(?P<value>{_AT_TAX_VALUE})",
+                re.IGNORECASE,
+            ),
+            0.95,
+        ),
+    )
+
+    def __init__(self, supported_language: str = "de") -> None:
+        super().__init__(
+            supported_entities=["AT_TAX_NUMBER"],
+            supported_language=supported_language,
+            context=["steuernummer", "stnr", "abgabenkontonummer"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and values for a number that stands below its label."""
+
+        return ColumnField(
+            entity_type="AT_TAX_NUMBER",
+            label=re.compile(rf"(?<!\w){_AT_TAX_LABEL}(?!\w)", re.IGNORECASE),
+            accepts=lambda value: _AT_TAX_VALUE_PATTERN.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=_AT_TAX_VALUE_PATTERN,
+        )
+
+
 class SecretRecognizer(_CaptureGroupRecognizer):
     """Erkennt gaengige API-Tokens sowie kontextgebundene Zugangsdaten."""
 
@@ -986,14 +1061,14 @@ _MEASUREMENT = r"(?![ \t]?(?:km|m|cm|mm|min|h|kg|t|%|€|EUR|Stück|Stk)(?!\w))"
 _POSTAL_CODE = r"(?:(?:A|D|AT|DE)-[ \t]?)?\d{4,5}"
 #: A period belongs only to abbreviations ("St. Pölten"), not as a sentence end to the place.
 _CITY_WORD = rf"(?:[{_UPPER}][{_LOWER}]{{1,2}}\.|[{_UPPER}][{_LOWER}]+|[{_UPPER}]{{2,}})"
-_CITY = (
-    rf"{_CITY_WORD}(?:(?:[ \t]+(?:am|an[ \t]der|im|in|ob[ \t]der|bei))?[ \t-]+{_CITY_WORD}){{0,2}}"
-)
+_CITY = rf"{_CITY_WORD}(?:(?:[ ]+(?:am|an[ ]der|im|in|ob[ ]der|bei))?[ -]+{_CITY_WORD}){{0,2}}"
+# A tab ends a table cell or a column, and with it the name of a street or town. Otherwise
+# "Lieferant<tab>Dorfstraße 5" is a street in full.
 _BARE_STREET_SUFFIXES = frozenset(GERMAN_STREET_SUFFIXES)
 _STREET_ADDRESS = re.compile(
     rf"(?<![\w-])"
     rf"(?:(?P<plz_before>{_POSTAL_CODE})[ \t]+{_CITY}[ \t]*,[ \t]*)?"
-    rf"(?:(?P<street>(?P<attribute>{_STREET_ATTRIBUTE}[ \t]+)?(?P<street_word>{_STREET_WORD}))"
+    rf"(?:(?P<street>(?P<attribute>{_STREET_ATTRIBUTE}[ ]+)?(?P<street_word>{_STREET_WORD}))"
     rf"|(?P<preposition>{_STREET_PREPOSITION}[ \t]+{_STREET_NAME_WORD}))"
     rf"[ \t]+{_HOUSE_NUMBER}(?![\w/]){_MEASUREMENT}"
     # "Ring Road 30, Postbox 80, 1010 Vienna": the mailbox belongs to the address.
@@ -1001,6 +1076,14 @@ _STREET_ADDRESS = re.compile(
     rf"(?:[ \t]*,[ \t]*|[ \t]+|[ \t]*\r?\n[ \t]*)"
     rf"(?P<plz_after>(?<![\w-]){_POSTAL_CODE})[ \t]+{_CITY}(?!\w))?"
 )
+_STREET_LABEL = r"(?<!\w)(?i:Straße|Strasse|Street)(?!\w)"
+#: Forms ask for the house number in a field of its own, so behind this label the name of a
+#: street is enough.
+_LABELED_STREET = (
+    rf"(?<![\w-])(?:{_STREET_ATTRIBUTE}[ ]+|(?!(?i:{_STREET_SUFFIX})(?![\w-]))){_STREET_WORD}"
+    rf"(?:[ \t]+{_HOUSE_NUMBER}(?![\w/]))?"
+)
+_STREET_AFTER_LABEL = re.compile(rf"{_STREET_LABEL}[ \t]*:[ \t]*(?P<street>{_LABELED_STREET})")
 
 
 class StreetAddressRecognizer(LocalRecognizer):
@@ -1051,24 +1134,142 @@ class StreetAddressRecognizer(LocalRecognizer):
             street_word = (match.group("street_word") or "").rstrip(".").casefold()
             if street_word in _BARE_STREET_SUFFIXES and not match.group("attribute"):
                 continue
-            start, end = match.span()
             results.append(
-                RecognizerResult(
-                    entity_type=self.ENTITY,
-                    start=start,
-                    end=end,
-                    score=self.WITH_POSTAL_CODE if postal else self.STREET_ONLY,
-                    recognition_metadata={
-                        RecognizerResult.RECOGNIZER_NAME_KEY: self.name,
-                        RecognizerResult.RECOGNIZER_IDENTIFIER_KEY: self.id,
-                    },
-                )
+                self._result(match.span(), self.WITH_POSTAL_CODE if postal else self.STREET_ONLY)
             )
+        results.extend(
+            self._result(match.span("street"), LABEL_SCORE)
+            for match in _STREET_AFTER_LABEL.finditer(text)
+        )
         return EntityRecognizer.remove_duplicates(results)
+
+    def _result(self, span: tuple[int, int], score: float) -> RecognizerResult:
+        return RecognizerResult(
+            entity_type=self.ENTITY,
+            start=span[0],
+            end=span[1],
+            score=score,
+            recognition_metadata={
+                RecognizerResult.RECOGNIZER_NAME_KEY: self.name,
+                RecognizerResult.RECOGNIZER_IDENTIFIER_KEY: self.id,
+            },
+        )
+
+    def column_field(self) -> ColumnField:
+        """A street that stands below its label, also without its house number."""
+
+        street = re.compile(_LABELED_STREET)
+        return ColumnField(
+            entity_type=self.ENTITY,
+            label=re.compile(_STREET_LABEL),
+            accepts=lambda value: street.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=street,
+        )
 
 
 #: Countries with their own recognizers for numbers and IDs.
 SUPPORTED_COUNTRIES = COUNTRIES
+
+
+#: Date cells of a workbook are read as "2026-05-12T00:00:00". Presidio expects a time zone.
+_LOCAL_DATE_AND_TIME = Pattern(
+    "Datum mit Uhrzeit ohne Zeitzone",
+    r"\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T[0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?"
+    r"(?![\w:+-])",
+    0.95,
+)
+
+_BIRTH_NOUN = (
+    r"(?:geburts(?:datum|dat\.?|tag|jahr)|geb\.?[ -]?(?:datum|dat\.?|tag)"
+    r"|(?:date|year)[ ]of[ ]birth|birth[ -]?(?:date|day|year)|d\.?o\.?b\.?)"
+)
+_BIRTH_VERB = r"(?:geboren(?:e[rsnm]?)?|geb\.|born)"
+_BIRTH_LABEL = f"(?:{_BIRTH_NOUN}|{_BIRTH_VERB})"
+#: Words between label and date: "geboren in Wien am", "Geburtsdatum des Kindes:".
+#: A tab, semicolon or line break starts another field. A comma may stand in a label
+#: ("Geburtsdatum, Geburtsort:"), but after "geb. Beispiel" it ends the maiden name.
+_BIRTH_BEFORE = (
+    rf"(?:{_BIRTH_NOUN}(?!\w)\s*(?:[^\d\t\n\r;.]{{0,40}}?[ :(])?"
+    rf"|{_BIRTH_VERB}(?!\w)\s*(?:[^\d\t\n\r;.,]{{0,40}}?[ :(])?)"
+)
+
+#: A date in the boxes of a form, with one box per digit. Filled in by hand, it is read with
+#: gaps and dots at any place: "0 1.0.5.1997".
+_DATE_IN_BOXES = (
+    r"(?<![\w./-])(?:0[ .]*[1-9]|[12][ .]*\d|3[ .]*[01])[ .]*(?:0[ .]*[1-9]|1[ .]*[0-2])"
+    r"[ .]*(?:1[ .]*9|2[ .]*0)[ .]*\d[ .]*\d(?![\w/-]|\.\d)"
+)
+
+
+class BirthDateRecognizer(_CaptureGroupRecognizer):
+    """Dates of birth, recognized by the words around them.
+
+    Together with a name or a postcode, a birth date points to one person. It is
+    therefore masked by default, unlike the other dates of a document.
+    """
+
+    def __init__(
+        self,
+        months: Mapping[str, int],
+        supported_language: str = "de",
+    ) -> None:
+        if not months:
+            raise ValueError("months darf nicht leer sein.")
+        names = sorted(months, key=len, reverse=True)
+        month = "(?:" + "|".join(re.escape(name) for name in names) + r")\.?"
+        day = r"(?:0?[1-9]|[12]\d|3[01])"
+        number = r"(?:0?[1-9]|1[0-2])"
+        year = r"(?:19|20)\d{2}"
+        date = (
+            rf"(?:{year}-{number}-{day}(?:T\d{{2}}:\d{{2}}(?::\d{{2}})?)?"
+            rf"|{day}(?P<%s>[./-])[ ]?{number}(?P=%s)[ ]?(?:{year}|\d{{2}})"
+            rf"|{number}(?P<%sm>[/-]){day}(?P=%sm)(?:{year}|\d{{2}})"
+            rf"|{day}(?:\.|st|nd|rd|th)?[ -]?(?:of[ ])?{month},?[ -]?(?:{year}|\d{{2}})"
+            rf"|{month}[ ]{day}(?:st|nd|rd|th)?,?[ ]{year})"
+        ).replace("%s", "sep")
+        value = rf"(?<![\w./-])(?P<value>{date})(?![\w/-]|\.\d)"
+        self._date = re.compile(rf"(?<![\w./-]){date}(?![\w/-]|\.\d)", re.IGNORECASE)
+        self._field_value = re.compile(f"(?:{self._date.pattern}|{_DATE_IN_BOXES})", re.IGNORECASE)
+        self.CAPTURE_PATTERNS = (
+            _CapturePattern(
+                "Geburtsdatum nach Feldbezeichner",
+                re.compile(rf"(?<!\w){_BIRTH_BEFORE}\s*{value}", re.IGNORECASE),
+                1.0,
+            ),
+            _CapturePattern(
+                "Geburtsjahr nach Feldbezeichner",
+                re.compile(
+                    rf"(?<!\w){_BIRTH_LABEL}(?!\w)[ \t]*:?[ \t]*(?:in[ ])?"
+                    rf"(?P<value>{year})(?![\w/-]|[.,]\d)",
+                    re.IGNORECASE,
+                ),
+                1.0,
+            ),
+            _CapturePattern(
+                "Datum vor „geboren“",
+                re.compile(
+                    rf"{value}(?:[ ]in[ ][^\W\d_][\w.-]*(?:[ ][\w.-]+)?)?[ ]geboren", re.IGNORECASE
+                ),
+                1.0,
+            ),
+        )
+        super().__init__(
+            supported_entities=["BIRTH_DATE"],
+            supported_language=supported_language,
+            context=["geburtsdatum", "geboren", "geb", "date of birth", "born", "dob"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and dates for a value that stands below its label."""
+
+        return ColumnField(
+            entity_type="BIRTH_DATE",
+            label=re.compile(rf"(?<!\w){_BIRTH_LABEL}(?!\w)", re.IGNORECASE),
+            accepts=lambda value: self._field_value.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=self._field_value,
+        )
 
 
 def create_deterministic_recognizers(
@@ -1139,6 +1340,7 @@ def create_deterministic_recognizers(
         CryptoRecognizer(supported_language="de"),
         DateRecognizer(
             supported_language="de",
+            patterns=[*DateRecognizer.PATTERNS, _LOCAL_DATE_AND_TIME],
             context=[
                 "datum",
                 "geburtsdatum",
@@ -1152,6 +1354,7 @@ def create_deterministic_recognizers(
             ],
         ),
         MonthNameDateRecognizer(months),
+        BirthDateRecognizer(months),
         BicRecognizer(),
         CaseNumberRecognizer(
             labels=[label for item in language_packs for label in item.case_labels]
@@ -1183,6 +1386,7 @@ def create_deterministic_recognizers(
         recognizers.extend(
             (
                 AtUidRecognizer(),
+                AtTaxNumberRecognizer(),
                 AtSocialSecurityRecognizer(),
                 AtCompanyRegisterRecognizer(),
             )

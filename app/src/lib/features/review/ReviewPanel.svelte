@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { t } from '#lib/state/i18n.svelte.js';
-	import { aiView, type Action, type Question } from '#lib/review/state.js';
+	import type { MessageKey } from '#lib/i18n/translate.js';
+	import {
+		aiView,
+		sameValues,
+		similarQuestions,
+		type Action,
+		type Question
+	} from '#lib/review/state.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -22,16 +29,18 @@
 	let {
 		open = $bindable(true),
 		ready = true,
+		problem,
 		questions,
 		files,
+		saveLabel,
 		otherOpen,
 		suggestions,
 		saveLock,
 		saves = false,
-		again = false,
 		onsave,
 		onOtherFolder,
 		ondecide,
+		ondecideall,
 		onshow,
 		onundo,
 		onsuggestions
@@ -39,21 +48,24 @@
 		open?: boolean;
 		/** Findings for the file are loaded; nothing to show before that. */
 		ready?: boolean;
+		/** Why this file has no findings and will not get any on its own. */
+		problem?: string;
 		questions: readonly Question[];
-		/** Files belonging to the entry, for “Save all n files”. */
+		/** Files belonging to the entry. */
 		files: number;
+		/** Says how many of them will be saved. */
+		saveLabel: string;
 		/** Additional files with open questions; `null` when there is only one file. */
 		otherOpen: number | null;
 		suggestions: number;
 		/** Reason saving is currently blocked; otherwise `undefined`. */
 		saveLock?: string;
 		saves?: boolean;
-		/** Entry already saved: show “Save again”. */
-		again?: boolean;
 		onsave: () => void;
 		onOtherFolder: () => void;
 		onshow: (findingId: string) => void;
 		ondecide: (findingId: string, action: Action) => void;
+		ondecideall: (findingIds: readonly string[], action: Action) => void;
 		onundo: (findingId: string) => void;
 		onsuggestions: () => void;
 	} = $props();
@@ -62,6 +74,7 @@
 		questions.filter((question) => question.decision?.by !== 'ai-suggestion')
 	);
 	const byAi = $derived(questions.filter((question) => question.decision?.by === 'ai-suggestion'));
+	const similar = $derived(similarQuestions(byHand));
 	const openCount = $derived(questions.filter((question) => !question.decision).length);
 
 	const subline = $derived(
@@ -93,6 +106,11 @@
 			short: t(view.short),
 			percent: Math.round(view.safety * 100)
 		});
+	}
+
+	function decideGroup(ids: readonly string[], action: Action): void {
+		if (ids.length === 1) ondecide(ids[0], action);
+		else ondecideall(ids, action);
 	}
 
 	/** Short snippet around the position, trimmed to word boundaries. */
@@ -135,7 +153,15 @@
 			/>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4.5 pt-1.5 pb-5">
-			{#if !ready}
+			{#if problem}
+				<div class="flex flex-col gap-2">
+					<h2 class="font-serif text-heading font-normal tracking-[-0.01em]">
+						{t('review.problem.title')}
+					</h2>
+					<p class="text-ui text-pretty text-muted">{problem}</p>
+					{#if subline}<p class="text-ui text-muted">{subline}</p>{/if}
+				</div>
+			{:else if !ready}
 				<Spinner size={18} label={t('common.loads')} class="mt-2 text-subtle" />
 			{:else}
 				<div class="flex flex-col gap-2">
@@ -158,6 +184,38 @@
 						</Button>
 					{/if}
 				</div>
+
+				{#if similar.length > 0}
+					<ul class="flex flex-col gap-2" aria-label={t('review.similar')}>
+						{#each similar as group (group.category)}
+							{@const label = t(`category.${group.category}` as MessageKey)}
+							<li
+								class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-line bg-surface px-3.5 py-2.5"
+							>
+								<span class="flex flex-col">
+									<span class="font-semibold">{label}</span>
+									<span class="text-caption text-muted"
+										>{t('question.open', { n: group.ids.length })}</span
+									>
+								</span>
+								<span class="flex gap-1">
+									{#each ['accept', 'reject'] as const as action (action)}
+										<Button
+											variant="link"
+											size="sm"
+											aria-label="{label}: {t(
+												action === 'accept' ? 'review.similar.mask' : 'review.similar.keep'
+											)}"
+											onclick={() => ondecideall(group.ids, action)}
+										>
+											{t(action === 'accept' ? 'review.similar.mask' : 'review.similar.keep')}
+										</Button>
+									{/each}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 
 				{#if byHand.length > 0}
 					<ul class="flex flex-col gap-2.5">
@@ -200,11 +258,13 @@
 							<Icon name="aufklappen" size={16} class="group-open:rotate-180" />
 						</summary>
 						<div class="flex flex-col gap-2">
-							{#each byAi as question (question.finding.id)}
+							{#each sameValues(byAi) as group (group[0].finding.id)}
+								{@const question = group[0]}
 								<div class="relative" data-question={question.finding.id}>
 									<DecidedRow
 										byAi
 										value={question.finding.text}
+										count={group.length}
 										rationale={rationale(question)}
 										result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
 										action={t(
@@ -213,8 +273,8 @@
 												: 'question.maskAnyway'
 										)}
 										onaction={() =>
-											ondecide(
-												question.finding.id,
+											decideGroup(
+												group.map((item) => item.finding.id),
 												question.decision?.action === 'accept' ? 'reject' : 'accept'
 											)}
 									/>
@@ -249,7 +309,7 @@
 				title={saveLock}
 				onclick={onsave}
 			>
-				{again ? t('review.saveAgain') : t('review.save', { n: files })}
+				{saveLabel}
 			</Button>
 			{#if saveLock}
 				<p class="text-caption text-subtle">{saveLock}</p>

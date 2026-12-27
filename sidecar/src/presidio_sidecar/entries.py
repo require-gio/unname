@@ -5,7 +5,8 @@ history needs: title, timestamp, kind, status, file list with counters, the
 content-free review state (finding IDs, offsets, decisions), the draft state and
 the export history (time, method, folder, filenames, check data). Document text,
 original values and replacements are never stored here – they live in the draft
-state (``drafts.py``), encrypted with a separate key per entry.
+state (``drafts.py``), encrypted with a separate key per entry. The same goes for
+a copied text and its masked version.
 
 This key (wrapped with the main draft-state key) is kept by the history alongside
 the entry, not inside the entry: it never leaves the sidecar via the API, and
@@ -27,7 +28,7 @@ import os
 import secrets
 import tempfile
 import threading
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -128,6 +129,10 @@ class FileOutput(_Model):
     residual_risk: ResidualStatus = "not_run"
     residual_classes: tuple[str, ...] = ()
     anonymous_blockers: tuple[str, ...] = ()
+    #: Pictures in the copy that were not read and are not blackened.
+    open_pictures: int = Field(default=0, ge=0)
+    #: Pictures and charts of a Word or Excel file that the copy does not have.
+    removed_pictures: int = Field(default=0, ge=0)
     rendered_pages: int = Field(default=0, ge=0)
     text_extraction_checked: bool = False
     verified_targets: int = Field(default=0, ge=0)
@@ -183,6 +188,19 @@ class FileReview(_Model):
     manual: tuple[ManualState, ...] = ()
 
 
+class SkippedFile(_Model):
+    """A file that was chosen but is not part of the result – name and reason only."""
+
+    name: str = Field(max_length=1024)
+    #: Same codes as ``EntryFile.error_code`` and the rejections; ``cancelled`` if the
+    #: detection was stopped.
+    code: str = Field(max_length=64)
+
+
+#: As many as one submission can hold.
+MAX_REJECTED: Final = 200
+
+
 class ExportedFile(_Model):
     """A file from a storage in the export history – like ``FileOutput``, but content-free."""
 
@@ -211,6 +229,8 @@ class EntryExport(_Model):
     #: Draft state that was saved (``Entry.draft_revision``).
     revision: int = Field(default=0, ge=0)
     files: tuple[ExportedFile, ...] = ()
+    #: What this save left out: files that could not be read or were never accepted.
+    not_saved: tuple[SkippedFile, ...] = ()
 
 
 #: An entry tracks this many saves; older ones drop from the history (files in the
@@ -242,6 +262,8 @@ class Entry(_Model):
     updated_at: datetime
     masking: MaskingSpec
     files: tuple[EntryFile, ...] = ()
+    #: Chosen files that were not accepted, so that they do not vanish without a word.
+    rejected: tuple[SkippedFile, ...] = ()
     #: Review state per file ID so that “Nochmal bearbeiten” can reapply the decisions.
     review: dict[str, FileReview] = Field(default_factory=dict)
     #: Last saved (documents) — only after the harness has published the files.
@@ -288,6 +310,13 @@ class Entry(_Model):
 
     def file(self, file_id: str) -> EntryFile | None:
         return next((item for item in self.files if item.id == file_id), None)
+
+    def with_rejected(self, rejected: Iterable[SkippedFile]) -> tuple[SkippedFile, ...]:
+        """Known and new rejections, without repeats and without files that made it later."""
+
+        accepted = {item.name for item in self.files}
+        merged = dict.fromkeys((*self.rejected, *rejected))
+        return tuple(item for item in merged if item.name not in accepted)[-MAX_REJECTED:]
 
     @property
     def changed_since_save(self) -> bool:
@@ -444,7 +473,7 @@ class EntryStore:
         return entry
 
     def ensure_draft_key(self, entry_id: str, create: Callable[[str], str]) -> str:
-        """Draft key; legacy data gets it on first read."""
+        """Draft key; legacy data gets it on first read, a text entry with its text."""
 
         with self._lock:
             self.get(entry_id)

@@ -393,9 +393,13 @@ PACKS: Final[Mapping[str, LanguagePack]] = MappingProxyType({"de": GERMAN, "en":
 DEFAULT_DOCUMENT_LANGUAGE: Final = next(iter(PACKS))
 #: US data gets US values in every document language.
 US_LOCALE: Final = "en_US"
+#: The same for Austrian data; German data gets the values of the German pack.
+AT_LOCALE: Final = "de_AT"
 #: Every Faker locale that an invented value can come from. The packaged sidecar
 #: contains only these (``presidio-sidecar.spec``).
-SURROGATE_LOCALES: Final = frozenset({pack.faker_locale for pack in PACKS.values()} | {US_LOCALE})
+SURROGATE_LOCALES: Final = frozenset(
+    {pack.faker_locale for pack in PACKS.values()} | {US_LOCALE, AT_LOCALE}
+)
 
 if tuple(PACKS) != LANGUAGES:  # pragma: no cover - contract between catalog and packs
     raise RuntimeError("Sprachpakete und Katalog-Sprachen weichen voneinander ab.")
@@ -464,6 +468,7 @@ __all__ = [
     "GERMAN",
     "PACKS",
     "SURROGATE_LOCALES",
+    "AT_LOCALE",
     "US_LOCALE",
     "Country",
     "DocumentLanguage",

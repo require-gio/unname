@@ -6,14 +6,16 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import replace
 from time import monotonic
+from typing import Final
 
 import regex
 
 from ..catalog import CATEGORY_BY_ENTITY
 from ..languages import DEFAULT_DOCUMENT_LANGUAGE
 from ..value_matching import Repetition, is_repetition, repetition_rule
-from .models import DetectionResult, Finding, FindingSource, LanguageSegment
+from .models import ONLY_HERE_DETECTOR, DetectionResult, Finding, FindingSource, LanguageSegment
 from .ner import (
     EntityThresholds,
     NerAdapter,
@@ -22,7 +24,7 @@ from .ner import (
     filter_ner_findings,
 )
 from .spans import resolve_overlaps, trim_finding
-from .suspicion import find_name_suspicions
+from .suspicion import find_name_parts, find_name_suspicions
 from .word_classes import TermCheck, WordClassTagger, language_lookup, without_non_names
 from .wordlists import (
     LabelWords,
@@ -110,6 +112,7 @@ class DetectionPipeline:
         business_terms_by_language: Mapping[str, Iterable[str]] | None = None,
         language_thresholds: Mapping[str, EntityThresholds] | None = None,
         term_check: TermCheck | None = None,
+        split: Callable[[Finding], Iterable[Finding]] | None = None,
     ) -> DetectionResult:
         """Runs NER, post-filtering, span resolution, and suspicion review.
 
@@ -122,6 +125,8 @@ class DetectionPipeline:
         (``sentence_starters_by_language``), and ``language_thresholds`` calibrates
         NER thresholds per language. Business terms are also selected per segment
         from ``business_terms_by_language``.
+
+        ``split`` ends what the model found at the cells of a table (``tables.py``).
         """
 
         allowed = (
@@ -205,6 +210,14 @@ class DetectionPipeline:
             ner_findings = tuple(
                 finding for finding in ner_findings if finding.entity_type in allowed
             )
+        if split is not None:
+            ner_findings = tuple(piece for finding in ner_findings for piece in split(finding))
+        # Before the word classes and overlaps, so that a place in the next line can win there.
+        ner_findings = tuple(
+            _without_form_of_address(text, piece)
+            for finding in ner_findings
+            for piece in _person_per_line(text, finding)
+        )
         if self.word_classes is not None:
             # Before overlap and repetition checking: A "Sie" dropped here
             # cannot trigger repetition questions later.
@@ -215,7 +228,9 @@ class DetectionPipeline:
                 language_at=language_lookup(languages, self.language),
                 term_check=term_check,
             )
-        resolved = resolve_overlaps((*base_findings, *ner_findings))
+        resolved = _with_repeated_birth_dates(
+            text, resolve_overlaps((*base_findings, *ner_findings))
+        )
         if on_resolved is not None:
             on_resolved(resolved)
         if progress is not None:
@@ -249,6 +264,23 @@ class DetectionPipeline:
         for finding in suspicious:
             words = text[finding.start : finding.end].split()
             (field_labels if self.label_words.is_label(words) else names).append(finding)
+        if suspicion_enabled:
+            ordinary = (
+                normalize_terms(default_starters)
+                | active_business_terms
+                | frozenset().union(*terms_by_language.values())
+            )
+            names.extend(
+                find_name_parts(
+                    text,
+                    (finding for finding in resolved if finding.entity_type == "PERSON"),
+                    (*resolved, *names),
+                    is_ordinary=lambda word: (
+                        normalize_term(word) in ordinary or self.label_words.knows(word)
+                    ),
+                )
+            )
+            names.sort(key=lambda finding: (finding.start, finding.end))
         # This position-accurate recall closure is not an optional
         # name heuristic: Even profiles without ``capitalized_bigram`` must
         # present a skipped occurrence of an already recognized value for
@@ -260,6 +292,73 @@ class DetectionPipeline:
             field_labels=tuple(field_labels),
         )
         return DetectionResult(confirmed=resolved, suspicious=suspicious, languages=languages)
+
+
+def _person_per_line(text: str, finding: Finding) -> Iterator[Finding]:
+    """Separates a name from what stands in the line below, such as the city of an address.
+
+    One value for both would leave a gap in the copy, and restoring would put the city back
+    behind the name. A name that is wrapped in running text stays in one piece.
+    """
+
+    start, end = finding.start, finding.end
+    if finding.entity_type != "PERSON":
+        yield finding
+        return
+    for line_break in regex.finditer(r"\s*[\r\n]\s*", text[start:end]):
+        break_start, break_end = (
+            finding.start + line_break.start(),
+            finding.start + line_break.end(),
+        )
+        starts_line = not text[:start].rpartition("\n")[2].strip()
+        next_line = regex.split(r"[\r\n]", text[break_end:], maxsplit=1)[0]
+        ends_line = break_end + len(next_line.rstrip()) <= end
+        if len(text[start:break_start].split()) > 1 and (starts_line or ends_line):
+            yield replace(finding, start=start, end=break_start, text=text[start:break_start])
+            start = break_end
+    yield finding if start == finding.start else replace(finding, start=start, text=text[start:end])
+
+
+FORM_OF_ADDRESS: Final = regex.compile(
+    r"(?:(?:Herrn?|Frau|Familie|Mr|Mrs|Ms|Miss|Dr|Prof|Mag|Ing|Dipl)\b\.?[^\S\r\n]*(?:-[ ]?)?)+"
+    r"(?=\p{Lu})"
+)
+
+
+def _without_form_of_address(text: str, finding: Finding) -> Finding:
+    """Leaves "Herrn" and "Dr." in the sentence, whether or not the model includes them.
+
+    Otherwise the same person gets two codes, and the sentence around the code is broken.
+    """
+
+    if finding.entity_type != "PERSON":
+        return finding
+    address = FORM_OF_ADDRESS.match(text, finding.start, finding.end)
+    if address is None:
+        return finding
+    return replace(finding, start=address.end(), text=text[address.end() : finding.end])
+
+
+def _with_repeated_birth_dates(text: str, findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
+    """Treat a date as a birth date if the document names it as one elsewhere.
+
+    Without its label, the same day would stay readable as an ordinary date.
+    """
+
+    births = {
+        compact_value(text[finding.start : finding.end])
+        for finding in findings
+        if finding.entity_type == "BIRTH_DATE"
+    }
+    if not births:
+        return findings
+    return tuple(
+        replace(finding, entity_type="BIRTH_DATE")
+        if finding.entity_type == "DATE_TIME"
+        and compact_value(text[finding.start : finding.end]) in births
+        else finding
+        for finding in findings
+    )
 
 
 def _language_at(segments: tuple[LanguageSegment, ...], offset: int) -> str | None:
@@ -398,7 +497,10 @@ def _expand_duplicate_suspicions(
     for seed in occupied:
         value = text[seed.start : seed.end]
         rule = repetition_rule(
-            value, seed.entity_type, rest=seed.detector == DUPLICATE_REST_DETECTOR
+            value,
+            seed.entity_type,
+            rest=seed.detector == DUPLICATE_REST_DETECTOR,
+            only_here=seed.detector == ONLY_HERE_DETECTOR,
         )
         if value.strip() and rule is not Repetition.NOWHERE:
             key = keys[normalize_term(value)] = compact_value(value)
@@ -431,7 +533,8 @@ def _expand_duplicate_suspicions(
                 left += 1
             while right > left and text[right - 1].isspace():
                 right -= 1
-            if left == right:
+            # A period that a shorter name leaves over is nothing to decide about.
+            if not any(character.isalnum() for character in text[left:right]):
                 continue
             nearest = bisect_left(label_starts, right) - 1
             if nearest >= 0 and field_labels[nearest].end > left:

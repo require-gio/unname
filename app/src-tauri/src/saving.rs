@@ -826,7 +826,9 @@ pub async fn reload(
         }
     }
     if !missing.is_empty() {
-        let chosen = inputs::pick(app, false, title).await?.unwrap_or_default();
+        let chosen = inputs::pick(app, false, title, None)
+            .await?
+            .unwrap_or_default();
         let mut unmatched = Vec::new();
         for file in missing {
             let wanted = Path::new(&file.name)

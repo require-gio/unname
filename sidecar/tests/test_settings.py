@@ -17,9 +17,9 @@ from presidio_sidecar import templates, vault_backup, vocabulary
 from presidio_sidecar.analysis import PlainTextAnalyzer
 from presidio_sidecar.base_profile import base_profile
 from presidio_sidecar.config import Settings
-from presidio_sidecar.detection import DetectionPipeline, FindingSource
+from presidio_sidecar.detection import DetectionPipeline, DetectionResult, Finding, FindingSource
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
-from presidio_sidecar.masking import MaskingSpec
+from presidio_sidecar.masking import MaskingSpec, processing_request
 from presidio_sidecar.profiles import load_profiles
 from presidio_sidecar.registry import MasterDataRegistry
 from presidio_sidecar.registry_crypto import generate_registry_key
@@ -616,3 +616,37 @@ def test_model_inventory_lists_all_components(api: Harness) -> None:
         item["source"] in {"download", "bundle", "local", "system"} for item in body["components"]
     )
     assert body["total_bytes"] == sum(item["size_bytes"] or 0 for item in body["components"])
+
+
+def test_own_vocabulary_is_masked_whatever_the_categories_say(api: Harness) -> None:
+    api.services.vocabulary().set_terms(
+        [
+            TermIn(text="Projekt Falke", entity_type="OTHER"),
+            TermIn(text="Holzbau Gruber", entity_type="ORGANIZATION"),
+        ]
+    )
+    text = "Projekt Falke läuft bei Holzbau Gruber. Mehr zu PROJEKT FALKE folgt."
+    recognizers, _patterns = api.services.vocabulary().recognizers()
+    found = tuple(
+        Finding(result.entity_type, result.start, result.end, 1.0, "rule", detector=recognizer.name)
+        for recognizer in recognizers
+        for result in recognizer.analyze(text, recognizer.supported_entities)
+    )
+    own_and_other = (*found, Finding("ORGANIZATION", 18, 23, 1.0, "ner", detector="gliner"))
+
+    def masked(findings: tuple[Finding, ...]) -> str:
+        return (
+            api.services.processor()
+            .apply(
+                text,
+                DetectionResult(confirmed=findings),
+                processing_request(
+                    MaskingSpec(method="irreversible", style="placeholder", categories=())
+                ),
+            )
+            .text
+        )
+
+    assert masked(found) == "[Angabe] läuft bei [Firma]. Mehr zu [Angabe] folgt."
+    # Other places of a category that is off stay readable.
+    assert "läuft bei" in masked(own_and_other[-1:])

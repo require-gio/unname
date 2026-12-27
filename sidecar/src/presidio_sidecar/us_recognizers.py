@@ -88,7 +88,7 @@ _UNIT = (
     r"(?:[A-Za-z]?[0-9][A-Za-z0-9-]{0,8}|[A-Z])"
 )
 _OPTIONAL_UNIT = rf"(?:{_LINE}{_UNIT})?"
-_CITY_STATE_ZIP = rf"{_WORD}(?:[ ]+{_WORD}){{0,4}}?,?[ ]+{_STATE}[ ]+{_ZIP}(?![\w/-])"
+CITY_STATE_ZIP = rf"{_WORD}(?:[ ]+{_WORD}){{0,4}}?,?[ ]+{_STATE}[ ]+{_ZIP}(?![\w/-])"
 _HOUSE = r"[0-9]{1,6}[a-z]?[ ]+"
 _STREET = (
     rf"{_HOUSE}(?:(?:{_STREET_WORD}[ ]+){{1,6}}?|[0-9]{{1,3}}[ ]+){_SUFFIX}"
@@ -97,12 +97,12 @@ _STREET = (
 # "123 Broadway" needs a separate city, state and ZIP to distinguish a street
 # without a suffix from a quantity followed by an item description.
 _UNSUFFIXED = (
-    rf"{_HOUSE}{_WORD}(?:[ ]+{_WORD}){{0,4}}(?={_OPTIONAL_UNIT}{_SEPARATOR}{_CITY_STATE_ZIP})"
+    rf"{_HOUSE}{_WORD}(?:[ ]+{_WORD}){{0,4}}(?={_OPTIONAL_UNIT}{_SEPARATOR}{CITY_STATE_ZIP})"
 )
 _PO_BOX = r"(?:P\.?[ ]*O\.?|Post[ ]+Office)[ ]+Box[ ]+\#?[0-9]{1,10}"
 _ADDRESS = re.compile(
     rf"(?<![\w$/-])(?:{_STREET}|{_PO_BOX}|{_UNSUFFIXED}){_OPTIONAL_UNIT}(?!\w)"
-    rf"(?P<postal>{_LINE}{_CITY_STATE_ZIP})?",
+    rf"(?P<postal>{_LINE}{CITY_STATE_ZIP})?",
     re.IGNORECASE,
 )
 _DEVICE = re.compile(r"\b(?:hard|flash|thumb|disk|solid state) +drive\b", re.IGNORECASE)

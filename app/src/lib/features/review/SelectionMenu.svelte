@@ -9,6 +9,10 @@
 		number: 'CUSTOMER_NUMBER',
 		other: 'OTHER'
 	};
+
+	export function kindForType(type: string | null | undefined): InfoKind | undefined {
+		return (Object.keys(TYPE_FOR_KIND) as InfoKind[]).find((kind) => TYPE_FOR_KIND[kind] === type);
+	}
 </script>
 
 <script lang="ts">
@@ -41,6 +45,7 @@
 		text = $bindable(''),
 		kind = $bindable('name'),
 		occurrence,
+		covered = 0,
 		files,
 		mode = 'addLater',
 		notice,
@@ -53,6 +58,8 @@
 		text?: string;
 		kind?: InfoKind;
 		occurrence: number;
+		/** How many of them detection found already; marking adds only the others. */
+		covered?: number;
 		files: number;
 		mode?: 'addLater' | 'expand' | 'shorten' | 'search';
 		/** Message below the buttons: why it’s disabled or that nothing was found. */
@@ -142,7 +149,10 @@
 		<ChipSelect label={t('selection.kind')} {options} bind:value={kind} />
 	{/if}
 	{#if (mode === 'addLater' && occurrence > 1) || (mode === 'search' && occurrence > 0)}
-		<p class="text-label text-ink-2">{everywhere}</p>
+		<p class="text-label text-ink-2">
+			{everywhere}
+			{#if covered > 0}{t('selection.covered', { n: covered })}{/if}
+		</p>
 	{/if}
 	<div class="flex gap-2">
 		<Button variant="primary" size="sm" class="h-9.5 flex-1" disabled={!ready} onclick={onmask}>

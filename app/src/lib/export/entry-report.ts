@@ -1,4 +1,5 @@
 import type { MessageKey, Translator } from '#lib/i18n/translate.js';
+import { ablehnungsText } from '#lib/inputs/rejection.js';
 import { CATALOG } from '#lib/masking/catalog.js';
 import type { EntryReportResponse, FileOutput } from '#lib/sidecar/api.gen.js';
 import { LABEL_DISPLAY } from '#lib/ui/labels.js';
@@ -65,7 +66,9 @@ function residualRiskClasses(classes: readonly string[], t: Translator): string[
 }
 
 function residualRisk(output: FileOutput, t: Translator): string {
-	const status = output.residual_risk ?? 'not_run';
+	const reported = output.residual_risk ?? 'not_run';
+	// The sidecar warns from two classes, but even one keeps the strongest label away.
+	const status = reported === 'clear' && output.residual_classes?.length ? 'warning' : reported;
 	return t(RESIDUAL_RISK[status], {
 		classes: residualRiskClasses(output.residual_classes ?? [], t).join(', ')
 	});
@@ -179,6 +182,12 @@ export function entryReport(
 		}
 		if (file.source_changed) notices.push(t('report.notice.changed', { name: file.name }));
 	});
+	for (const file of report.not_saved ?? []) {
+		files.push({
+			label: file.name,
+			value: `${t('report.file.notSaved')}. ${t(ablehnungsText(file.code))}`
+		});
+	}
 	chapters.push({
 		title: t('report.files'),
 		lines: files,

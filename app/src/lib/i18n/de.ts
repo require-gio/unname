@@ -53,6 +53,8 @@ export const de = {
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert. Weitere Antworten lassen sich jederzeit hier einfügen.',
 	'help.saved.originals':
 		'Die Originale bleiben unverändert. Bei jedem Speichern legt unname einen eigenen Ordner für die maskierten Kopien an. Mit „Ordner öffnen“ gelangen Sie direkt dorthin.',
+	'help.copied.text':
+		'Hier wechseln Sie zwischen der maskierten Fassung und dem Original. Beide liegen verschlüsselt auf diesem Gerät, bis der Eintrag gelöscht wird.',
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
 
@@ -99,6 +101,7 @@ export const de = {
 	'historyList.yesterday': 'Gestern',
 	'historyList.empty': 'Noch nichts im Verlauf.',
 	'historyList.files': { one: 'Eine Datei', other: '{n} Dateien' },
+	'historyList.filesOf': '{n} von {total} Dateien',
 	'historyList.status.processing': 'wird geprüft',
 	'historyList.status.review': 'zu prüfen',
 	'historyList.status.saved': 'gespeichert',
@@ -126,10 +129,11 @@ export const de = {
 	'history.status.review': 'Zu prüfen',
 	'history.status.failed': 'Fehler',
 	'history.status.changed': 'Seit dem Speichern geändert',
+	'history.status.partlySaved': '{n} von {total} gespeichert',
 	'history.status.saved': 'Gespeichert',
 	'history.status.copied': 'Kopiert',
 	'history.format.scan': '{format}-Scan',
-	'history.format.more': { one: '+ein weiteres', other: '+{n} weitere' },
+	'history.format.more': { one: '+ ein weiteres', other: '+ {n} weitere' },
 	'history.pages': { one: 'eine Seite', other: '{n} Seiten' },
 	'history.extent.empty': 'Keine Dateien',
 	'history.reference': 'Referenz',
@@ -139,7 +143,7 @@ export const de = {
 		other: '{shown} von {n} Einträgen'
 	},
 	'history.search.label': 'Nach Titel, Referenz, Datum oder Format suchen',
-	'history.search.placeholder': 'Titel, Referenz, Datum …',
+	'history.search.placeholder': 'Titel, Referenz, Datum, Format …',
 	'history.search.clear': 'Suche löschen',
 	'history.sort.label': 'Sortierung',
 	'history.sort.newest': 'Neueste zuerst',
@@ -156,7 +160,8 @@ export const de = {
 		'Noch nichts im Verlauf. Abgelegte Dokumente und maskierte Texte erscheinen hier.',
 	'history.empty.open': 'Gerade ist nichts offen.',
 	'history.empty.completed': 'Noch nichts abgeschlossen.',
-	'history.empty.search': 'Keine passenden Einträge.',
+	'history.empty.search':
+		'Keine passenden Einträge. Der Verlauf kennt Titel, Referenz, Datum und Format, aber keine Dateinamen.',
 	'history.error.initial': 'Der Verlauf konnte nicht geladen werden.',
 	'history.error.stale':
 		'Der Verlauf ließ sich gerade nicht aktualisieren. Angezeigt wird der letzte Stand.',
@@ -166,6 +171,9 @@ export const de = {
 	'history.info.storage': 'Speicherung',
 	'history.info.storageUnknown': 'Speicherplatz gerade nicht bekannt',
 	'history.openFolder': 'Ordner öffnen für {title} #{reference}',
+	'history.restore': 'Antwort zurückübersetzen für {title} #{reference}',
+	'history.restore.irreversible':
+		'Anonymisiert, lässt sich nicht zurückübersetzen: {title} #{reference}',
 	'history.rename.action': 'Umbenennen: {title} #{reference}',
 	'history.rename.title': 'Eintrag umbenennen',
 	'history.rename.description':
@@ -221,25 +229,27 @@ export const de = {
 	'text.output.irreversible': 'Dauerhaft maskiert',
 	'text.live': 'aktualisiert sich beim Tippen',
 	'text.running': 'wird aktualisiert …',
-	'text.empty': 'Hier erscheint Ihr Text – ohne persönliche Daten.',
+	'text.empty': 'Hier erscheint Ihr maskierter Text.',
 	'text.questions.no': 'keine Fragen',
 	'text.questions.masked': {
 		one: 'Eine unsichere Stelle vorsichtshalber maskiert',
 		other: '{n} unsichere Stellen vorsichtshalber maskiert'
 	},
 	'text.restore': 'Antwort zurückübersetzen',
-	'text.copied': 'Kopiert – der Text steht ohne persönliche Daten in der Zwischenablage.',
+	'text.restore.error': 'Die Rückübersetzung ließ sich nicht öffnen. Bitte noch einmal versuchen.',
+	'text.codes.error':
+		'Der Text ist kopiert, aber die Codes darin ließen sich nicht sichern. Bitte noch einmal über »Kopieren« versuchen.',
+	'text.copied': 'Kopiert. {count}. Bitte vor dem Weitergeben prüfen.',
 	'text.copy.error': 'Kopieren hat nicht geklappt. Bitte noch einmal versuchen.',
 	'text.clipboard.error':
 		'Der Text ließ sich nicht in die Zwischenablage legen. Bitte noch einmal kopieren.',
 	'text.error': 'Der Text konnte gerade nicht maskiert werden.',
 	'text.tooLarge': 'Der Text ist für den Text-Modus zu lang. Als Datei abgelegt geht es.',
 	'text.notice':
-		'Ideal für E-Mails und Chat-Nachrichten. Derselbe Name bekommt denselben Code wie in Ihren Dokumenten – so klappt auch die Rückübersetzung.',
+		'Ideal für E-Mails und Chat-Nachrichten. Derselbe Name bekommt denselben Code wie in Ihren Dokumenten – so klappt auch die Rückübersetzung. Beim Kopieren bleibt der Text verschlüsselt im Verlauf.',
 
 	// Entry
 	'entry.files': 'Dateien',
-	'entry.created': 'Angelegt {time}',
 	'entry.rejected': 'Nicht übernommen',
 	'entry.partialImport':
 		'Einige Dateien wurden nicht übernommen. Details finden Sie in der Übersicht.',
@@ -248,10 +258,6 @@ export const de = {
 	'entry.error': 'Der Eintrag konnte gerade nicht geladen werden.',
 	'entry.flushFailed':
 		'Der letzte Arbeitsstand konnte nicht gesichert werden. Bitte erneut versuchen.',
-	'entry.text.info':
-		'Der Text selbst wird nicht gespeichert – nur, dass er kopiert wurde. Die Codes darin lassen sich zurückübersetzen.',
-	'entry.text.infoIrreversible':
-		'Der Text selbst wird nicht gespeichert – nur, dass er kopiert wurde.',
 	'file.ready': 'bereit zum Prüfen',
 	'file.photo': 'Foto eines Dokuments',
 	'file.previousFound': {
@@ -265,12 +271,39 @@ export const de = {
 	// Reasons for rejected files (`#lib/inputs/rejection.ts`)
 	'rejection.format': 'Dieses Format wird nicht unterstützt.',
 	'rejection.tooLarge': 'Die Datei ist größer als 50 MB.',
-	'rejection.empty': 'Die Datei ist leer.',
+	'rejection.empty': 'Die Datei enthält keinen Text.',
 	'rejection.unreadable': 'Die Datei ließ sich nicht lesen.',
+	'rejection.damaged': 'Die Datei ist beschädigt.',
+	'rejection.damaged.tip':
+		'Prüfen Sie, ob sie sich in einem anderen Programm öffnen lässt, und speichern Sie sie dort neu.',
+	'rejection.password': 'Die Datei ist mit einem Passwort geschützt.',
+	'rejection.password.tip': 'Speichern Sie eine Kopie ohne Passwort und fügen Sie diese hinzu.',
+	'rejection.oldOffice': 'Dieses Office-Format wird nicht unterstützt.',
+	'rejection.oldOffice.tip':
+		'Speichern Sie Texte in Word als .docx und Tabellen in Excel als .xlsx.',
+	'rejection.encoding': 'Die Zeichen dieser Textdatei sind nicht lesbar.',
+	'rejection.encoding.tip': 'Speichern Sie die Datei mit der Codierung UTF-8.',
+	'rejection.tooManyPages': 'Die PDF-Datei hat zu viele Seiten.',
+	'rejection.tooManyPages.tip': 'Teilen Sie sie in mehrere Dateien.',
+	'rejection.embedded': 'Die Word-Datei enthält eingebettete Inhalte wie Diagramme oder Tabellen.',
+	'rejection.embedded.tip': 'Entfernen Sie diese in Word oder speichern Sie die Datei als PDF.',
+	'rejection.footnotes': 'Die Word-Datei enthält Fußnoten oder Endnoten.',
+	'rejection.footnotes.tip': 'Speichern Sie die Datei in Word als PDF.',
+	'rejection.formFields': 'Die Word-Datei enthält Formularfelder.',
+	'rejection.formFields.tip': 'Speichern Sie die Datei in Word als PDF.',
+	'rejection.trackedChanges': 'Die Word-Datei enthält nachverfolgte Änderungen.',
+	'rejection.trackedChanges.tip':
+		'Nehmen Sie die Änderungen in Word an oder lehnen Sie sie ab, und speichern Sie die Datei.',
+	'rejection.comments': 'Die Word-Datei enthält Kommentare.',
+	'rejection.comments.tip': 'Löschen Sie die Kommentare in Word und speichern Sie die Datei.',
+	'rejection.textBoxes': 'Die Word-Datei enthält Textfelder.',
+	'rejection.textBoxes.tip': 'Speichern Sie die Datei in Word als PDF.',
 	'rejection.ocr': 'Für Scans fehlt gerade die Texterkennung.',
 	'rejection.analysis': 'Die Erkennung ist fehlgeschlagen.',
 	'ocr.notice':
 		'Scans und Fotos brauchen die Texterkennung. Laden Sie sie unter Modelle & Speicher und versuchen Sie es danach erneut.',
+	'ocr.notice.program':
+		'Das Programm für die Texterkennung fehlt in dieser Installation. Scans und Fotos lassen sich deshalb nicht lesen. Installieren Sie unname neu, um es zu ergänzen.',
 	'ocr.load': 'Texterkennung laden',
 	'rejection.notProvided': 'Die Datei konnte nicht an die lokale Verarbeitung übergeben werden.',
 	'rejection.otherwise': 'Die Datei wurde nicht angenommen.',
@@ -282,9 +315,9 @@ export const de = {
 	// Restore (AI answer restored)
 	'restore.navigation': 'Navigation',
 	'restore.overview': 'Übersicht',
-	'restore.title': 'Antwort zurückübersetzt',
+	'restore.title': 'Antwort zurückübersetzen',
 	'restore.text':
-		'Die Codes wurden über die gemeinsame Übersetzungstabelle ersetzt – auch Codes aus früheren Einträgen.',
+		'Fügen Sie die Antwort der KI ein. Die Codes werden über die gemeinsame Übersetzungstabelle ersetzt – auch Codes aus früheren Einträgen.',
 	'restore.input': 'Antwort der KI',
 	'restore.kind': 'Art der Eingabe',
 	'restore.kind.text': 'Text',
@@ -295,10 +328,10 @@ export const de = {
 	'restore.mark': 'Eingesetzte Stellen markieren',
 	'restore.empty': 'Hier erscheint die Antwort mit den echten Namen.',
 	'restore.running': 'wird zurückübersetzt …',
-	'restore.error': 'Die Codes konnten gerade nicht zurückübersetzt werden.',
+	'restore.error': 'Die Antwort konnte gerade nicht zurückübersetzt werden.',
 	'restore.tooLarge': 'Die Antwort ist zu lang. Als Datei geht es.',
 	'restore.count': 'Zählung',
-	'restore.codes': { one: 'Ein Code', other: '{n} Codes' },
+	'restore.codes': { one: 'Eine Stelle', other: '{n} Stellen' },
 	'restore.replaced': 'ersetzt',
 	'restore.here': { one: 'Einer von hier', other: '{n} von hier' },
 	'restore.from': { one: 'Einer aus »{title}«', other: '{n} aus »{title}«' },
@@ -314,7 +347,9 @@ export const de = {
 	'restore.unknown': { one: 'Ein Code unbekannt', other: '{n} unbekannt' },
 	'restore.unknown.reason':
 		'nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel',
-	'restore.noCode': 'Kein Code gefunden – in der Antwort steht nichts zum Zurückübersetzen.',
+	'restore.unsure': { one: 'Ein Name unsicher', other: '{n} Namen unsicher' },
+	'restore.unsure.reason': 'nur ein Teil eines erfundenen Namens: bitte selbst prüfen und ersetzen',
+	'restore.noCode': 'Nichts gefunden – in der Antwort steht nichts zum Zurückübersetzen.',
 	'restore.asFile': 'Als Datei speichern',
 	'restore.asFile.title': 'Antwort mit echten Namen speichern',
 	'restore.asFile.name': 'Antwort_mit_Namen.txt',
@@ -327,15 +362,15 @@ export const de = {
 	},
 	'restore.file.drop': 'Datei von der KI hierher ziehen',
 	'restore.file.formats':
-		'Word, Excel, Markdown oder Text. Die Codes werden direkt in der Datei ersetzt, die Formatierung bleibt.',
+		'Word, Excel, Markdown oder Text. Codes und erfundene Namen werden direkt in der Datei ersetzt, die Formatierung bleibt.',
 	'restore.file.select': 'Datei wählen',
 	'restore.file.dialog': 'Datei von der KI auswählen',
 	'restore.file.running': 'Datei wird zurückübersetzt …',
 	'restore.file.byAi': 'von der KI',
 	'restore.file.found': {
-		zero: 'kein Code gefunden',
-		one: 'Ein Code gefunden',
-		other: '{n} Codes gefunden'
+		zero: 'keine Stelle gefunden',
+		one: 'Eine Stelle gefunden',
+		other: '{n} Stellen gefunden'
 	},
 	'restore.file.new': 'Neue Datei. Die Datei der KI bleibt unverändert.',
 	'restore.file.savedIn': 'gespeichert in {place}',
@@ -388,7 +423,7 @@ export const de = {
 	'label.irreversible.technicalTerm': 'Schwärzung – noch nicht anonym',
 	'label.level3': 'Anonym',
 	'label.level3.explanation':
-		'Bei absoluter Anonymisierung werden auch Orte und Datumsangaben maskiert. Die Datei erhält diese Einstufung, wenn die Restrisiko-Prüfung keine Hinweise mehr findet.',
+		'Bei absoluter Anonymisierung werden auch Orte und Datumsangaben maskiert. Die Datei erhält diese Einstufung, wenn die Restrisiko-Prüfung keine Hinweise mehr findet und kein ungeprüftes Bild übrig ist.',
 	'label.level3.technicalTerm': 'Anonymisierung (nur ohne Befund)',
 	'label.inReviewReport': 'Im Prüfbericht: {technicalTerm}',
 	'label.inventedNames': 'enthält erfundene Namen',
@@ -440,7 +475,7 @@ export const de = {
 
 	// Categories — chip, singular in menu title, plural in “Keep all …”
 	'detection.single.finance_ids': 'Eine Konto-, Ausweis- oder Zugangsangabe',
-	'detection.single.names': 'Ein Name',
+	'detection.single.names': 'Ein Name oder Geburtsdatum',
 	'detection.single.addresses': 'Eine Anschrift',
 	'detection.single.contact': 'Ein Kontakt',
 	'detection.single.numbers': 'Eine Kunden- oder Aktennummer',
@@ -450,7 +485,7 @@ export const de = {
 	'detection.single.dates': 'Ein Datum',
 	'detection.single.other_indirect': 'Ein weiteres Merkmal',
 	'category.finance_ids': 'Konto-, Ausweis- & Zugangsdaten',
-	'category.names': 'Namen',
+	'category.names': 'Namen & Geburtsdaten',
 	'category.addresses': 'Anschriften',
 	'category.contact': 'Telefon & E-Mail',
 	'category.numbers': 'Kunden- & Aktennummern',
@@ -461,6 +496,7 @@ export const de = {
 	'category.other_indirect': 'Weitere Merkmale',
 	'category.finance_ids.one': 'Konto- oder Ausweisdaten',
 	'category.names.one': 'Name',
+	'category.birthDate.one': 'Geburtsdatum',
 	'category.addresses.one': 'Anschrift',
 	'category.contact.one': 'Kontakt',
 	'category.numbers.one': 'Nummer',
@@ -470,7 +506,7 @@ export const de = {
 	'category.dates.one': 'Datum',
 	'category.other_indirect.one': 'Merkmal',
 	'category.finance_ids.plural': 'Konto-, Ausweis- & Zugangsdaten',
-	'category.names.plural': 'Namen',
+	'category.names.plural': 'Namen & Geburtsdaten',
 	'category.addresses.plural': 'Anschriften',
 	'category.contact.plural': 'Telefonnummern & E-Mails',
 	'category.numbers.plural': 'Kunden- & Aktennummern',
@@ -482,6 +518,7 @@ export const de = {
 
 	// Questions and decisions
 	'question.suspicion.names': 'Möglicher Name',
+	'question.suspicion.birthDate': 'Mögliches Geburtsdatum',
 	'question.suspicion.phone': 'Mögliche Telefonnummer',
 	'question.suspicion.email': 'Mögliche E-Mail-Adresse',
 	'question.suspicion.contact': 'Mögliche Kontaktangabe',
@@ -494,6 +531,7 @@ export const de = {
 	'question.suspicion.dates': 'Mögliches Datum',
 	'question.suspicion.other_indirect': 'Mögliches Merkmal',
 	'question.uncertain.names': 'Name prüfen',
+	'question.uncertain.birthDate': 'Geburtsdatum prüfen',
 	'question.uncertain.phone': 'Telefonnummer prüfen',
 	'question.uncertain.email': 'E-Mail-Adresse prüfen',
 	'question.uncertain.contact': 'Kontaktangabe prüfen',
@@ -562,6 +600,10 @@ export const de = {
 		other: 'Wird an allen {n} Stellen maskiert.'
 	},
 	'selection.everywhere.files': 'Wird an allen {n} Stellen in {files} Dateien maskiert.',
+	'selection.covered': {
+		one: 'Eine davon ist schon erkannt.',
+		other: '{n} davon sind schon erkannt.'
+	},
 	'selection.mask': 'Maskieren',
 	'selection.expand.title': '»{text}« als eine Stelle maskieren',
 	'selection.expand': 'Stelle erweitern',
@@ -615,6 +657,22 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
+	'review.limitedDetection':
+		'Eingeschränkte Erkennung auf diesem Gerät: Ein kleineres Modell sucht nach Namen, Firmen und Orten und übersieht mehr. Lesen Sie das Dokument bitte selbst durch.',
+	'review.removedPictures': {
+		one: 'Diese Word-Datei enthält ein Bild. unname kann es nicht prüfen und lässt es in der Kopie weg. Soll es sichtbar bleiben, speichern Sie die Datei in Word als PDF.',
+		other:
+			'Diese Word-Datei enthält {n} Bilder. unname kann sie nicht prüfen und lässt sie in der Kopie weg. Sollen sie sichtbar bleiben, speichern Sie die Datei in Word als PDF.'
+	},
+	'review.removedPictures.workbook': {
+		one: 'Diese Excel-Datei enthält ein Bild, ein Diagramm oder ein Textfeld. unname kann es nicht prüfen und lässt es in der Kopie weg.',
+		other:
+			'Diese Excel-Datei enthält {n} Bilder, Diagramme oder Textfelder. unname kann sie nicht prüfen und lässt sie in der Kopie weg.'
+	},
+	'review.pictures': {
+		one: 'Ein Bild wurde nicht geprüft. Ein Logo oder Foto kann zeigen, um wen es geht.',
+		other: '{n} Bilder wurden nicht geprüft. Logos und Fotos können zeigen, um wen es geht.'
+	},
 	'review.redaction.remove': 'Schwärzung entfernen',
 	'review.redaction.remove.title': 'Schwärzung entfernen?',
 	'review.redaction.remove.text':
@@ -695,7 +753,7 @@ export const de = {
 	'review.column.original': 'Original',
 	'review.column.result': 'So wird die Datei',
 	'review.keyboard':
-		'Codes mit Tab erreichen, Enter öffnet das Menü. Alt+N springt zur nächsten offenen Frage, Alt+M trägt eine Stelle nach. Leertaste halten zeigt das Original.',
+		'Codes mit Tab erreichen, Enter öffnet das Menü. Alt+N springt zur nächsten offenen Frage, Alt+M trägt eine Stelle nach. Strg+Z nimmt die letzte Änderung zurück. Leertaste halten zeigt das Original.',
 	'review.loads': 'Die Datei wird geladen …',
 	'review.updated': 'wird aktualisiert …',
 	'review.file.running': 'Diese Datei wird noch geprüft …',
@@ -705,6 +763,7 @@ export const de = {
 	'review.file.unavailable':
 		'Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar. Wählen Sie das Original noch einmal aus.',
 	'review.file.chooseOriginal': 'Original auswählen',
+	'review.problem.title': 'Nicht geprüft',
 	'review.file.cancelled': 'Die Erkennung dieser Datei wurde abgebrochen.',
 	'review.file.retry': 'Erneut versuchen',
 	'review.file.remove': 'Datei entfernen',
@@ -712,6 +771,10 @@ export const de = {
 	'review.file.removeError': 'Die Datei ließ sich gerade nicht entfernen.',
 	'review.file.extractionChanged':
 		'Die Datei wurde neu ausgelesen, und der Text hat sich geändert. Ihre Entscheidungen gelten nur noch, wo die Stellen gleich geblieben sind.',
+	'review.us':
+		'Das sieht nach einem Dokument aus den USA aus. US-Nummern wie Konto- und Steuernummern werden erst sicher erkannt, wenn die USA eingeschaltet sind.',
+	'review.us.yes': 'USA einschalten und neu erkennen',
+	'review.us.no': 'Nicht nötig',
 	'review.redetect': 'Neu erkennen',
 	'review.redetect.text': {
 		one: 'Seit dem Erkennen hat sich etwas an der Erkennung geändert ({was}). Neu erkennen nutzt die gespeicherte Kopie; Ihre Entscheidungen bleiben, Codes und erfundene Namen können sich ändern.',
@@ -723,6 +786,7 @@ export const de = {
 	'review.redetect.second_opinion': 'Zweitmeinung',
 	'review.redetect.ocr_engine': 'Texterkennung',
 	'review.redetect.ner': 'Erkennungsmodell',
+	'review.redetect.vocabulary': 'eigene Namen, Begriffe oder Muster',
 	'review.error.load': 'Diese Datei konnte gerade nicht geladen werden.',
 	'review.error.apply':
 		'Die Maskierung ließ sich gerade nicht berechnen. Was hier steht, ist nicht aktuell.',
@@ -744,6 +808,14 @@ export const de = {
 		other: 'Die anderen {n} Dateien haben keine offenen Fragen.'
 	},
 	'review.acceptAi': 'Alle KI-Vorschläge übernehmen',
+	'review.similar': 'Gleichartige Fragen',
+	'review.similar.mask': 'Alle maskieren',
+	'review.similar.keep': 'Alle behalten',
+	'review.similar.masked': { one: 'Eine Stelle maskiert.', other: '{n} Stellen maskiert.' },
+	'review.similar.kept': {
+		one: 'Eine Stelle bleibt stehen.',
+		other: '{n} Stellen bleiben stehen.'
+	},
 	'review.aiResolved': 'Von der lokalen KI geklärt',
 	'review.notice.open': {
 		one: 'Eine offene Stelle wird beim Speichern maskiert.',
@@ -753,11 +825,14 @@ export const de = {
 	'review.questionsOpen': { one: 'Eine Frage offen', other: '{n} Fragen offen' },
 	'review.save': { one: 'Datei speichern', other: 'Alle {n} Dateien speichern' },
 	'review.save.short': { one: 'Speichern', other: 'Alle {n} speichern' },
+	'review.save.some': '{n} von {total} Dateien speichern',
+	'review.save.some.short': '{n} von {total} speichern',
 	'review.saveAgain': 'Erneut speichern',
 	'review.accepted': {
 		one: 'Eine Entscheidung übernommen.',
 		other: '{n} Entscheidungen übernommen.'
 	},
+	'review.undone': 'Letzte Änderung zurückgenommen.',
 	'review.undo': 'Rückgängig',
 	'uploader.title': 'Weitere Dokumente hierher ziehen',
 	'uploader.text': {
@@ -814,6 +889,9 @@ export const de = {
 	'saved.downloaded': '„{name}“ im Downloads-Ordner gespeichert.',
 	'saved.downloadError':
 		'Speichern im Downloads-Ordner fehlgeschlagen. Prüfen Sie die Zugriffsrechte und den freien Speicherplatz.',
+	'saved.copyText': '„{name}“ als Text kopieren',
+	'saved.textCopied': 'Der maskierte Text ist in der Zwischenablage.',
+	'saved.copyError': 'Der Text der Kopie ließ sich nicht kopieren.',
 	'saved.openError': 'Die Datei ließ sich nicht im Standardprogramm öffnen.',
 	'saved.unavailable':
 		'Die gespeicherte Kopie ist nicht verfügbar. Prüfen Sie den Speicherort oder speichern Sie erneut.',
@@ -821,9 +899,14 @@ export const de = {
 		'Die Kopie hat sich seit der Prüfung geändert. Speichern Sie die geprüfte Fassung erneut.',
 	'saved.pages': { one: '1 Seite', other: '{n} Seiten' },
 	'saved.sheets': { one: '1 Blatt', other: '{n} Blätter' },
-	'saved.codes': { one: 'Eine Stelle mit Codes maskiert', other: '{n} Stellen mit Codes maskiert' },
+	'saved.places': { zero: 'Keine Stelle', one: 'Eine Stelle', other: '{n} Stellen' },
+	'saved.fact.extent': 'Umfang',
+	'saved.fact.masked': 'Maskiert',
+	'saved.fact.decisions': 'Entscheidungen',
+	'saved.fact.notices': 'Hinweise',
+	'saved.fact.label': 'Ergebnis',
 	'saved.withCodes': 'Mit Codes pseudonymisiert',
-	'saved.details': 'Details zur Maskierung',
+	'saved.details': 'Details zu „{name}“',
 	'saved.downloadHelp':
 		'„Herunterladen“ speichert eine Kopie im Downloads-Ordner. Mehrere Dateien können Sie zusammen als ZIP herunterladen.',
 	'saved.fileHelp':
@@ -832,15 +915,23 @@ export const de = {
 	'saved.openFolder': 'Ordner öffnen',
 	'saved.folderError': 'Der Ordner ließ sich nicht öffnen.',
 	'saved.list': 'Gespeicherte Dateien',
+	'saved.notSaved': 'Nicht gespeichert',
+	'saved.notSaved.text': 'Von diesen Dateien gibt es keine maskierte Kopie.',
 	'saved.unchanged': 'Keine Stelle zu maskieren – keine Kopie nötig',
 	'saved.fromImage': 'Text aus dem Bild',
 	'saved.fallback': 'Als Text gespeichert – Code im Bild nicht sicher lesbar',
 	'saved.asText': 'Als Text gespeichert – im Originalformat nicht sicher möglich',
 	'saved.scanTextLayer': 'Scan übermalt, mit Textebene',
 	'saved.picturePages': {
-		one: 'Eine Seite als Bild gespeichert',
+		one: 'eine Seite als Bild gespeichert',
 		other: '{n} Seiten als Bild gespeichert'
 	},
+	'saved.removedPictures': { one: 'ein Bild entfernt', other: '{n} Bilder entfernt' },
+	'saved.removedPictures.workbook': {
+		one: 'ein Bild oder Diagramm entfernt',
+		other: '{n} Bilder und Diagramme entfernt'
+	},
+	'saved.openPictures': { one: 'ein Bild nicht geprüft', other: '{n} Bilder nicht geprüft' },
 	'saved.blackenedCodes': {
 		one: 'ein nicht lesbarer Code geschwärzt',
 		other: '{n} nicht lesbare Codes geschwärzt'
@@ -873,6 +964,8 @@ export const de = {
 	'saved.openFolder.short': 'Ordner öffnen',
 	'returnPath.description':
 		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus den maskierten Dateien ein. unname setzt die ursprünglichen Angaben wieder ein.',
+	'returnPath.description.text':
+		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus dem maskierten Text ein. unname setzt die ursprünglichen Angaben wieder ein.',
 	'returnPath.example': 'Beispiel anzeigen',
 	'returnPath.exampleReply': 'Bitte senden Sie die Rechnung an {name}.',
 	'returnPath.title': 'Antwort einer KI zurückübersetzen',
@@ -886,9 +979,31 @@ export const de = {
 	'final.irreversible.title': 'Dauerhaft maskiert',
 	'final.irreversible.text':
 		'Die echten Namen stehen in diesen Dateien nicht mehr und lassen sich nicht wiederherstellen. Deshalb gibt es hier nichts zurückzuübersetzen.',
+	'final.irreversible.copied':
+		'Im maskierten Text stehen die echten Namen nicht mehr. Eine Antwort darauf lässt sich deshalb nicht zurückübersetzen.',
 	'final.level3.title': 'Anonym – nicht wiederherstellbar',
 	'final.level3.text':
 		'Alle Angaben sind ersetzt, auch Orte und Datumsangaben, und die Restrisiko-Prüfung hat nichts mehr gefunden. Zurückzuübersetzen gibt es hier nichts.',
+
+	// Copied text
+	'copied.complete': 'Maskierung abgeschlossen',
+	'copied.today': '{title} heute um {time} kopiert',
+	'copied.on': '{title} am {day} um {time} kopiert',
+	'copied.tab': 'Kopierter Text',
+	'copied.version': 'Fassung',
+	'copied.masked': 'Maskiert',
+	'copied.original': 'Original',
+	'copied.copy': 'Maskierten Text kopieren',
+	'copied.inDoubt': {
+		one: '{places}, davon eine im Zweifel',
+		other: '{places}, davon {n} im Zweifel'
+	},
+	'copied.allInDoubt': {
+		one: 'Eine Stelle im Zweifel maskiert',
+		other: '{n} Stellen im Zweifel maskiert'
+	},
+	'copied.missing':
+		'Zu diesem Eintrag ist kein Text gespeichert. Neu kopierte Texte erscheinen hier maskiert und im Original.',
 
 	// Review report (`#lib/export/entryreport.ts`) – with technical terms
 	'report.title': 'Prüfbericht',
@@ -953,6 +1068,7 @@ export const de = {
 	'dropzone.further': 'Weitere Dokumente hierher ziehen',
 	'dropzone.dialog.files': 'Dateien zum Schützen auswählen',
 	'dropzone.dialog.folder': 'Ordner zum Schützen auswählen',
+	'dropzone.dialog.filter': 'Lesbare Dateien',
 	'dropzone.accept': 'Dateien werden übernommen …',
 	'dropzone.queued': {
 		one: 'Vorgemerkt – die Datei startet, sobald die Erkennung bereit ist …',
@@ -1147,7 +1263,7 @@ export const de = {
 	'settings.country.US': 'USA',
 	'settings.languages.placeholder': 'Platzhalter und erfundene Namen in der Sprache des Dokuments',
 	'settings.languages.placeholder.text':
-		'Ein englischer Absatz bekommt [Company], ein deutscher [Firma]. Aus: alles in der Sprache der App. Codes wie <<PERSON_…>> sind in allen Sprachen gleich.',
+		'Ein englisches Dokument bekommt [Company], ein deutsches [Firma]. Aus: alles in der Sprache der App. Codes wie <<PERSON_…>> sind in allen Sprachen gleich.',
 
 	'settings.secondOpinion.switch': 'Zweitmeinung bei unsicheren Stellen',
 	'settings.secondOpinion.text':
@@ -1163,12 +1279,12 @@ export const de = {
 	'settings.secondOpinion.policy.suggest': 'Nichts – nur Vorschläge',
 	'settings.secondOpinion.policy.suggest.text':
 		'Sie entscheiden jede unsichere Stelle selbst. Die KI zeigt in jeder Frage, was sie vermutet; mit „Alle KI-Vorschläge übernehmen" nehmen Sie alle auf einmal an.',
-	'settings.secondOpinion.policy.protect': 'Nur maskieren (empfohlen)',
+	'settings.secondOpinion.policy.protect': 'Vor allem maskieren (empfohlen)',
 	'settings.secondOpinion.policy.protect.text':
-		'Erkennt die KI sicher einen Namen, eine Firma oder einen Ort, maskiert sie die Stelle selbst. Ob etwas sichtbar bleiben darf, entscheiden immer Sie.',
+		'Erkennt die KI sicher einen Namen, eine Firma oder einen Ort, maskiert sie die Stelle selbst. Stehen lässt sie nur, was allein durch Großschreibung auffiel und zu mindestens 80 % ein gewöhnlicher Begriff ist. Alles andere entscheiden Sie. Bei „Absolute Anonymisierung“ lässt sie nichts von sich aus stehen.',
 	'settings.secondOpinion.policy.protect_and_keep': 'Maskieren und stehen lassen',
 	'settings.secondOpinion.policy.protect_and_keep.text':
-		'Wie „Nur maskieren" – und zusätzlich lässt die KI gewöhnliche Wörter wie Fachbegriffe unmaskiert, wenn sie zu mindestens {percent} % sicher ist. Weniger Fragen, aber irrt sie sich, bleibt ein Name sichtbar.',
+		'Wie „Vor allem maskieren“ – und zusätzlich lässt die KI auch andere gewöhnliche Wörter wie Fachbegriffe unmaskiert, wenn sie zu mindestens {percent} % sicher ist. Weniger Fragen, aber irrt sie sich, bleibt ein Name sichtbar.',
 	'settings.secondOpinion.reviewerTitle': 'So arbeitet der Prüfer',
 	'settings.secondOpinion.reviewer.1':
 		'Die Erkennung findet Namen, Firmen und Orte. Was sie nur vermutet, wird zur Frage – etwa zwei großgeschriebene Wörter, die keiner Liste bekannt sind.',
@@ -1232,6 +1348,9 @@ export const de = {
 		'Beurteilt unsichere Stellen: Name, Firma, Ort oder Begriff. Kleiner Klassifikator, als ONNX. Optional.',
 	'models.needed': 'nötig',
 	'models.required': 'benötigt',
+	'models.notUsed': 'hier nicht genutzt',
+	'models.notUsed.text':
+		'Dieses Gerät hat dafür zu wenig Arbeitsspeicher oder konnte das Modell nicht laden. Ein kleineres Modell sucht nach Namen.',
 	'models.line.installed': 'installiert',
 	'models.line.started': 'Bei {percent} % von {size} unterbrochen',
 	'models.line.skipped': 'nicht ausgewählt',
@@ -1384,8 +1503,6 @@ export const de = {
 		one: 'Ein Treffer – so würde der Satz maskiert.',
 		other: '{n} Treffer – so würde der Satz maskiert.'
 	},
-	'settings.try.draftInvalid':
-		'Das neue Muster lässt sich so nicht verwenden – siehe Hinweis am Feld.',
 
 	'settings.template': 'Vorlage',
 	'settings.template.text':
@@ -1529,6 +1646,8 @@ export const de = {
 	'settings.technical.ocr.vision': 'Apple Vision (Revision {revision}), macOS {os} ({build})',
 	'settings.technical.ocr.vision.short': 'Apple Vision',
 	'settings.technical.ocr.missing': 'nicht verfügbar',
+	'settings.technical.ocr.missing.program': 'nicht verfügbar, das Programm fehlt',
+	'settings.technical.ocr.missing.languages': 'nicht verfügbar, die Sprachdaten fehlen',
 	'settings.technical.local': 'Lokale Verarbeitung',
 	'settings.technical.local.ready': 'Auf diesem Gerät bereit',
 	'settings.technical.local.not': 'nicht bereit',

@@ -157,7 +157,7 @@ describe('metadata', () => {
 				file({ format: 'png', ocr_used: true })
 			]
 		});
-		expect(entryExtent(mixed, t)).toBe('4 Dateien (PDF, DOCX +2 weitere), 8 Seiten');
+		expect(entryExtent(mixed, t)).toBe('4 Dateien (PDF, DOCX + 2 weitere), 8 Seiten');
 	});
 
 	it('never uses file names', () => {

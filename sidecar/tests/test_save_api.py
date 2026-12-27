@@ -209,6 +209,35 @@ def test_save_takes_ui_state_and_masks_open_questions(
     assert unknown.json()["detail"]["code"] == "unknown_file"
 
 
+@pytest.mark.parametrize(("origin", "readable"), [("ai-suggestion", False), ("user", True)])
+def test_absolute_anonymisation_keeps_nothing_on_the_word_of_the_ai(
+    api: Harness, origin: str, readable: bool
+) -> None:
+    entry_id, (job_id,) = _entry_with_files(api, {"rechnung.txt": DOCUMENT})
+    _wait_ready(api, entry_id)
+    findings = api.client.get(f"/jobs/{job_id}/findings", headers=AUTH).json()
+    hans = next(item for item in findings["findings"] if item["text"] == "Hans Meier")
+    review = {"decisions": [{"finding_id": hans["id"], "action": "reject", "by": origin}]}
+
+    applied = api.client.post(
+        f"/jobs/{job_id}/apply", headers=AUTH, json={"masking": ANONYMIZE, "review": review}
+    )
+    assert applied.status_code == 200, applied.text
+    assert ("Hans Meier" in applied.json()["text"]) is readable
+
+    saved = _save(
+        api,
+        entry_id,
+        ANONYMIZE,
+        files=[{"file_id": job_id, "review": review}],
+        confirm_irreversible=True,
+    )
+    assert saved.status_code == 200, saved.text
+    text = Path(saved.json()["staged"][0]["path"]).read_text(encoding="utf-8")
+    assert ("Hans Meier" in text) is readable
+    assert saved.json()["entry"]["files"][0]["output"]["decided_by_ai"] == 0
+
+
 def test_irreversible_confirmed_once_per_entry(api: Harness) -> None:
     entry_id, _ = _entry_with_files(api, {"rechnung.txt": DOCUMENT})
     _wait_ready(api, entry_id)
@@ -745,3 +774,48 @@ def test_copy_in_text_mode_logged_content_free(api: Harness) -> None:
 def test_unknown_entry(api: Harness, path: str) -> None:
     body = {"masking": REVERSIBLE} if path.endswith("save") else {"directory": "/tmp", "files": []}
     assert api.client.post(path, headers=AUTH, json=body).status_code == 404
+
+
+def test_missing_files_are_named_with_their_reason(api: Harness) -> None:
+    entry_id, _files = _entry_with_files(
+        api, {"notiz.txt": "Hans Meier ruft an.", "kaputt.pdf": "%PDF-1.4 kaputt"}
+    )
+    _wait_ready(api, entry_id)
+    submitted = api.client.post(
+        f"/entries/{entry_id}/files",
+        headers=AUTH,
+        files=[("file", ("brief.doc", b"alt", "application/msword"))],
+    ).json()
+    known = [{"name": "brief.doc", "code": submitted["rejected"][0]["code"]}]
+    assert submitted["entry"]["rejected"] == known
+
+    # The shell reports what it could not hand over; repeats do not pile up.
+    unreadable = {"name": "gross.pdf", "code": "file_too_large"}
+    for _ in range(2):
+        entry = api.client.post(
+            f"/entries/{entry_id}/rejected",
+            headers=AUTH,
+            json={"rejected": [*known, unreadable]},
+        ).json()
+    assert entry["rejected"] == [*known, unreadable]
+
+    saved = _save(api, entry_id, REVERSIBLE).json()
+    assert [item["name"] for item in saved["staged"]] == ["notiz_geschützt.txt"]
+    published = _publish(api, entry_id, saved, api.tmp_path / "ziel").json()
+    missing = published["exports"][-1]["not_saved"]
+    assert [item["name"] for item in missing] == ["kaputt.pdf", "brief.doc", "gross.pdf"]
+    assert missing[0]["code"] == published["files"][1]["error_code"]
+
+    report = api.client.get(f"/entries/{entry_id}/report", headers=AUTH).json()
+    assert report["not_saved"] == missing
+
+
+def test_a_file_that_is_accepted_later_is_no_longer_rejected(api: Harness) -> None:
+    entry_id, _files = _entry_with_files(api, {"notiz.txt": "Hans Meier ruft an."})
+    for content, rejected in ((b"", ["brief.txt"]), (b"Hallo", [])):
+        entry = api.client.post(
+            f"/entries/{entry_id}/files",
+            headers=AUTH,
+            files=[("file", ("brief.txt", content, "text/plain"))],
+        ).json()["entry"]
+        assert [item["name"] for item in entry["rejected"]] == rejected

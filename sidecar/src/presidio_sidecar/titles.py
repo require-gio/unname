@@ -4,7 +4,7 @@ An entry should be identifiable without naming a person. Therefore the title
 is taken from a fixed list of document types (e.g. “Rechnung”, “Angebot”,
 “Vertrag” …) instead of the filename. Anything not on this list never appears
 in the title. “Angebot_Hofer.docx” becomes “Angebot”; an unknown filename
-becomes “Dokument”.
+becomes “Tabelle” or “Bild” by its file type, otherwise “Dokument”.
 
 This approach deliberately uses a whitelist rather than a filter that strips
 recognized names from the filename: a filter would need to know every name,
@@ -35,8 +35,18 @@ _DOCUMENT_TYPES: Final[tuple[tuple[tuple[str, ...], str, str], ...]] = (
     (("lieferschein", "delivery note"), "Lieferschein", "Delivery note"),
     (("gutschrift", "credit note"), "Gutschrift", "Credit note"),
     (("mahnung", "reminder"), "Mahnung", "Reminder"),
+    (("abrechnung", "billing statement"), "Abrechnung", "Billing statement"),
     (("rechnung", "invoice"), "Rechnung", "Invoice"),
-    (("kontoauszug", "bank statement"), "Kontoauszug", "Bank statement"),
+    (
+        ("kreditkartenabrechnung", "credit card statement", "card statement"),
+        "Kreditkartenabrechnung",
+        "Credit card statement",
+    ),
+    (
+        ("kontoauszug", "bank statement", "account statement", "statement of account"),
+        "Kontoauszug",
+        "Bank statement",
+    ),
     (
         ("gehaltsabrechnung", "lohnabrechnung", "verdienstabrechnung", "payslip"),
         "Gehaltsabrechnung",
@@ -57,6 +67,11 @@ _DOCUMENT_TYPES: Final[tuple[tuple[tuple[str, ...], str, str], ...]] = (
 )
 
 _FALLBACK: Final = {"de": "Dokument", "en": "Document"}
+#: The file type tells more than "Dokument" and names nobody.
+_BY_FILE_TYPE: Final[dict[str, dict[str, str]]] = {
+    **dict.fromkeys((".xlsx", ".csv"), {"de": "Tabelle", "en": "Spreadsheet"}),
+    **dict.fromkeys((".png", ".jpg", ".jpeg"), {"de": "Bild", "en": "Image"}),
+}
 _SCAN: Final = {"de": "Scan", "en": "scan"}
 _TEXT: Final = {"de": "Text", "en": "Text"}
 _EMAIL: Final = {"de": "E-Mail-Entwurf", "en": "Email draft"}
@@ -116,14 +131,21 @@ def _document_type(haystack: str, excluded: str, language: str) -> str | None:
     return best[2] if best is not None else None
 
 
-def _title_for_file(source: TitleSource, excluded: str, language: str) -> str:
+def _known_type(source: TitleSource, excluded: str, language: str) -> str | None:
     title = _document_type(_words(Path(source.filename).stem), excluded, language)
     if title is None:
         title = _document_type(_words(source.text[:_TEXT_WINDOW]), excluded, language)
-    title = title or _FALLBACK[language]
-    if source.ocr_used:
-        title = f"{title} ({_SCAN[language]})"
+    if title is not None and source.ocr_used:
+        return f"{title} ({_SCAN[language]})"
     return title
+
+
+def _fallback(source: TitleSource, language: str) -> str:
+    by_file_type = _BY_FILE_TYPE.get(Path(source.filename).suffix.casefold())
+    if by_file_type is not None:
+        return by_file_type[language]
+    title = _FALLBACK[language]
+    return f"{title} ({_SCAN[language]})" if source.ocr_used else title
 
 
 def documents_title(
@@ -142,10 +164,10 @@ def documents_title(
     excluded = " ".join(_words(value) for value in exclude_values)
     if not sources:
         return _FALLBACK[lang]
-    titles = [_title_for_file(source, excluded, lang) for source in sources]
+    titles = [_known_type(source, excluded, lang) for source in sources]
+    known = [title for title in titles if title is not None]
     if len(titles) == 1:
-        return titles[0]
-    known = [title for title in titles if not title.startswith(_FALLBACK[lang])]
+        return known[0] if known else _fallback(sources[0], lang)
     if not known:
         return _SEVERAL[lang].format(n=len(titles))
     if len(titles) == 2:

@@ -876,6 +876,33 @@ test('Fail-Closed: a glitch during review blocks saving but not viewing', async 
 	);
 });
 
+test('Similar questions are answered together, with one step to take it back', async ({
+	context,
+	page
+}) => {
+	const leitner = INVOICE.match.find((match) => match.id === 'f_leitner')!;
+	leitner.question = { kind: 'uncertain', n: 3 };
+	try {
+		const { capture } = await reviewHarness(context);
+		await open(page, '/entry/e-1/review');
+		const bar = page.getByRole('complementary', { name: 'Prüfen' });
+		const similar = bar.getByRole('list', { name: 'Gleichartige Fragen' });
+		await expect(similar).toContainText('3 offene Fragen');
+		await similar.getByRole('button', { name: /Alle behalten$/ }).click();
+		await expect(bar.getByRole('heading', { name: 'Alles geprüft.' })).toBeVisible();
+		await expect(similar).toHaveCount(0);
+		for (const finding_id of ['f_wachtel', 'f_sample', 'f_leitner']) {
+			await expect
+				.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
+				.toContainEqual({ finding_id, action: 'reject', by: 'user' });
+		}
+		await page.keyboard.press('Control+KeyZ');
+		await expect(similar).toContainText('3 offene Fragen');
+	} finally {
+		delete leitner.question;
+	}
+});
+
 test('Review works fully with the keyboard', async ({ context, page }) => {
 	const { capture } = await reviewHarness(context);
 	await open(page, '/entry/e-1/review');
@@ -941,6 +968,14 @@ test('Review works fully with the keyboard', async ({ context, page }) => {
 	await expect
 		.poll(() => lastApply(capture, 'j-1')?.review?.manual)
 		.toContainEqual({ entity_type: 'PERSON', start: lena, end: lena + 4 });
+
+	// Ctrl+Z takes it back in every file, then the decision before it.
+	await page.keyboard.press('Control+KeyZ');
+	await expect.poll(() => lastApply(capture, 'j-1')?.review?.manual).toEqual([]);
+	await page.keyboard.press('Control+KeyZ');
+	await expect
+		.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
+		.not.toContainEqual({ finding_id: 'f_sample', action: 'reject', by: 'user' });
 
 	// Holding space shows the original.
 	await page.getByRole('tabpanel').focus();
@@ -1181,6 +1216,7 @@ async function saveHarness(
 						earlier: 0,
 						unknown: 0,
 						unknown_unique: 0,
+						unsure_names: 0,
 						tolerant: 0
 					},
 					origins: [],
@@ -1260,11 +1296,19 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 	await expect(list).toContainText('Rechnung_2026-0418_geschützt.pdf');
-	await expect(list).toContainText('Dauerhaft maskiert');
+	// The card below the files says it once for all of them.
+	await expect(list).not.toContainText('Dauerhaft maskiert');
 	await expect(page.getByText(/3 Dateien .*gespeichert/)).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' })).toHaveCount(0);
-	await page.getByText('11 Stellen maskiert', { exact: true }).click();
-	await expect(page.getByText('2 von Ihnen entschieden', { exact: false })).toBeVisible();
+	const details = list.getByRole('button', { name: /^Details zu „Rechnung/ });
+	await expect(details).toHaveAttribute('aria-expanded', 'false');
+	await expect(list).not.toContainText('von Ihnen entschieden');
+	await details.click();
+	await expect(details).toHaveAttribute('aria-expanded', 'true');
+	await expect(list).toContainText('2 von Ihnen entschieden');
+	await expect(list).not.toContainText('Dauerhaft maskiert');
+	await details.click();
+	await expect(list).not.toContainText('von Ihnen entschieden');
 	await expect(page.getByRole('heading', { name: 'Dauerhaft maskiert' })).toBeVisible();
 	await expect(
 		page.getByRole('heading', { name: 'Antwort einer KI zurückübersetzen' })
@@ -1305,7 +1349,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list).toContainText('Vollmacht_Scan_geschützt.jpg');
 	await expect(list).not.toContainText('Text aus dem Bild');
-	await expect(list).toContainText('Pseudonymisiert');
+	await expect(page.getByText('Mit Codes pseudonymisiert')).toBeVisible();
 	// Board “Done” (saved, reversible), light and dark.
 	const filesTab = page.getByRole('tab', { name: 'Geprüfte Dateien' });
 	const restoreTab = page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' });
@@ -1324,6 +1368,15 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect
 		.poll(() => capture.commands.find((c) => c.command === 'open_saved_file')?.args)
 		.toEqual({ entryId: 'e-1', exportId: null, fileId: 'j-2' });
+	// A picture has no text to copy.
+	await expect(list.getByRole('button', { name: /als Text kopieren$/ })).toHaveCount(2);
+	await list.getByRole('button', { name: /^„Rechnung.*als Text kopieren$/ }).click();
+	await expect(page.getByText('Der maskierte Text ist in der Zwischenablage.')).toBeVisible();
+	expect(capture.commands.find((c) => c.command === 'copy_saved_text')?.args).toEqual({
+		entryId: 'e-1',
+		exportId: null,
+		fileId: 'j-1'
+	});
 	await list.getByRole('button', { name: /^„Rechnung.*herunterladen/ }).click();
 	await expect(
 		page.getByText(/„Rechnung_geschützt.pdf“ im Downloads-Ordner gespeichert/)
@@ -1480,8 +1533,10 @@ test('one saved file keeps its full name and a single edit action in a narrow wi
 	await expect(result.getByRole('button', { name: 'Alle herunterladen' })).toHaveCount(0);
 	await expect(result.getByRole('button', { name: 'Nochmal bearbeiten' })).toBeVisible();
 	await expect(result.getByRole('link', { name: 'Bearbeiten' })).toHaveCount(0);
+	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toHaveCount(0);
+	await result.getByRole('button', { name: /^Details zu/ }).click();
 	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toBeVisible();
-	await expect(result.getByText('9 Stellen maskiert')).toHaveCount(1);
+	await expect(result.getByText('9 Stellen')).toHaveCount(1);
 	const filename = result.getByText(name);
 	await expect(filename).toBeInViewport({ ratio: 1 });
 	expect(await filename.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -1533,7 +1588,9 @@ test('draft: an unreadable copy offers “Select original”', async ({ context,
 	await open(page, '/entry/e-1/review?file=1');
 
 	await expect(
-		page.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.')
+		page
+			.getByRole('tabpanel')
+			.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.')
 	).toBeVisible();
 	const bar = page.getByRole('complementary', { name: 'Prüfen' });
 	await expect(bar).toContainText(
@@ -1646,7 +1703,9 @@ for (const route of ['', '/review']) {
 		});
 		await open(page, `/entry/e-1${route}${route ? '?file=1' : '?overview=1'}`);
 		await expect(
-			page.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.', { exact: false })
+			page
+				.getByText('Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar.', { exact: false })
+				.first()
 		).toBeVisible();
 		await expect(
 			page.getByRole('button', { name: 'Original auswählen', exact: true })
@@ -1997,7 +2056,8 @@ test('Save again goes straight through after switching to absolute anonymisation
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {
 	const saved = savedEntry('reversible');
-	let fresh = false;
+	// The detection still fits until the settings change.
+	let fresh = true;
 	const { capture } = await harness(context, {
 		entries: () => [saved],
 		sidecar: (method, path, body) => {
@@ -2025,6 +2085,12 @@ test('AS3: "Redetect" is offered when detection no longer fits', async ({ contex
 	await open(page, '/entry/e-1/review');
 
 	const notice = page.getByRole('note').filter({ hasText: 'Neu erkennen nutzt' });
+	await expect.poll(() => capture.requests.some((r) => r.path.endsWith('/redetect'))).toBe(true);
+	await expect(notice).toHaveCount(0);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	fresh = false;
+	await page.keyboard.press('Escape');
 	await expect(notice).toContainText('(Dokumentsprachen, Erkennungsmodell)');
 	// Reopening never triggers automatic re-detection.
 	expect(

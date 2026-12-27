@@ -7,9 +7,9 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import { cn } from '#lib/utils.js';
-	import { ablehnungsText } from '#lib/inputs/rejection.js';
+	import { canRetry, rejectionText } from '#lib/inputs/rejection.js';
 	import { flowMap, gridMap, pagesMap } from '#lib/layout/map.js';
-	import { CATALOG, type CategoryId } from '#lib/masking/catalog.js';
+	import { CATALOG, categoryForType, type CategoryId } from '#lib/masking/catalog.js';
 	import { sourceSection } from '#lib/review/selection.js';
 	import { anchorFrom, rectReference, schweben, type Reference } from '#lib/review/dom.js';
 	import {
@@ -53,6 +53,8 @@
 	import { listenDropzone, type Selection, type SubmitResult } from '#lib/sidecar/inputs.js';
 	import { GATE_TEXT, gateNotice } from '#lib/sidecar/gate-notice.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
+	import { suggestsUs } from '#lib/review/us-document.js';
+	import { limitedDetection } from '#lib/sidecar/labels.js';
 	import type { StorageError } from '#lib/sidecar/save.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
@@ -76,7 +78,7 @@
 	import PageFaithfulViewer from './layout/PageFaithfulViewer.svelte';
 	import TableViewer from './layout/TableViewer.svelte';
 	import ReviewPanel from './ReviewPanel.svelte';
-	import SelectionMenu, { TYPE_FOR_KIND, type InfoKind } from './SelectionMenu.svelte';
+	import SelectionMenu, { kindForType, TYPE_FOR_KIND, type InfoKind } from './SelectionMenu.svelte';
 	import SideBySide from './SideBySide.svelte';
 	import OcrNotice from './OcrNotice.svelte';
 	import UploaderOverlay from './UploaderOverlay.svelte';
@@ -105,10 +107,20 @@
 
 	const entryView = entryViewModel;
 	/** Reason for “New detection”; unknown reasons are left unnamed. */
-	const REASONS = ['languages', 'second_opinion', 'ocr_engine', 'ner'] as const;
+	const REASONS = ['languages', 'second_opinion', 'ocr_engine', 'ner', 'vocabulary'] as const;
 	const currentFile = $derived(entryView.files[index] ?? null);
 	const findings = $derived(currentFile?.findings ?? null);
 	const entry = $derived(entryView.entry);
+	/** Without findings, the panel has to tell a file that failed from one that still loads. */
+	const fileProblem = $derived.by(() => {
+		if (!currentFile || findings) return undefined;
+		const { status, error_code } = currentFile.info;
+		if (status === 'failed') return rejectionText(error_code, t);
+		if (status === 'cancelled') return t('review.file.cancelled');
+		if (status === 'unavailable') return t('review.file.unavailable');
+		if (status === 'expired') return t('review.file.expired');
+		return undefined;
+	});
 	const panelId = $props.id();
 	const tastaturId = `${panelId}-tastatur`;
 
@@ -332,7 +344,7 @@
 			? {
 					text: findings.text,
 					findings: findings.findings,
-					status: currentFile.status,
+					status: entryView.statusOf(currentFile),
 					result: currentFile.result,
 					questions: questionsList,
 					categoryActive: entryView.categoryActive
@@ -394,6 +406,10 @@
 
 	let cursor = $state<'select' | 'redact'>('select');
 	let removing = $state.raw<RedactionArea | null>(null);
+	const limited = $derived(limitedDetection(sidecarGate.health?.nlp_engine));
+	/** Logos and photos that nobody read and no redaction covers. */
+	const openPictures = $derived(currentFile?.result?.labels.open_pictures ?? 0);
+	const removedPictures = $derived(currentFile?.result?.labels.removed_pictures ?? 0);
 	const tool = $derived.by((): RedactionTool | undefined => {
 		const file = currentFile;
 		if (!file || !pagesView || spaceKey) return undefined;
@@ -519,10 +535,29 @@
 		maskedPlaces(currentFile?.result ?? null, questionsList) +
 			(currentFile?.status.redactions.length ?? 0)
 	);
-	const count = $derived(
-		(findings?.counts.by_category ?? {}) as Partial<Record<CategoryId, number>>
-	);
+	const count = $derived.by(() => {
+		const counts = { ...findings?.counts.by_category } as Partial<Record<CategoryId, number>>;
+		for (const entry of currentFile?.status.manual ?? []) {
+			// A corrected place is counted with the detected ones already.
+			if (entry.corrected !== undefined) continue;
+			const category = categoryForType(entry.type);
+			counts[category] = (counts[category] ?? 0) + 1;
+		}
+		return counts;
+	});
 	const filesCount = $derived(entryView.files.length);
+	const saveableCount = $derived(entryView.files.filter((file) => file.ready).length);
+	/** Everything that was chosen, including what was never accepted. */
+	const chosenCount = $derived(filesCount + (entryView.entry?.rejected?.length ?? 0));
+
+	function saveLabel(short: boolean): string {
+		if (entryView.saveAgain) return t('review.saveAgain');
+		if (saveableCount > 0 && saveableCount < chosenCount) {
+			const part = { n: saveableCount, total: chosenCount };
+			return t(short ? 'review.save.some.short' : 'review.save.some', part);
+		}
+		return t(short ? 'review.save.short' : 'review.save', { n: filesCount });
+	}
 	const otherOpen = $derived(
 		filesCount > 1
 			? entryView.files.filter((other) => other !== currentFile && entryView.openBy(other) > 0)
@@ -681,6 +716,35 @@
 		}
 	}
 
+	/* -- US documents while the US is switched off ----------------------------- */
+
+	let usDeclined = $state<string[]>([]);
+	let usBusy = $state(false);
+	const countries = $derived(settings.values?.document_languages?.countries);
+	const offersUs = $derived(
+		!!currentFile &&
+			!!findings &&
+			!usDeclined.includes(currentFile.id) &&
+			suggestsUs(findings.text, countries)
+	);
+
+	async function switchUsOn(): Promise<void> {
+		const connection = sidecarGate.connection;
+		if (!connection || !currentFile || !countries || usBusy) return;
+		usBusy = true;
+		const fileId = currentFile.id;
+		try {
+			await settings.change(connection, {
+				document_languages: { countries: [...countries, 'US'] }
+			});
+			await entryView.redetect([fileId]);
+		} catch {
+			toast.error(t('review.redetect.error'));
+		} finally {
+			usBusy = false;
+		}
+	}
+
 	async function retryFile(): Promise<void> {
 		if (!currentFile) return;
 		try {
@@ -723,17 +787,20 @@
 		const id = segment.id ?? '';
 		const category = segment.category ?? 'numbers';
 		const finding = findings.findings.find((kandidat) => kandidat.id === id);
+		const birthDate = finding?.type === 'BIRTH_DATE';
 		const handId = segment.hand ?? id;
 		const hand = currentFile.status.manual.find((entryHand) => entryHand.id === handId);
 		return codeMenu(
 			segment,
 			{
 				question: finding?.question != null,
-				decision: currentFile.status.decisions[id],
+				decision: entryView.statusOf(currentFile).decisions[id],
 				locked: CATALOG.find((k) => k.id === category)?.locked ?? false,
-				places:
-					findings.counts.by_category[category] ??
-					findings.findings.filter((f) => f.category === category).length,
+				places: birthDate
+					? findings.findings.filter((f) => f.type === 'BIRTH_DATE').length
+					: (findings.counts.by_category[category] ??
+						findings.findings.filter((f) => f.category === category).length),
+				birthDate,
 				correction: hand?.corrected !== undefined
 			},
 			t
@@ -819,6 +886,9 @@
 			.then((answer) => {
 				if (abort.signal.aborted || !selection) return;
 				selection.occurrence = answer;
+				const suggested = kindForType(answer.suggested_type);
+				// Only as a preselection: a kind that was chosen meanwhile stays.
+				if (suggested && selection.kind === 'name') selection.kind = suggested;
 				selection.loads = false;
 				if (selection.mode === 'search') {
 					selection.notice = answer.count === 0 ? t('selection.noOccurrence') : undefined;
@@ -1011,6 +1081,19 @@
 		void showQuestion(findingId);
 	}
 
+	function decideTogether(ids: readonly string[], action: Action): void {
+		if (!currentFile) return;
+		const undo = entryView.decideAll(
+			currentFile,
+			ids.map((id) => [id, action] as const),
+			'user'
+		);
+		toast(
+			t(action === 'accept' ? 'review.similar.masked' : 'review.similar.kept', { n: ids.length }),
+			{ action: { label: t('review.undo'), onClick: undo } }
+		);
+	}
+
 	function acceptSuggestions(): void {
 		if (!currentFile) return;
 		const list = suggestions.map(
@@ -1056,7 +1139,27 @@
 	const CONTROL =
 		'button, a, input, textarea, select, [role="menuitem"], [role="radio"], [role="tab"], [role="switch"], [role="dialog"], [contenteditable]';
 
+	const TEXT_FIELD = 'input, textarea, [contenteditable]';
+
+	function undoLast(): void {
+		if (!currentFile || !entryView.undoLast(currentFile)) return;
+		placeOpen = false;
+		closeSelection(false);
+		toast(t('review.undone'));
+	}
+
 	function hotkeyRunter(event: KeyboardEvent): void {
+		if (
+			(event.ctrlKey || event.metaKey) &&
+			!event.altKey &&
+			!event.shiftKey &&
+			event.key.toLowerCase() === 'z'
+		) {
+			if (event.target instanceof Element && event.target.closest(TEXT_FIELD)) return;
+			event.preventDefault();
+			undoLast();
+			return;
+		}
 		if (event.altKey && !event.ctrlKey && !event.metaKey) {
 			if (event.code === 'KeyN') {
 				event.preventDefault();
@@ -1105,7 +1208,7 @@
 			uploaderOpen = false;
 		}
 		for (const rejected of result.rejected) {
-			toast.error(`${rejected.name}: ${t(ablehnungsText(rejected.code))}`);
+			toast.error(`${rejected.name}: ${rejectionText(rejected.code, t)}`);
 		}
 	}
 
@@ -1113,7 +1216,9 @@
 		if (adds) return;
 		adds = true;
 		try {
-			reportSubmit(await entryView.addFiles(t('dropzone.dialog.files')));
+			reportSubmit(
+				await entryView.addFiles(t('dropzone.dialog.files'), t('dropzone.dialog.filter'))
+			);
 		} catch {
 			toast.error(t('dropzone.error'));
 		} finally {
@@ -1242,9 +1347,7 @@
 						class="rounded-[12px] shadow-float"
 						onclick={() => save()}
 					>
-						{entryView.saveAgain
-							? t('review.saveAgain')
-							: t('review.save.short', { n: filesCount })}
+						{saveLabel(true)}
 					</Button>
 				{/if}
 				<HistoryBackLink kompakt />
@@ -1363,7 +1466,80 @@
 					</p>
 				{/if}
 
-				{#if redetect.length > 0}
+				{#if limited && findings}
+					<p
+						role="note"
+						class="flex items-start gap-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+						<span class="text-pretty">{t('review.limitedDetection')}</span>
+					</p>
+				{/if}
+
+				{#if openPictures > 0}
+					<div
+						role="note"
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<span class="flex min-w-0 flex-1 items-start gap-2">
+							<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+							<span class="text-pretty">{t('review.pictures', { n: openPictures })}</span>
+						</span>
+						{#if pagesView && cursor !== 'redact'}
+							<Button variant="secondary" size="sm" onclick={() => (cursor = 'redact')}>
+								{t('review.cursor.redact')}
+							</Button>
+						{/if}
+					</div>
+				{/if}
+
+				{#if removedPictures > 0}
+					<p
+						role="note"
+						class="flex items-start gap-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+						<span class="text-pretty">
+							{t(
+								/\.xlsx$/i.test(currentFile?.info.name ?? '')
+									? 'review.removedPictures.workbook'
+									: 'review.removedPictures',
+								{ n: removedPictures }
+							)}
+						</span>
+					</p>
+				{/if}
+
+				{#if offersUs || usBusy}
+					<div
+						role="note"
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<span class="flex min-w-0 flex-1 items-start gap-2">
+							<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+							<span class="text-pretty">{t('review.us')}</span>
+						</span>
+						<span class="flex flex-wrap gap-2">
+							<Button
+								variant="link"
+								size="sm"
+								disabled={usBusy}
+								onclick={() => currentFile && usDeclined.push(currentFile.id)}
+							>
+								{t('review.us.no')}
+							</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								busy={usBusy}
+								disabled={!sidecarGate.mayUpload}
+								onclick={switchUsOn}
+							>
+								{t('review.us.yes')}
+							</Button>
+						</span>
+					</div>
+				{:else if redetect.length > 0}
 					<div
 						role="note"
 						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
@@ -1416,18 +1592,28 @@
 						{currentFile.info.status === 'cancelled'
 							? t('review.file.cancelled')
 							: t('review.file.error', {
-									reason: t(ablehnungsText(currentFile.info.error_code))
+									reason: rejectionText(currentFile.info.error_code, t)
 								})}
 					</p>
 					<div class="flex gap-2">
+						{#if canRetry(currentFile.info.error_code)}
+							<Button
+								variant="secondary"
+								size="sm"
+								busy={entryView.pendingFiles.has(currentFile.id)}
+								disabled={!sidecarGate.mayUpload}
+								onclick={retryFile}
+							>
+								{t('review.file.retry')}
+							</Button>
+						{/if}
 						<Button
-							variant="secondary"
+							variant="ghost"
 							size="sm"
 							busy={entryView.pendingFiles.has(currentFile.id)}
-							disabled={!sidecarGate.mayUpload}
-							onclick={retryFile}
+							onclick={removeFile}
 						>
-							{t('review.file.retry')}
+							{t('review.file.remove')}
 						</Button>
 					</div>
 					{#if currentFile.info.error_code === 'ocr_unavailable'}
@@ -1637,16 +1823,18 @@
 	<ReviewPanel
 		bind:open={() => barOpen, setBar}
 		ready={findings !== null}
+		problem={fileProblem}
 		questions={questionsList}
 		files={filesCount}
+		saveLabel={saveLabel(false)}
 		{otherOpen}
 		suggestions={suggestions.length}
 		{saveLock}
 		saves={entryView.saves}
-		again={entryView.saveAgain}
 		onsave={() => save()}
 		onOtherFolder={() => save(true)}
 		ondecide={decide}
+		ondecideall={decideTogether}
 		onshow={showQuestion}
 		onundo={(id) => {
 			if (currentFile) entryView.undo(currentFile, id);
@@ -1671,6 +1859,7 @@
 			bind:kind={selection.kind}
 			mode={selection.mode}
 			occurrence={selection.occurrence?.count ?? 0}
+			covered={selection.occurrence?.matches.filter((match) => match.covered).length ?? 0}
 			files={selection.occurrence?.file_count ?? 1}
 			loads={selection.loads}
 			notice={selection.notice}

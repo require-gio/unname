@@ -6,7 +6,7 @@ import codecs
 import csv
 import re
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 from .docx_units import (
     docx_has_notes,
     docx_has_revision_markup,
+    docx_picture_count,
     docx_story_containers,
     docx_units,
     open_docx,
@@ -44,19 +45,29 @@ if TYPE_CHECKING:
 
 
 class ExtractionError(RuntimeError):
-    """Controlled extraction error without document content in the error message."""
+    """Controlled extraction error without document content in the error message.
+
+    ``code`` names the reason for the UI, which has its own text and a next step for it.
+    """
+
+    code = "extraction_failed"
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        if code is not None:
+            self.code = code
 
 
 class UnsupportedDocumentError(ExtractionError):
-    pass
+    code = "unsupported"
 
 
 class EmptyDocumentError(ExtractionError):
-    pass
+    code = "empty"
 
 
 class EncryptedDocumentError(ExtractionError):
-    pass
+    code = "password_protected"
 
 
 _SUFFIX_FORMATS: Final[dict[str, DocumentFormat]] = {
@@ -82,6 +93,12 @@ _DIRECT_FORMATS: Final = {
 _OCR_LANGUAGE = re.compile(r"^[A-Za-z0-9_-]+$")
 _SCAN_AREA_RATIO: Final = 0.25
 _SCAN_INK_RATIO: Final = 0.10
+_OLE_FILE: Final = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_OLE_ENCRYPTED: Final = "EncryptedPackage".encode("utf-16-le")
+#: Signs that no text contains, but other files do.
+_NO_TEXT: Final = re.compile(r"[\x00-\x08\x0e-\x1f\x7f]")
+#: Smaller pictures, in points, are bullets, lines and icons.
+_MIN_PICTURE_SIDE: Final = 16
 _SCAN_TEXT_LAYER_WORDS: Final = 20
 _INK_GRID: Final = 64
 _INK_LEVEL: Final = 250
@@ -293,12 +310,15 @@ class DocumentExtractor:
             fitz.TOOLS.set_small_glyph_heights(True)
             document = fitz.open(stream=payload, filetype="pdf")
         except Exception as error:
-            raise ExtractionError("Die PDF-Datei ist ungueltig oder beschaedigt.") from error
+            raise ExtractionError(
+                "Die PDF-Datei ist ungueltig oder beschaedigt.", code="damaged"
+            ) from error
 
         assembler = _TextAssembler.create()
         text_layer_pages: list[int] = []
         text_used_pages: list[int] = []
         ocr_pages: list[int] = []
+        pictures: list[BoundingBox] = []
         ink_ratios: dict[int, float] = {}
         try:
             if document.needs_pass:
@@ -306,9 +326,9 @@ class DocumentExtractor:
                     "Passwortgeschuetzte PDF-Dateien koennen nicht extrahiert werden."
                 )
             if document.page_count < 1:
-                raise EmptyDocumentError("Die PDF-Datei enthaelt keine Seiten.")
+                raise ExtractionError("Die PDF-Datei enthaelt keine Seiten.", code="damaged")
             if document.page_count > self.max_pages:
-                raise ExtractionError("Die PDF-Datei hat zu viele Seiten.")
+                raise ExtractionError("Die PDF-Datei hat zu viele Seiten.", code="too_many_pages")
 
             for page_index in range(document.page_count):
                 page = document.load_page(page_index)
@@ -332,6 +352,7 @@ class DocumentExtractor:
                 ):
                     _append_pdf_words(assembler, words, page_index)
                     text_used_pages.append(page_index)
+                    pictures.extend(self._unread_pictures(page, ink_ratios))
                     continue
                 if mode is OcrMode.NEVER:
                     continue
@@ -352,6 +373,7 @@ class DocumentExtractor:
                         raise
                     _append_pdf_words(assembler, words, page_index)
                     text_used_pages.append(page_index)
+                    pictures.extend(self._unread_pictures(page, ink_ratios))
                     continue
                 ocr_pages.append(page_index)
                 _append_ocr_words(
@@ -388,13 +410,46 @@ class DocumentExtractor:
                 page_count=document.page_count,
                 text_layer_pages=tuple(text_layer_pages),
                 ocr_pages=tuple(ocr_pages),
+                pictures=tuple(pictures),
             )
-        except (EmptyDocumentError, EncryptedDocumentError, OcrUnavailableError):
+        except (ExtractionError, OcrUnavailableError):
             raise
         except Exception as error:
             raise ExtractionError("Die PDF-Datei konnte nicht extrahiert werden.") from error
         finally:
             document.close()
+
+    def _unread_pictures(self, page: Any, ink_ratios: dict[int, float]) -> Iterator[BoundingBox]:
+        """Pictures that are large enough to show something and not blank."""
+
+        import fitz
+
+        try:
+            images = page.get_image_info(xrefs=True)
+        except Exception:
+            # Looking up the xrefs loads every picture of the page, and one damaged picture
+            # makes that fail. Without them, blank pictures are reported as well.
+            images = page.get_image_info()
+        for image in images:
+            rect = fitz.Rect(image["bbox"]) & page.rect * page.derotation_matrix
+            if rect.is_empty or min(rect.width, rect.height) < _MIN_PICTURE_SIDE:
+                continue
+            xref = int(image.get("xref", 0))
+            if xref:
+                if xref not in ink_ratios:
+                    ink_ratios[xref] = _image_ink_ratio(
+                        page.parent, xref, max_pixels=self.max_image_pixels
+                    )
+                if ink_ratios[xref] == 0:
+                    continue
+            yield BoundingBox(
+                x0=rect.x0,
+                y0=rect.y0,
+                x1=rect.x1,
+                y1=rect.y1,
+                page_index=page.number,
+                coordinate_space=CoordinateSpace.PDF_POINTS,
+            )
 
     def _extract_docx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)
@@ -403,34 +458,44 @@ class DocumentExtractor:
             if _docx_has_unsupported_package_parts(document):
                 raise ExtractionError(
                     "DOCX-eingebettete oder benutzerdefinierte Inhalte werden "
-                    "aus Sicherheitsgruenden nicht unterstuetzt."
+                    "aus Sicherheitsgruenden nicht unterstuetzt.",
+                    code="embedded_content",
                 )
             if docx_has_notes(document):
                 raise ExtractionError(
                     "DOCX-Fussnoten und -Endnoten werden aus "
-                    "Sicherheitsgruenden nicht unterstuetzt."
+                    "Sicherheitsgruenden nicht unterstuetzt.",
+                    code="footnotes",
                 )
             if _docx_has_content_controls(document):
                 raise ExtractionError(
-                    "DOCX-Inhaltssteuerelemente werden aus Sicherheitsgruenden nicht unterstuetzt."
+                    "DOCX-Inhaltssteuerelemente werden aus Sicherheitsgruenden nicht unterstuetzt.",
+                    code="form_fields",
                 )
             if docx_has_revision_markup(document):
                 raise ExtractionError(
-                    "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt."
+                    "DOCX-Aenderungsverfolgung wird aus Sicherheitsgruenden nicht unterstuetzt.",
+                    code="tracked_changes",
                 )
             if len(document.comments):
                 raise ExtractionError(
-                    "DOCX-Kommentare werden aus Sicherheitsgruenden nicht unterstuetzt."
+                    "DOCX-Kommentare werden aus Sicherheitsgruenden nicht unterstuetzt.",
+                    code="comments",
                 )
             # The second one is text in a drawing that comes from another program.
             text_in_shapes = ".//w:txbxContent | .//a:t"
             if any(part.element.xpath(text_in_shapes) for part in _docx_stories(document)):
-                raise ExtractionError("DOCX-Textfelder werden noch nicht sicher unterstuetzt.")
+                raise ExtractionError(
+                    "DOCX-Textfelder werden noch nicht sicher unterstuetzt.", code="text_boxes"
+                )
             units = docx_units(document)
+            removed_pictures = docx_picture_count(document)
         except ExtractionError:
             raise
         except Exception as error:
-            raise ExtractionError("Die DOCX-Datei ist ungueltig oder beschaedigt.") from error
+            raise ExtractionError(
+                "Die DOCX-Datei ist ungueltig oder beschaedigt.", code="damaged"
+            ) from error
 
         assembler = _TextAssembler.create()
         for unit in units:
@@ -449,22 +514,15 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.PYTHON_DOCX,
             segments=tuple(assembler.segments),
+            removed_pictures=removed_pictures,
         )
 
     def _extract_xlsx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)
-        if _office_archive_has_prefix(
-            payload,
-            ("xl/charts/", "xl/media/"),
-        ):
-            raise ExtractionError(
-                "XLSX-Diagramme und eingebettete Bilder werden aus "
-                "Sicherheitsgruenden nicht unterstuetzt."
-            )
         try:
             from openpyxl import load_workbook
 
-            from .xlsx_cells import xlsx_cell_text
+            from .xlsx_cells import xlsx_cell_text, xlsx_picture_count
 
             workbook = load_workbook(
                 BytesIO(payload),
@@ -473,7 +531,9 @@ class DocumentExtractor:
                 keep_links=False,
             )
         except Exception as error:
-            raise ExtractionError("Die XLSX-Datei ist ungueltig oder beschaedigt.") from error
+            raise ExtractionError(
+                "Die XLSX-Datei ist ungueltig oder beschaedigt.", code="damaged"
+            ) from error
 
         assembler = _TextAssembler.create()
         try:
@@ -527,6 +587,7 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.OPENPYXL,
             segments=tuple(assembler.segments),
+            removed_pictures=xlsx_picture_count(payload),
         )
 
     def _extract_image(
@@ -552,7 +613,9 @@ class DocumentExtractor:
         except ExtractionError:
             raise
         except Exception as error:
-            raise ExtractionError("Die Bilddatei ist ungueltig oder beschaedigt.") from error
+            raise ExtractionError(
+                "Die Bilddatei ist ungueltig oder beschaedigt.", code="damaged"
+            ) from error
 
         words = self._ocr(image, languages)
         assembler = _TextAssembler.create()
@@ -615,11 +678,20 @@ def extract_bytes(
 def _validate_office_archive(payload: bytes, max_uncompressed_bytes: int) -> None:
     """Limit Office ZIP archives before loading via third-party libraries."""
 
+    if payload.startswith(_OLE_FILE):
+        # Office packs a file with a password into the container of its old formats.
+        if _OLE_ENCRYPTED in payload:
+            raise EncryptedDocumentError("Die Office-Datei ist mit einem Passwort geschuetzt.")
+        raise UnsupportedDocumentError(
+            "Die Datei hat ein altes Office-Format.", code="old_office_format"
+        )
     try:
         with zipfile.ZipFile(BytesIO(payload)) as archive:
             members = archive.infolist()
     except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
-        raise ExtractionError("Die Office-Datei ist ungueltig oder beschaedigt.") from error
+        raise ExtractionError(
+            "Die Office-Datei ist ungueltig oder beschaedigt.", code="damaged"
+        ) from error
 
     if len(members) > 10_000:
         raise ExtractionError("Die Office-Datei enthaelt zu viele Archiveintraege.")
@@ -633,19 +705,6 @@ def _validate_office_archive(payload: bytes, max_uncompressed_bytes: int) -> Non
             raise ExtractionError(
                 "Die Office-Datei ist entpackt zu gross fuer die sichere Verarbeitung."
             )
-
-
-def _office_archive_has_prefix(
-    payload: bytes,
-    prefixes: tuple[str, ...],
-) -> bool:
-    try:
-        with zipfile.ZipFile(BytesIO(payload)) as archive:
-            return any(
-                member.filename.casefold().startswith(prefixes) for member in archive.infolist()
-            )
-    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
-        raise ExtractionError("Die Office-Datei ist ungueltig oder beschaedigt.") from error
 
 
 def _format_for(source_name: str) -> DocumentFormat:
@@ -690,21 +749,34 @@ def _ocr_languages(
 
 
 def _decode_text(payload: bytes) -> str:
-    encodings: tuple[str, ...]
+    encoding = "utf-8"
     if payload.startswith(codecs.BOM_UTF8):
-        encodings = ("utf-8-sig",)
+        encoding = "utf-8-sig"
     elif payload.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
-        encodings = ("utf-32",)
+        encoding = "utf-32"
     elif payload.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        encodings = ("utf-16",)
-    else:
-        encodings = ("utf-8",)
+        encoding = "utf-16"
     try:
-        return payload.decode(encodings[0])
+        return payload.decode(encoding)
     except UnicodeDecodeError as error:
+        if encoding == "utf-8" and (text := _decode_windows_text(payload)) is not None:
+            return text
         raise ExtractionError(
-            "Textdateien muessen UTF-8 oder per BOM gekennzeichnetes UTF-16/32 verwenden."
+            "Die Zeichenkodierung der Textdatei ist nicht lesbar.", code="text_encoding"
         ) from error
+
+
+def _decode_windows_text(payload: bytes) -> str | None:
+    """Text in the character set that Windows used before UTF-8, or None if it is no text.
+
+    UTF-8 comes first: umlauts in this set are almost never valid UTF-8.
+    """
+
+    try:
+        text = payload.decode("cp1252")
+    except UnicodeDecodeError:
+        return None
+    return None if _NO_TEXT.search(text) else text
 
 
 def _document_segment(text: str, source_name: str) -> tuple[TextSegment, ...]:
@@ -1071,11 +1143,11 @@ def _docx_stories(document: Any) -> list[Any]:
     ]
 
 
-#: Pictures and content of other files, as the end of their relation type. Not all programs put
+#: Content of other files, as the end of their relation type. Not all programs put
 #: them into the usual folders.
 _DOCX_EMBEDDED: Final = frozenset(
     {
-        *("image", "chart", "chartEx", "diagramData", "oleObject", "package", "control"),
+        *("chart", "chartEx", "diagramData", "oleObject", "package", "control"),
         "aFChunk",
     }
 )
@@ -1083,7 +1155,6 @@ _DOCX_EMBEDDED: Final = frozenset(
 
 def _docx_has_unsupported_package_parts(document: Any) -> bool:
     unsupported_prefixes = (
-        "word/media/",
         "word/embeddings/",
         "word/charts/",
         "word/diagrams/",

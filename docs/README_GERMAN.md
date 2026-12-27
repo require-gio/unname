@@ -55,7 +55,7 @@ Bei jedem Speichern legt unname einen eigenen Ordner an, zum Beispiel `Exports/u
 
 unname erkennt und maskiert personenbezogene Daten direkt auf Ihrem Computer. Auch die Texterkennung (OCR) für Scans und Fotos läuft lokal.
 
-Damit Sie später weiterarbeiten können, speichert unname verschlüsselte Kopien der eingelesenen Dateien im **Verlauf**. Die Aufbewahrungsfrist ändern Sie in den **Einstellungen**. Wenn Sie einen Eintrag löschen, bleiben die exportierten Dateien und die separate verschlüsselte Übersetzungstabelle erhalten.
+Damit Sie später weiterarbeiten können, speichert unname verschlüsselte Kopien der eingelesenen Dateien und der kopierten Texte im **Verlauf**. Die Aufbewahrungsfrist ändern Sie in den **Einstellungen**. Wenn Sie einen Eintrag löschen, bleiben die exportierten Dateien und die separate verschlüsselte Übersetzungstabelle erhalten.
 
 Wenn Sie eine Kopie in einem synchronisierten Ordner speichern, kann Ihr Cloud-Dienst sie hochladen. Sie entscheiden selbst, was Sie an andere Personen oder an einen KI-Dienst weitergeben.
 

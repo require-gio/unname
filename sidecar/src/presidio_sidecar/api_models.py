@@ -17,8 +17,17 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .drafts import EntryView
-from .entries import Entry, EntryFile, EntryKind, EntryStatus, FileOutput, FileStatus
+from .drafts import CopiedText, EntryView
+from .entries import (
+    MAX_REJECTED,
+    Entry,
+    EntryFile,
+    EntryKind,
+    EntryStatus,
+    FileOutput,
+    FileStatus,
+    SkippedFile,
+)
 from .masking import AnonymousBlocker, MaskingSpec, ResultLabel
 from .redactions import RedactionArea
 from .settings_store import AppSettings, MaskingDefaults
@@ -82,7 +91,8 @@ class EntryListResponse(_Response):
 class RejectedFile(_Response):
     name: str
     #: ``format_not_allowed`` · ``unsupported_file_format`` ·
-    #: ``missing_file_extension`` · ``file_too_large`` · ``empty`` · ``unreadable``
+    #: ``old_office_format`` · ``missing_file_extension`` ·
+    #: ``file_too_large`` · ``empty`` · ``unreadable``
     code: str
     message: str
 
@@ -91,6 +101,11 @@ class SubmitFilesResponse(_Response):
     entry: Entry
     accepted: list[EntryFile]
     rejected: list[RejectedFile]
+
+
+class ReportRejectedRequest(_Request):
+    #: Known ones may be repeated; the entry keeps each file once.
+    rejected: list[SkippedFile] = Field(max_length=MAX_REJECTED)
 
 
 class RetryFileResponse(_Response):
@@ -106,7 +121,7 @@ class RetryFileResponse(_Response):
 class RedetectFile(_Response):
     file_id: str
     #: Changes since detection: ``languages``, ``second_opinion``, ``ocr_engine``,
-    #: ``ner``. Empty if explicitly re-detected without changed settings.
+    #: ``ner``, ``vocabulary``. Empty if explicitly re-detected without changed settings.
     changes: list[str]
     #: Only files whose detection no longer matches the settings.
     reextract: bool
@@ -190,6 +205,8 @@ class OccurrencesResponse(_Response):
     matches: list[Occurrence]
     count: int
     file_count: int
+    #: Entity type of the same text elsewhere, or what its form shows; ``None`` if unknown.
+    suggested_type: str | None = None
 
 
 # -- Findings ----------------------------------------------------------------
@@ -505,6 +522,10 @@ class LabelFacts(_Response):
     kept_here_count: int
     #: Open questions that were replaced by “mask if in doubt”.
     masked_without_decision: int
+    #: Pictures that were not read and are not blackened.
+    open_pictures: int
+    #: Pictures and charts that the copy of a Word or Excel file does not have.
+    removed_pictures: int
 
 
 class ApplyResult(_Response):
@@ -646,6 +667,8 @@ class EntryReportResponse(_Response):
     app_version: str
     profile_version: str
     files: list[ReportFile]
+    #: Chosen files that this save left out, with the reason.
+    not_saved: list[SkippedFile] = Field(default_factory=list)
     totals: FileOutput
 
 
@@ -680,6 +703,12 @@ class TextCommitResponse(_Response):
     result: ApplyResult
     #: Various abbreviations or pseudonyms currently in the table.
     committed_mappings: int
+
+
+class TextFromFileResponse(_Response):
+    """Only for the shell, which puts the text into the clipboard."""
+
+    text: str
 
 
 # -- Restore ------------------------------------------------------
@@ -719,6 +748,8 @@ class RestoreCounts(_Response):
     earlier: int
     unknown: int
     unknown_unique: int
+    #: Parts of an invented name that can also mean someone else. They stay as they are.
+    unsure_names: int
     tolerant: int
 
 
@@ -952,11 +983,13 @@ class ModelsResponse(_Response):
 SCHEMA_MODELS: tuple[type[BaseModel], ...] = (
     CatalogResponse,
     CreateEntryRequest,
+    ReportRejectedRequest,
     PatchEntryRequest,
     EntryListResponse,
     Entry,
     SubmitFilesResponse,
     EntryView,
+    CopiedText,
     RetryFileResponse,
     RedetectStatusResponse,
     RedetectRequest,

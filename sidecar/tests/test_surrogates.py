@@ -29,6 +29,7 @@ from presidio_sidecar.surrogates import (
     MIN_RANDOM_CHARACTERS,
     invented_date,
     invented_number,
+    surrogate_locale,
 )
 from presidio_sidecar.vault import TokenVault
 
@@ -63,6 +64,7 @@ def _finding(text: str, value: str, entity_type: str, start: int = 0) -> Finding
         ("BIC", "HLBKDEBBXXX", r"[A-Z]{4}DE[A-Z]{2}XXX"),
         ("DE_VAT_ID", "DE136695976", r"DE\d{9}"),
         ("AT_UID", "ATU13585627", r"ATU\d{8}"),
+        ("AT_TAX_NUMBER", "12 345/6789", r"\d{2} \d{3}/\d{4}"),
         ("DE_TAX_NUMBER", "165/213/12345", r"\d{3}/\d{3}/\d{5}"),
         ("DE_HANDELSREGISTER", "HRB 123456", r"HRB \d{6}"),
         ("AT_FIRMENBUCH", "FN 123456a", r"FN \d{6}[a-z]"),
@@ -173,10 +175,7 @@ def test_one_value_gets_one_surrogate_per_run(tmp_path: Path) -> None:
             _finding(text, "NB-40718", "CUSTOMER_NUMBER", cut),
         )
     )
-    request = ProcessingRequest(
-        mode=ProcessingMode.SURROGATE,
-        placeholder_languages=((0, cut, "de"), (cut, len(text), "en")),
-    )
+    request = ProcessingRequest(mode=ProcessingMode.SURROGATE)
     vault = TokenVault(tmp_path / "state")
     try:
         result = TextProcessor(vault).apply(text, detection, request, commit=False)
@@ -465,3 +464,27 @@ def test_date_of_another_file_that_is_real_in_this_one_becomes_a_code(tmp_path: 
         assert stored[token] == "11.06.2031"
     finally:
         vault.close()
+
+
+@pytest.mark.parametrize(
+    ("entity_type", "value", "locale"),
+    [
+        ("ADDRESS", "Mozartgasse 7/3, 1040 Wien", "de_AT"),
+        ("ADDRESS", "Hauptstraße 5, 80331 München", "de_DE"),
+        ("ADDRESS", "Hauptstraße 5", "de_DE"),
+        ("ADDRESS", "12 Main Street, Boston, MA 02116", "en_US"),
+        ("ADDRESS", "10 High Street, Oxford OX1 4DB", "en_GB"),
+        ("LOCATION", "Wien", "de_AT"),
+        ("LOCATION", "Berlin", "de_DE"),
+        ("LOCATION", "Oxford", "en_GB"),
+        ("DE_PLZ", "4020", "de_AT"),
+        ("PHONE_NUMBER", "+43 664 1234567", "de_AT"),
+        ("PHONE_NUMBER", "+49 30 901820", "de_DE"),
+        ("PHONE_NUMBER", "+44 20 7946 0958", "en_GB"),
+        ("PERSON", "Sabine Hofer", "en_GB"),
+    ],
+)
+def test_invented_value_comes_from_the_country_of_the_original(
+    entity_type: str, value: str, locale: str
+) -> None:
+    assert surrogate_locale(entity_type, value, "en") == locale

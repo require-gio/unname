@@ -51,6 +51,7 @@ AnonymousBlocker = Literal[
     "plaintext",
     "residual_risk",
     "nothing_masked",
+    "pictures",
 ]
 
 
@@ -160,7 +161,6 @@ def processing_request(
     unresolved: UnresolvedPolicy = UnresolvedPolicy.MASK,
     question_ids: Iterable[str] = (),
     placeholder_language: str = "de",
-    placeholder_languages: Iterable[tuple[int, int, str]] = (),
 ) -> ProcessingRequest:
     """Translate a request into the internal processing model.
 
@@ -179,7 +179,6 @@ def processing_request(
         unresolved=unresolved,
         question_ids=frozenset(question_ids),
         placeholder_language=placeholder_language,
-        placeholder_languages=tuple(placeholder_languages),
     )
 
 
@@ -188,7 +187,8 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
 
     “Anonym” applies only when all conditions are met: the request requires it,
     only anonymisation-eligible modes are used (no plain-text exceptions such as
-    “keep only here” or “keep”), and the residual-risk check yields no findings.
+    “keep only here” or “keep”), the residual-risk check finds no class at all, and no
+    picture is left that nobody read.
     Missing conditions are listed in ``anonymous_blockers``; the UI explains
     why masking is not anonymous.
     """
@@ -208,6 +208,8 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
         blockers.append("plaintext")
     if not facts.residual_clear:
         blockers.append("residual_risk")
+    if result.redactions.open_pictures:
+        blockers.append("pictures")
 
     label: ResultLabel
     if spec.method == "reversible":
@@ -227,6 +229,8 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
         "protection_level": int(spec.protection_level),
         "kept_here_count": sum(report.rejected_counts_by_entity.values()),
         "masked_without_decision": report.unresolved_masked_count,
+        "open_pictures": result.redactions.open_pictures,
+        "removed_pictures": result.redactions.removed_pictures,
     }
 
 

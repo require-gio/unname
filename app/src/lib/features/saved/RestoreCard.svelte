@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { isTauri } from '@tauri-apps/api/core';
 	import { toast } from 'svelte-sonner';
+	import type { MessageKey } from '#lib/i18n/translate.js';
 	import { readClipboard } from '#lib/sidecar/inputs.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -15,6 +16,7 @@
 		fileLocked = false,
 		dragging = false,
 		answer = $bindable(''),
+		hint = 'returnPath.description',
 		onrestore,
 		onpickfile
 	}: {
@@ -22,6 +24,7 @@
 		fileLocked?: boolean;
 		dragging?: boolean;
 		answer?: string;
+		hint?: MessageKey;
 		onrestore: (answer: string) => void;
 		onpickfile: () => void;
 	} = $props();
@@ -50,7 +53,7 @@
 		<h2 id="{fieldId}-title" class="text-heading font-semibold tracking-[-0.015em]">
 			{t('returnPath.title')}
 		</h2>
-		<p class="mt-1 text-muted">{t('returnPath.description')}</p>
+		<p class="mt-1 text-muted">{t(hint)}</p>
 	</div>
 	<div {@attach coachmark(2, 'help.saved.answer', { page: 'right' })}>
 		<label for={fieldId} class="mb-2 block font-medium">{t('returnPath.input')}</label>

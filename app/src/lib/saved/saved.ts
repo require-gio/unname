@@ -1,5 +1,11 @@
-import type { Translator } from '#lib/i18n/translate.js';
-import type { Entry, EntryFile, FileOutput, MaskingSpec } from '#lib/sidecar/api.gen.js';
+import type { Locale, Translator } from '#lib/i18n/translate.js';
+import type {
+	Entry,
+	EntryFile,
+	FileOutput,
+	MaskingSpec,
+	SkippedFile
+} from '#lib/sidecar/api.gen.js';
 import type { Label } from '#lib/sidecar/result-policy.js';
 
 /**
@@ -19,6 +25,8 @@ export interface Saving {
 	masking: MaskingSpec;
 	folder: string | null;
 	files: { id: string; name: string; output: FileOutput; path: string | null }[];
+	/** Chosen files that are missing from this save, with the reason as a code. */
+	notSaved: readonly SkippedFile[];
 }
 
 // A review with no masked copies still records the parent in its export
@@ -45,7 +53,8 @@ export function savings(entry: Entry): Saving[] {
 				name: file.name,
 				output: file.output,
 				path: file.path ?? null
-			}))
+			})),
+			notSaved: saving.not_saved ?? []
 		}));
 	}
 	const files = (entry.files ?? []).flatMap((file) =>
@@ -60,7 +69,8 @@ export function savings(entry: Entry): Saving[] {
 			time: entry.saved_at ?? null,
 			masking: entry.masking,
 			folder: outputFolder(entry.output_dir, files),
-			files
+			files,
+			notSaved: []
 		}
 	];
 }
@@ -73,6 +83,23 @@ export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir' | 'files'
 		: outputFolder(entry.output_dir, entry.files);
 }
 
+/**
+ * Whether a reply can be translated back, for history rows: one reversible
+ * file in any save is enough. Without labels the chosen method decides.
+ * Reads only what it needs, so an incomplete old entry cannot break the list.
+ */
+export function canRestore(entry: Pick<Entry, 'exports' | 'files' | 'masking'>): boolean {
+	const saves = entry.exports?.length ? entry.exports : [{ files: entry.files ?? [] }];
+	const labels = saves.map((save) =>
+		(save.files ?? []).flatMap((file) =>
+			file.output?.status === 'saved' && file.output.label ? [file.output.label] : []
+		)
+	);
+	if (labels.some((save) => save.includes('reversible'))) return true;
+	const masking = entry.exports?.at(-1)?.masking ?? entry.masking;
+	return labels.at(-1)?.length === 0 && masking.method === 'reversible';
+}
+
 /** The most recent save – or an empty placeholder if nothing is saved yet. */
 export function lastSaving(entry: Entry): Saving {
 	return (
@@ -81,7 +108,8 @@ export function lastSaving(entry: Entry): Saving {
 			time: null,
 			masking: entry.masking,
 			folder: entry.output_dir ?? null,
-			files: []
+			files: [],
+			notSaved: []
 		}
 	);
 }
@@ -121,7 +149,10 @@ export interface SavedLine {
 	number: number;
 	/** Name of the protected copy, otherwise the original name. */
 	name: string;
-	meta: string;
+	/** How the copy differs from the original file. */
+	notices: string[];
+	/** Who decided about the masked places. */
+	decisions: string[];
 	pages: number | null;
 	canAccess: boolean;
 	masked: number;
@@ -156,7 +187,8 @@ export function savedLines(
 			name,
 			pages: /\.(pdf|docx|xlsx)$/i.test(name) && pages ? pages : null,
 			masked: output.masked ?? 0,
-			meta: unchanged ? t('saved.unchanged') : outputNotices(output, t).join(', '),
+			notices: unchanged ? [] : outputNotices(output, t),
+			decisions: decisions(output, t),
 			canAccess:
 				!unchanged &&
 				!!(saving.folder && path && output.name && output.sha256 && output.size_bytes != null),
@@ -179,6 +211,15 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 	else if (output.saved_as_text) parts.push(t('saved.asText'));
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
 	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
+	if (output.open_pictures) parts.push(t('saved.openPictures', { n: output.open_pictures }));
+	if (output.removed_pictures) {
+		const workbook = /\.xlsx$/i.test(output.name ?? '');
+		parts.push(
+			t(workbook ? 'saved.removedPictures.workbook' : 'saved.removedPictures', {
+				n: output.removed_pictures
+			})
+		);
+	}
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
 	if (output.picture_pages) parts.push(t('saved.picturePages', { n: output.picture_pages }));
 	if (output.blackened_codes) parts.push(t('saved.blackenedCodes', { n: output.blackened_codes }));
@@ -191,21 +232,49 @@ export function savedNum(source: Source): number {
 }
 
 /**
- * Omit zero counts except for the total number of masked places.
+ * "2 of 4": how many files of the latest save are there, if some are missing.
+ * Files without anything to mask count as done.
  */
-export function summary(source: Source, t: Translator): string[] {
-	const outputs = asSaving(source).files.map((file) => file.output);
-	const sum = (field: 'masked' | 'decided_by_user' | 'decided_by_ai' | 'masked_without_decision') =>
-		outputs.reduce((total, output) => total + (output[field] ?? 0), 0);
-	const parts = [t('masking.places', { n: sum('masked') })];
-	if (sum('decided_by_user') > 0) {
-		parts.push(t('saved.byYou', { n: sum('decided_by_user') }));
-	}
-	if (sum('decided_by_ai') > 0) parts.push(t('saved.byAi', { n: sum('decided_by_ai') }));
-	if (sum('masked_without_decision') > 0) {
-		parts.push(t('saved.inDoubt', { n: sum('masked_without_decision') }));
+export function partlySaved(
+	entry: Pick<Entry, 'exports'>
+): { n: number; total: number } | undefined {
+	const last = entry.exports?.at(-1);
+	const missing = last?.not_saved?.length ?? 0;
+	if (!missing) return undefined;
+	const n = last?.files?.length ?? 0;
+	return { n, total: n + missing };
+}
+
+/** Decisions about one file by origin; zero counts are left out. */
+function decisions(output: FileOutput, t: Translator): string[] {
+	const parts: string[] = [];
+	if (output.decided_by_user) parts.push(t('saved.byYou', { n: output.decided_by_user }));
+	if (output.decided_by_ai) parts.push(t('saved.byAi', { n: output.decided_by_ai }));
+	if (output.masked_without_decision) {
+		parts.push(t('saved.inDoubt', { n: output.masked_without_decision }));
 	}
 	return parts;
+}
+
+export interface Fact {
+	label: string;
+	values: string[];
+}
+
+/**
+ * What the details of a saved file show; a fact without a value is left out. A file that
+ * needed no copy has none: its row already says so.
+ */
+export function lineFacts(line: SavedLine, t: Translator): Fact[] {
+	if (line.unchanged) return [];
+	const extent = /\.xlsx$/i.test(line.name) ? 'saved.sheets' : 'saved.pages';
+	const facts: Fact[] = [
+		{ label: t('saved.fact.extent'), values: line.pages ? [t(extent, { n: line.pages })] : [] },
+		{ label: t('saved.fact.masked'), values: [t('saved.places', { n: line.masked })] },
+		{ label: t('saved.fact.decisions'), values: line.decisions },
+		{ label: t('saved.fact.notices'), values: line.notices }
+	];
+	return facts.filter((fact) => fact.values.length > 0);
 }
 
 function labelsBy(saving: Saving): SidecarLabel[] {
@@ -213,6 +282,8 @@ function labelsBy(saving: Saving): SidecarLabel[] {
 		file.output.status === 'saved' && file.output.label ? [file.output.label] : []
 	);
 }
+
+export type ReturnPath = 'restore' | 'irreversible' | 'level3';
 
 /**
  * Determines which card appears in the list: use restore only when something can be
@@ -223,15 +294,38 @@ function labelsBy(saving: Saving): SidecarLabel[] {
  * Export history counts every save: if an earlier save was reversible, its mappings stay in the
  * table and restore can continue.
  */
-export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' {
-	const all = savings(entry);
-	if (all.some((saving) => labelsBy(saving).includes('reversible'))) {
-		return 'restore';
-	}
-	const last = lastSaving(entry);
-	const labels = labelsBy(last);
-	if (labels.length > 0 && labels.every((label) => label === 'anonymous')) return 'level3';
-	return last.masking.method === 'reversible' && labels.length === 0 ? 'restore' : 'irreversible';
+export function returnPath(entry: Entry): ReturnPath {
+	if (canRestore(entry)) return 'restore';
+	const labels = labelsBy(lastSaving(entry));
+	return labels.length > 0 && labels.every((label) => label === 'anonymous')
+		? 'level3'
+		: 'irreversible';
+}
+
+/**
+ * The label that the view already states for the whole save: in the card below the files,
+ * or through the method in the footer. A file repeats its label only if it differs.
+ */
+export function statedLabel(way: ReturnPath, masking: MaskingSpec): Label {
+	if (way === 'level3') return 'anonymous';
+	return way === 'irreversible' ? 'irreversible' : labelFrom(masking.method);
+}
+
+/** Time of a save or a copy; `day` is null for today. */
+export function savedMoment(
+	time: string | null | undefined,
+	language: Locale
+): { day: string | null; time: string } | null {
+	const date = new Date(time ?? NaN);
+	if (!Number.isFinite(date.valueOf())) return null;
+	const locale = language === 'de' ? 'de-AT' : 'en-GB';
+	const today = date.toDateString() === new Date().toDateString();
+	return {
+		day: today
+			? null
+			: date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+		time: date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+	};
 }
 
 /**
