@@ -746,7 +746,7 @@ export const de = {
 	'review.column.original': 'Original',
 	'review.column.result': 'So wird die Datei',
 	'review.keyboard':
-		'Codes mit Tab erreichen, Enter öffnet das Menü. Alt+N springt zur nächsten offenen Frage, Alt+M trägt eine Stelle nach. Leertaste halten zeigt das Original.',
+		'Codes mit Tab erreichen, Enter öffnet das Menü. Alt+N springt zur nächsten offenen Frage, Alt+M trägt eine Stelle nach. Strg+Z nimmt die letzte Änderung zurück. Leertaste halten zeigt das Original.',
 	'review.loads': 'Die Datei wird geladen …',
 	'review.updated': 'wird aktualisiert …',
 	'review.file.running': 'Diese Datei wird noch geprüft …',
@@ -825,6 +825,7 @@ export const de = {
 		one: 'Eine Entscheidung übernommen.',
 		other: '{n} Entscheidungen übernommen.'
 	},
+	'review.undone': 'Letzte Änderung zurückgenommen.',
 	'review.undo': 'Rückgängig',
 	'uploader.title': 'Weitere Dokumente hierher ziehen',
 	'uploader.text': {
@@ -1027,8 +1028,8 @@ export const de = {
 	'dropzone.further': 'Weitere Dokumente hierher ziehen',
 	'dropzone.dialog.files': 'Dateien zum Schützen auswählen',
 	'dropzone.dialog.folder': 'Ordner zum Schützen auswählen',
-	'dropzone.accept': 'Dateien werden übernommen …',
 	'dropzone.dialog.filter': 'Lesbare Dateien',
+	'dropzone.accept': 'Dateien werden übernommen …',
 	'dropzone.queued': {
 		one: 'Vorgemerkt – die Datei startet, sobald die Erkennung bereit ist …',
 		other: '{n} Dateien vorgemerkt – sie starten, sobald die Erkennung bereit ist …'

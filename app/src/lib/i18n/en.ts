@@ -709,7 +709,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.column.original': 'Original',
 	'review.column.result': 'What the file will look like',
 	'review.keyboard':
-		'Reach codes with Tab, Enter opens the menu. Alt+N jumps to the next open question, Alt+M adds a spot. Holding the space bar shows the original.',
+		'Reach codes with Tab, Enter opens the menu. Alt+N jumps to the next open question, Alt+M adds a spot. Ctrl+Z takes back the last change. Holding the space bar shows the original.',
 	'review.loads': 'Loading the file …',
 	'review.updated': 'updating …',
 	'review.file.running': 'This file is still being checked …',
@@ -785,6 +785,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.save.some.short': 'Save {n} of {total}',
 	'review.saveAgain': 'Save again',
 	'review.accepted': { one: 'One decision accepted.', other: '{n} decisions accepted.' },
+	'review.undone': 'Last change taken back.',
 	'review.undo': 'Undo',
 	'uploader.title': 'Drag more documents here',
 	'uploader.text': {
@@ -973,8 +974,8 @@ export const en: Record<MessageKey, Message> = {
 	'dropzone.further': 'Drag more documents here',
 	'dropzone.dialog.files': 'Choose files to protect',
 	'dropzone.dialog.folder': 'Choose a folder to protect',
-	'dropzone.accept': 'Taking over files …',
 	'dropzone.dialog.filter': 'Readable files',
+	'dropzone.accept': 'Taking over files …',
 	'dropzone.queued': {
 		one: 'Queued – the file starts as soon as detection is ready …',
 		other: '{n} files queued – they start as soon as detection is ready …'

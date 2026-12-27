@@ -102,6 +102,20 @@ interface Job {
 	key: string;
 }
 
+interface Change {
+	file: File;
+	findings: FindingsResponse | null;
+	before: ReviewState;
+	after: ReviewState;
+}
+
+const MAX_STEPS = 100;
+
+/** After a new detection the old places no longer fit the text. */
+function isLast({ file, findings, after }: Change): boolean {
+	return file.findings === findings && file.status === after;
+}
+
 export class File {
 	readonly id: string;
 	info = $state.raw({} as EntryFile);
@@ -216,6 +230,10 @@ class EntryViewModel {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#open = 0;
 	#generation = 0;
+	/** Changes to take back, one step per action; an action can touch several files. */
+	#steps: Change[][] = [];
+	#step: Change[] = [];
+	#grouped = false;
 	/** The previous request was still pending; the completion will be reported later. */
 	#lief = false;
 	#viewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -637,8 +655,35 @@ class EntryViewModel {
 	}
 
 	#changed(file: File, status: ReviewState): void {
+		this.#step.push({ file, findings: file.findings, before: file.status, after: status });
+		if (!this.#grouped) this.#closeStep();
 		file.status = status;
 		this.apply(file);
+	}
+
+	#closeStep(): void {
+		if (this.#step.length === 0) return;
+		this.#steps.push(this.#step);
+		if (this.#steps.length > MAX_STEPS) this.#steps.shift();
+		this.#step = [];
+	}
+
+	/**
+	 * Take back the last change that touched `file`, in all files it touched. A file that
+	 * was changed again since then keeps its later state.
+	 */
+	undoLast(file: File): boolean {
+		const index = this.#steps.findLastIndex((step) =>
+			step.some((change) => change.file === file && isLast(change))
+		);
+		if (index < 0) return false;
+		const [step] = this.#steps.splice(index, 1);
+		for (const change of step) {
+			if (!isLast(change)) continue;
+			change.file.status = change.before;
+			this.apply(change.file);
+		}
+		return true;
 	}
 
 	/* -- decisions ---------------------------------------------------- */
@@ -727,6 +772,7 @@ class EntryViewModel {
 	): AddendumResult {
 		let fresh = 0;
 		let betroffen = 0;
+		this.#grouped = true;
 		for (const kandidat of this.files) {
 			const own = kandidat.findings?.findings;
 			if (!own) continue;
@@ -742,6 +788,8 @@ class EntryViewModel {
 			betroffen += 1;
 			this.#changed(kandidat, result.status);
 		}
+		this.#grouped = false;
+		this.#closeStep();
 		return { ok: true, fresh, files: betroffen };
 	}
 

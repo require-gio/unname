@@ -1139,7 +1139,27 @@
 	const CONTROL =
 		'button, a, input, textarea, select, [role="menuitem"], [role="radio"], [role="tab"], [role="switch"], [role="dialog"], [contenteditable]';
 
+	const TEXT_FIELD = 'input, textarea, [contenteditable]';
+
+	function undoLast(): void {
+		if (!currentFile || !entryView.undoLast(currentFile)) return;
+		placeOpen = false;
+		closeSelection(false);
+		toast(t('review.undone'));
+	}
+
 	function hotkeyRunter(event: KeyboardEvent): void {
+		if (
+			(event.ctrlKey || event.metaKey) &&
+			!event.altKey &&
+			!event.shiftKey &&
+			event.key.toLowerCase() === 'z'
+		) {
+			if (event.target instanceof Element && event.target.closest(TEXT_FIELD)) return;
+			event.preventDefault();
+			undoLast();
+			return;
+		}
 		if (event.altKey && !event.ctrlKey && !event.metaKey) {
 			if (event.code === 'KeyN') {
 				event.preventDefault();

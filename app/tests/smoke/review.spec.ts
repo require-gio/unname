@@ -942,6 +942,14 @@ test('Review works fully with the keyboard', async ({ context, page }) => {
 		.poll(() => lastApply(capture, 'j-1')?.review?.manual)
 		.toContainEqual({ entity_type: 'PERSON', start: lena, end: lena + 4 });
 
+	// Ctrl+Z takes it back in every file, then the decision before it.
+	await page.keyboard.press('Control+KeyZ');
+	await expect.poll(() => lastApply(capture, 'j-1')?.review?.manual).toEqual([]);
+	await page.keyboard.press('Control+KeyZ');
+	await expect
+		.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
+		.not.toContainEqual({ finding_id: 'f_sample', action: 'reject', by: 'user' });
+
 	// Holding space shows the original.
 	await page.getByRole('tabpanel').focus();
 	const leitner = doc.locator('[data-id="f_leitner"]').first();
