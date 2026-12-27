@@ -109,6 +109,16 @@
 	const currentFile = $derived(entryView.files[index] ?? null);
 	const findings = $derived(currentFile?.findings ?? null);
 	const entry = $derived(entryView.entry);
+	/** Without findings, the panel has to tell a file that failed from one that still loads. */
+	const fileProblem = $derived.by(() => {
+		if (!currentFile || findings) return undefined;
+		const { status, error_code } = currentFile.info;
+		if (status === 'failed') return rejectionText(error_code, t);
+		if (status === 'cancelled') return t('review.file.cancelled');
+		if (status === 'unavailable') return t('review.file.unavailable');
+		if (status === 'expired') return t('review.file.expired');
+		return undefined;
+	});
 	const panelId = $props.id();
 	const tastaturId = `${panelId}-tastatur`;
 
@@ -1690,6 +1700,7 @@
 	<ReviewPanel
 		bind:open={() => barOpen, setBar}
 		ready={findings !== null}
+		problem={fileProblem}
 		questions={questionsList}
 		files={filesCount}
 		saveLabel={saveLabel(false)}

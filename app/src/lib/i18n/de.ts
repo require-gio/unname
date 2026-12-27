@@ -746,6 +746,7 @@ export const de = {
 	'review.file.unavailable':
 		'Die gespeicherte Kopie dieser Datei ist nicht mehr lesbar. Wählen Sie das Original noch einmal aus.',
 	'review.file.chooseOriginal': 'Original auswählen',
+	'review.problem.title': 'Nicht geprüft',
 	'review.file.cancelled': 'Die Erkennung dieser Datei wurde abgebrochen.',
 	'review.file.retry': 'Erneut versuchen',
 	'review.file.remove': 'Datei entfernen',

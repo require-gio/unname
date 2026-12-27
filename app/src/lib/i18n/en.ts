@@ -709,6 +709,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.file.unavailable':
 		'The stored copy of this file can no longer be read. Please choose the original again.',
 	'review.file.chooseOriginal': 'Choose original',
+	'review.problem.title': 'Not checked',
 	'review.file.cancelled': 'Detection of this file was cancelled.',
 	'review.file.retry': 'Try again',
 	'review.file.remove': 'Remove file',

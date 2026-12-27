@@ -22,6 +22,7 @@
 	let {
 		open = $bindable(true),
 		ready = true,
+		problem,
 		questions,
 		files,
 		saveLabel,
@@ -39,6 +40,8 @@
 		open?: boolean;
 		/** Findings for the file are loaded; nothing to show before that. */
 		ready?: boolean;
+		/** Why this file has no findings and will not get any on its own. */
+		problem?: string;
 		questions: readonly Question[];
 		/** Files belonging to the entry. */
 		files: number;
@@ -135,7 +138,15 @@
 			/>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4.5 pt-1.5 pb-5">
-			{#if !ready}
+			{#if problem}
+				<div class="flex flex-col gap-2">
+					<h2 class="font-serif text-heading font-normal tracking-[-0.01em]">
+						{t('review.problem.title')}
+					</h2>
+					<p class="text-ui text-pretty text-muted">{problem}</p>
+					{#if subline}<p class="text-ui text-muted">{subline}</p>{/if}
+				</div>
+			{:else if !ready}
 				<Spinner size={18} label={t('common.loads')} class="mt-2 text-subtle" />
 			{:else}
 				<div class="flex flex-col gap-2">
