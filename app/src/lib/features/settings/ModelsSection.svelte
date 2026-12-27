@@ -15,6 +15,7 @@
 	import type { ModelsResponse } from '#lib/sidecar/api.gen.js';
 	import { istModelError, type ModelPart } from '#lib/sidecar/models.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
+	import { limitedDetection } from '#lib/sidecar/labels.js';
 	import { i18n, t } from '#lib/state/i18n.svelte.js';
 	import { models } from '#lib/state/models.svelte.js';
 
@@ -30,6 +31,7 @@
 	});
 
 	let existing = $state<ModelsResponse | null>(null);
+	const limited = $derived(limitedDetection(sidecarGate.health?.nlp_engine));
 	let checksums = $state(false);
 	let reviewRunning = $state(false);
 	let removeQuestion = $state<ModelPart | null>(null);
@@ -195,6 +197,9 @@
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="font-semibold">{t(text.name)}</span>
 						<span class="text-meta text-muted">{t(text.text)}</span>
+						{#if limited && part.kind === 'ner' && part.state === 'installed'}
+							<span class="text-meta text-pretty text-amber-ink">{t('models.notUsed.text')}</span>
+						{/if}
 						{#if part.state === 'downloading'}
 							<Progress
 								value={percent(part)}
@@ -230,7 +235,11 @@
 						{#if running(part)}
 							<Badge tone="tint">{t(`models.state.${part.state}`)}</Badge>
 						{:else if part.state === 'installed' && part.kind === 'ner'}
-							<Badge>{t('models.required')}</Badge>
+							{#if limited}
+								<Badge>{t('models.notUsed')}</Badge>
+							{:else}
+								<Badge>{t('models.required')}</Badge>
+							{/if}
 						{:else if part.state === 'installed'}
 							<Button
 								variant="link"

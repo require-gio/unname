@@ -615,6 +615,8 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
+	'review.limitedDetection':
+		'Limited detection on this device: a smaller model looks for names, companies and places and misses more. Please read the document yourself.',
 	'review.removedPictures': {
 		one: 'This Word file contains a picture. unname cannot check it and leaves it out of the copy. If it should stay visible, save the file as a PDF in Word.',
 		other:
@@ -1224,6 +1226,9 @@ export const en: Record<MessageKey, Message> = {
 		'Assesses uncertain spots: name, company, place or term. Small classifier, as ONNX. Optional.',
 	'models.needed': 'required',
 	'models.required': 'required',
+	'models.notUsed': 'not used here',
+	'models.notUsed.text':
+		'This device has too little memory for it or could not load the model. A smaller model looks for names.',
 	'models.line.installed': 'installed',
 	'models.line.started': 'Interrupted at {percent}% of {size}',
 	'models.line.skipped': 'not selected',

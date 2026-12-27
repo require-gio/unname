@@ -1,5 +1,5 @@
 import type { Translator } from '#lib/i18n/translate.js';
-import type { OcrStatus, SidecarStatus } from './types.js';
+import type { HealthReport, OcrStatus, SidecarStatus } from './types.js';
 
 /**
  * Technical info about the running service – only for the “Technology” section
@@ -51,4 +51,13 @@ export function ocr(ocr: OcrStatus | undefined, t: Translator): string {
 			})
 		: t('settings.technical.ocr.vision.short');
 	return ocr.state === 'warming' ? `${value}, ${t('models.ocr.preparation')}` : value;
+}
+
+/**
+ * Whether the smaller model finds the names. The sidecar chooses it on devices with little
+ * memory, or if it cannot load the usual one.
+ */
+export function limitedDetection(engine: HealthReport['nlp_engine'] | undefined): boolean {
+	const name = engine?.active ?? engine?.selected;
+	return !!name && name !== 'gliner';
 }

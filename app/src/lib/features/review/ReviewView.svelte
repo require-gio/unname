@@ -53,6 +53,7 @@
 	import { listenDropzone, type Selection, type SubmitResult } from '#lib/sidecar/inputs.js';
 	import { GATE_TEXT, gateNotice } from '#lib/sidecar/gate-notice.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
+	import { limitedDetection } from '#lib/sidecar/labels.js';
 	import type { StorageError } from '#lib/sidecar/save.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { entryViewModel } from '#lib/state/entry.svelte.js';
@@ -404,6 +405,7 @@
 
 	let cursor = $state<'select' | 'redact'>('select');
 	let removing = $state.raw<RedactionArea | null>(null);
+	const limited = $derived(limitedDetection(sidecarGate.health?.nlp_engine));
 	/** Logos and photos that nobody read and no redaction covers. */
 	const openPictures = $derived(currentFile?.result?.labels.open_pictures ?? 0);
 	const removedPictures = $derived(currentFile?.result?.labels.removed_pictures ?? 0);
@@ -1386,6 +1388,16 @@
 						<Icon name="info" size={15} class="mt-0.5 shrink-0" />{t(
 							'review.file.extractionChanged'
 						)}
+					</p>
+				{/if}
+
+				{#if limited && findings}
+					<p
+						role="note"
+						class="flex items-start gap-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+						<span class="text-pretty">{t('review.limitedDetection')}</span>
 					</p>
 				{/if}
 

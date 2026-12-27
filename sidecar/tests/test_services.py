@@ -669,3 +669,19 @@ def test_unreadable_master_data_source_remains_fail_closed(tmp_path: Path) -> No
         assert captured.value.code == "master_data_unavailable"
     finally:
         services.close()
+
+
+@pytest.mark.parametrize(("memory_gib", "reported"), [(4, True), (16, False)])
+def test_the_smaller_model_for_little_memory_is_reported(
+    tmp_path: Path, memory_gib: int, reported: bool
+) -> None:
+    diagnostics = DiagnosticsRecorder()
+    services = PhaseOneServices(
+        Settings(state_directory=tmp_path), diagnostics, capacity=_capacity(memory_gib)
+    )
+    try:
+        services.analyzer()
+        categories = [entry.category for entry in diagnostics.entries()]
+        assert ("model_choice" in categories) is reported
+    finally:
+        services.close()

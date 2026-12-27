@@ -647,6 +647,8 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
+	'review.limitedDetection':
+		'Eingeschränkte Erkennung auf diesem Gerät: Ein kleineres Modell sucht nach Namen, Firmen und Orten und übersieht mehr. Lesen Sie das Dokument bitte selbst durch.',
 	'review.removedPictures': {
 		one: 'Diese Word-Datei enthält ein Bild. unname kann es nicht prüfen und lässt es in der Kopie weg. Soll es sichtbar bleiben, speichern Sie die Datei in Word als PDF.',
 		other:
@@ -1280,6 +1282,9 @@ export const de = {
 		'Beurteilt unsichere Stellen: Name, Firma, Ort oder Begriff. Kleiner Klassifikator, als ONNX. Optional.',
 	'models.needed': 'nötig',
 	'models.required': 'benötigt',
+	'models.notUsed': 'hier nicht genutzt',
+	'models.notUsed.text':
+		'Dieses Gerät hat dafür zu wenig Arbeitsspeicher oder konnte das Modell nicht laden. Ein kleineres Modell sucht nach Namen.',
 	'models.line.installed': 'installiert',
 	'models.line.started': 'Bei {percent} % von {size} unterbrochen',
 	'models.line.skipped': 'nicht ausgewählt',
