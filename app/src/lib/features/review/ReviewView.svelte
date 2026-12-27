@@ -53,6 +53,7 @@
 	import { listenDropzone, type Selection, type SubmitResult } from '#lib/sidecar/inputs.js';
 	import { GATE_TEXT, gateNotice } from '#lib/sidecar/gate-notice.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
+	import { suggestsUs } from '#lib/review/us-document.js';
 	import { limitedDetection } from '#lib/sidecar/labels.js';
 	import type { StorageError } from '#lib/sidecar/save.js';
 	import { settings } from '#lib/state/settings.svelte.js';
@@ -705,6 +706,35 @@
 			await entryView.redetect();
 		} catch {
 			toast.error(t('review.redetect.error'));
+		}
+	}
+
+	/* -- US documents while the US is switched off ----------------------------- */
+
+	let usDeclined = $state<string[]>([]);
+	let usBusy = $state(false);
+	const countries = $derived(settings.values?.document_languages?.countries);
+	const offersUs = $derived(
+		!!currentFile &&
+			!!findings &&
+			!usDeclined.includes(currentFile.id) &&
+			suggestsUs(findings.text, countries)
+	);
+
+	async function switchUsOn(): Promise<void> {
+		const connection = sidecarGate.connection;
+		if (!connection || !currentFile || !countries || usBusy) return;
+		usBusy = true;
+		const fileId = currentFile.id;
+		try {
+			await settings.change(connection, {
+				document_languages: { countries: [...countries, 'US'] }
+			});
+			await entryView.redetect([fileId]);
+		} catch {
+			toast.error(t('review.redetect.error'));
+		} finally {
+			usBusy = false;
 		}
 	}
 
@@ -1428,7 +1458,36 @@
 					</p>
 				{/if}
 
-				{#if redetect.length > 0}
+				{#if offersUs || usBusy}
+					<div
+						role="note"
+						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<span class="flex min-w-0 flex-1 items-start gap-2">
+							<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+							<span class="text-pretty">{t('review.us')}</span>
+						</span>
+						<span class="flex flex-wrap gap-2">
+							<Button
+								variant="link"
+								size="sm"
+								disabled={usBusy}
+								onclick={() => currentFile && usDeclined.push(currentFile.id)}
+							>
+								{t('review.us.no')}
+							</Button>
+							<Button
+								variant="secondary"
+								size="sm"
+								busy={usBusy}
+								disabled={!sidecarGate.mayUpload}
+								onclick={switchUsOn}
+							>
+								{t('review.us.yes')}
+							</Button>
+						</span>
+					</div>
+				{:else if redetect.length > 0}
 					<div
 						role="note"
 						class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"

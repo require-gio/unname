@@ -440,14 +440,14 @@ class EntryViewModel {
 	}
 
 	/** "Redetect": from saved state, without original. */
-	async redetect(): Promise<void> {
+	async redetect(fileIds = this.redetectFiles.map((file) => file.file_id)): Promise<void> {
 		const id = this.id;
 		const connection = sidecarGate.connection;
 		if (!id || !connection || this.detectsAgain) return;
 		this.detectsAgain = true;
 		try {
 			const answer = await redetectEntry(connection, id, {
-				file_ids: this.redetectFiles.map((file) => file.file_id)
+				file_ids: fileIds
 			});
 			if (this.id !== id) return;
 			const fresh = new Map((answer.entry.files ?? []).map((file) => [file.id, file]));

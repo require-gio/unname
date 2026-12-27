@@ -721,6 +721,10 @@ export const en: Record<MessageKey, Message> = {
 	'review.file.removeError': 'The file could not be removed just now.',
 	'review.file.extractionChanged':
 		'The file was read again and its text has changed. Your decisions only still apply where the spots stayed the same.',
+	'review.us':
+		'This looks like a document from the US. US numbers such as account and tax numbers are only detected reliably when the US is switched on.',
+	'review.us.yes': 'Switch on US and detect again',
+	'review.us.no': 'Not needed',
 	'review.redetect': 'Detect again',
 	'review.redetect.text': {
 		one: 'Something about detection has changed since this file was checked ({was}). Detecting again uses the stored copy; your decisions stay, codes and invented names may change.',

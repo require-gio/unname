@@ -758,6 +758,10 @@ export const de = {
 	'review.file.removeError': 'Die Datei ließ sich gerade nicht entfernen.',
 	'review.file.extractionChanged':
 		'Die Datei wurde neu ausgelesen, und der Text hat sich geändert. Ihre Entscheidungen gelten nur noch, wo die Stellen gleich geblieben sind.',
+	'review.us':
+		'Das sieht nach einem Dokument aus den USA aus. US-Nummern wie Konto- und Steuernummern werden erst sicher erkannt, wenn die USA eingeschaltet sind.',
+	'review.us.yes': 'USA einschalten und neu erkennen',
+	'review.us.no': 'Nicht nötig',
 	'review.redetect': 'Neu erkennen',
 	'review.redetect.text': {
 		one: 'Seit dem Erkennen hat sich etwas an der Erkennung geändert ({was}). Neu erkennen nutzt die gespeicherte Kopie; Ihre Entscheidungen bleiben, Codes und erfundene Namen können sich ändern.',

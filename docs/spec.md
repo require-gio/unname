@@ -957,7 +957,8 @@ detection of a file no longer matches the settings (languages, second opinion,
 text recognition, detection model, own names, terms and patterns), review offers "Detect again" – from the
 saved copy, never by itself; decisions stay where the spots stayed the same,
 marks and corrected boundaries where the text did, whatever the new detection
-finds there. "Restore AI reply" is a second tab whenever at least one save
+finds there. If a file has US addresses and dollar amounts while the US is switched off, review
+offers to switch it on and detect the file again. "Restore AI reply" is a second tab whenever at least one save
 was reversible. File drops for restoration are active only on that tab.
 
 The **review report** appears in the app language and names the masking, the
