@@ -876,6 +876,33 @@ test('Fail-Closed: a glitch during review blocks saving but not viewing', async 
 	);
 });
 
+test('Similar questions are answered together, with one step to take it back', async ({
+	context,
+	page
+}) => {
+	const leitner = INVOICE.match.find((match) => match.id === 'f_leitner')!;
+	leitner.question = { kind: 'uncertain', n: 3 };
+	try {
+		const { capture } = await reviewHarness(context);
+		await open(page, '/entry/e-1/review');
+		const bar = page.getByRole('complementary', { name: 'Prüfen' });
+		const similar = bar.getByRole('list', { name: 'Gleichartige Fragen' });
+		await expect(similar).toContainText('3 offene Fragen');
+		await similar.getByRole('button', { name: /Alle behalten$/ }).click();
+		await expect(bar.getByRole('heading', { name: 'Alles geprüft.' })).toBeVisible();
+		await expect(similar).toHaveCount(0);
+		for (const finding_id of ['f_wachtel', 'f_sample', 'f_leitner']) {
+			await expect
+				.poll(() => lastApply(capture, 'j-1')?.review?.decisions)
+				.toContainEqual({ finding_id, action: 'reject', by: 'user' });
+		}
+		await page.keyboard.press('Control+KeyZ');
+		await expect(similar).toContainText('3 offene Fragen');
+	} finally {
+		delete leitner.question;
+	}
+});
+
 test('Review works fully with the keyboard', async ({ context, page }) => {
 	const { capture } = await reviewHarness(context);
 	await open(page, '/entry/e-1/review');
