@@ -188,7 +188,7 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
 
     “Anonym” applies only when all conditions are met: the request requires it,
     only anonymisation-eligible modes are used (no plain-text exceptions such as
-    “keep only here” or “keep”), and the residual-risk check yields no findings.
+    “keep only here” or “keep”), and the residual-risk check finds no class at all.
     Missing conditions are listed in ``anonymous_blockers``; the UI explains
     why masking is not anonymous.
     """

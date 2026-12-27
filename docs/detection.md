@@ -71,6 +71,8 @@ question. How far the search goes depends on the value:
 
 - Web addresses, file names and user names run words together. There, names are
   also found inside a word: "www.tischlereihuber.at", "maxhuber84".
+- Single words of a recognized name become questions, too: "Sofia" if "Sofia Berger"
+  was recognized. Forms of address, label words and business terms do not count.
 - The same value can be recognized as several types: "Weber" signs a letter and is
   a company in a list. A further place then gets the type that needs the most
   protection, so a name comes before a company or a place. Recognized places keep

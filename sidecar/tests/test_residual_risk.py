@@ -19,6 +19,7 @@ from presidio_sidecar.residual_risk import ResidualRiskAnalyzer, ResidualRiskSta
         ("Invoice Date: 07/24/2026", "date_time"),
         ("Due Date: August 23, 2026", "date_time"),
         ("ZIP Code: 97205-1234", "location_region"),
+        ("Mail to Springfield, MA 02116 only.", "location_region"),
         ("Die Lieferung geht nach Wien.", "location_region"),
         ("Zuständig ist die Gefahrgutbeauftragte.", "rare_term"),
     ],
@@ -27,7 +28,9 @@ def test_each_residual_risk_class_is_detected(text: str, expected_class: str) ->
     result = ResidualRiskAnalyzer().analyze(text)
 
     assert expected_class in {str(item) for item in result.classes}
+    # One class does not warn, but it is a clue: the file must not be called anonymous.
     assert result.status is ResidualRiskStatus.CLEAR
+    assert result.nothing_left is False
 
 
 @pytest.mark.parametrize(
@@ -45,6 +48,7 @@ def test_near_misses_and_replacement_artifacts_do_not_count(text: str) -> None:
 
     assert result.classes == ()
     assert result.status is ResidualRiskStatus.CLEAR
+    assert result.nothing_left is True
 
 
 def test_two_classes_trigger_a_finding_but_no_export_block() -> None:

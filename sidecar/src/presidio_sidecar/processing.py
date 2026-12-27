@@ -548,14 +548,12 @@ class ProcessingFacts:
     has_unhandled_confirmed_findings: bool
     has_unresolved_suspicions: bool
     residual_risk_status: ResidualRiskStatus
+    #: The check found no class at all; the status only warns from two classes.
+    residual_clear: bool
 
     @property
     def level_three(self) -> bool:
         return self.protection_level is ProtectionLevel.INDIRECT
-
-    @property
-    def residual_clear(self) -> bool:
-        return self.residual_risk_status is ResidualRiskStatus.CLEAR
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -1536,6 +1534,7 @@ def _build_facts(
         has_unhandled_confirmed_findings=bool(kept_plain_entities),
         has_unresolved_suspicions=bool(unresolved_suspicion_entities),
         residual_risk_status=residual.status,
+        residual_clear=residual.nothing_left,
     )
 
 

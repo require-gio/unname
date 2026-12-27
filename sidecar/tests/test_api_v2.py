@@ -613,6 +613,15 @@ def test_anonymize_with_residual_risk_is_not_anonymous(api: Harness) -> None:
     assert labels["anonymous_blockers"] == ["residual_risk"]
     assert risky.json()["result"]["residual_risk"]["status"] == "warning"
 
+    one_class = api.client.post(
+        "/text/mask",
+        headers=AUTH,
+        json={"text": "Hans Meier zahlte 1.299,00 EUR.", "masking": ANONYMIZE},
+    ).json()["result"]
+    assert one_class["residual_risk"]["status"] == "clear"
+    assert one_class["labels"]["label"] == "irreversible"
+    assert one_class["labels"]["anonymous_blockers"] == ["residual_risk"]
+
     clean = api.client.post(
         "/text/mask",
         headers=AUTH,

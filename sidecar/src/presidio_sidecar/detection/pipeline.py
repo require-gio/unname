@@ -22,7 +22,7 @@ from .ner import (
     filter_ner_findings,
 )
 from .spans import resolve_overlaps, trim_finding
-from .suspicion import find_name_suspicions
+from .suspicion import find_name_parts, find_name_suspicions
 from .word_classes import TermCheck, WordClassTagger, language_lookup, without_non_names
 from .wordlists import (
     LabelWords,
@@ -249,6 +249,23 @@ class DetectionPipeline:
         for finding in suspicious:
             words = text[finding.start : finding.end].split()
             (field_labels if self.label_words.is_label(words) else names).append(finding)
+        if suspicion_enabled:
+            ordinary = (
+                normalize_terms(default_starters)
+                | active_business_terms
+                | frozenset().union(*terms_by_language.values())
+            )
+            names.extend(
+                find_name_parts(
+                    text,
+                    (finding for finding in resolved if finding.entity_type == "PERSON"),
+                    (*resolved, *names),
+                    is_ordinary=lambda word: (
+                        normalize_term(word) in ordinary or self.label_words.knows(word)
+                    ),
+                )
+            )
+            names.sort(key=lambda finding: (finding.start, finding.end))
         # This position-accurate recall closure is not an optional
         # name heuristic: Even profiles without ``capitalized_bigram`` must
         # present a skipped occurrence of an already recognized value for

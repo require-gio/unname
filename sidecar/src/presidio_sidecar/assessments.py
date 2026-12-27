@@ -41,7 +41,7 @@ from .detection.second_opinion import (
     assess,
     classifier_input,
 )
-from .detection.suspicion import NAME_SUSPICION_DETECTOR
+from .detection.suspicion import NAME_PART_DETECTOR, NAME_SUSPICION_DETECTOR
 from .detection.word_classes import TermCheck
 from .detection.wordlists import normalize_term
 from .findings_view import detection_for_profile, question_ids
@@ -288,6 +288,8 @@ def _reclassified(detection: DetectionResult) -> DetectionResult:
             assessment is None
             or target is None
             or finding.entity_type != "PERSON"
+            # The full name was recognized elsewhere, so this is not a guess.
+            or finding.detector == NAME_PART_DETECTOR
             or assessment.confidence < PROTECT_MINIMUM
         ):
             suspicious.append(finding)

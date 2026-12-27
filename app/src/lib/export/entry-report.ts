@@ -65,7 +65,9 @@ function residualRiskClasses(classes: readonly string[], t: Translator): string[
 }
 
 function residualRisk(output: FileOutput, t: Translator): string {
-	const status = output.residual_risk ?? 'not_run';
+	const reported = output.residual_risk ?? 'not_run';
+	// The sidecar warns from two classes, but even one keeps the strongest label away.
+	const status = reported === 'clear' && output.residual_classes?.length ? 'warning' : reported;
 	return t(RESIDUAL_RISK[status], {
 		classes: residualRiskClasses(output.residual_classes ?? [], t).join(', ')
 	});

@@ -599,7 +599,7 @@ Every saved file carries exactly one of three labels. The sidecar assigns it
 |---|---|---|
 | **Pseudonymised** | Reversible method. Invented names carry an additional notice. | Pseudonymisation |
 | **Permanently masked** | Irreversible method with at least one unmet condition for "Anonymous" | Redaction – not yet anonymous |
-| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check without a finding | Anonymisation (only without findings) |
+| **Anonymous** | Absolute anonymisation (irreversible and all categories), only permanent modes (placeholder, masked, removed), **no** plaintext exception ("Keep only here" and "Keep" count), residual-risk check that finds no class of attributes at all | Anonymisation (only without findings) |
 
 If a condition is missing, the sidecar names the reason (`anonymous_blockers`)
 and the label stays "Permanently masked". The strongest term appears as a
@@ -621,8 +621,9 @@ attributes and counts their classes:
 - rare technical terms or job titles
 
 If **two or more classes** remain, a notice appears: the combination could
-single out a person even though no name is left. This finding prevents the
-"Anonymous" label (7.3) but not saving. The check is a heuristic and is
+single out a person even though no name is left. **A single class** already
+prevents the "Anonymous" label (7.3): one city and postcode can be enough. Neither
+prevents saving. The check is a heuristic and is
 labeled as one. It does not replace a human assessment – it makes sure the
 question is asked at all.
 
