@@ -74,6 +74,7 @@ from .resources import (
     cached_model_components,
     classifier_location,
     ocr_location,
+    ocr_program_missing,
     selected_ocr_engine,
     setup_required,
     spacy_available,
@@ -1000,6 +1001,9 @@ class PhaseOneServices:
             except (OSError, BundledAssetError):
                 available = False
         status: dict[str, Any] = {"engine": engine, "state": "ready" if available else "missing"}
+        if not available:
+            # Only language data can be loaded in the settings, not the program.
+            status["missing"] = "program" if ocr_program_missing() else "languages"
         if engine == APPLE_VISION:
             from .extraction.ocr_vision import cached_helper_info
 

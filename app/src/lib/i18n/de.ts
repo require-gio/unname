@@ -300,6 +300,8 @@ export const de = {
 	'rejection.analysis': 'Die Erkennung ist fehlgeschlagen.',
 	'ocr.notice':
 		'Scans und Fotos brauchen die Texterkennung. Laden Sie sie unter Modelle & Speicher und versuchen Sie es danach erneut.',
+	'ocr.notice.program':
+		'Das Programm für die Texterkennung fehlt in dieser Installation. Scans und Fotos lassen sich deshalb nicht lesen. Installieren Sie unname neu, um es zu ergänzen.',
 	'ocr.load': 'Texterkennung laden',
 	'rejection.notProvided': 'Die Datei konnte nicht an die lokale Verarbeitung übergeben werden.',
 	'rejection.otherwise': 'Die Datei wurde nicht angenommen.',
@@ -1600,6 +1602,8 @@ export const de = {
 	'settings.technical.ocr.vision': 'Apple Vision (Revision {revision}), macOS {os} ({build})',
 	'settings.technical.ocr.vision.short': 'Apple Vision',
 	'settings.technical.ocr.missing': 'nicht verfügbar',
+	'settings.technical.ocr.missing.program': 'nicht verfügbar, das Programm fehlt',
+	'settings.technical.ocr.missing.languages': 'nicht verfügbar, die Sprachdaten fehlen',
 	'settings.technical.local': 'Lokale Verarbeitung',
 	'settings.technical.local.ready': 'Auf diesem Gerät bereit',
 	'settings.technical.local.not': 'nicht bereit',

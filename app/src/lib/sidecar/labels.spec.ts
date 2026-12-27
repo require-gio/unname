@@ -69,6 +69,12 @@ describe('OCR', () => {
 		expect(ocr({ engine: 'tesseract', state: 'ready', version: '5.5.2' }, de)).toBe(
 			'Tesseract 5.5.2 (deu, eng)'
 		);
+		expect(ocr({ engine: 'tesseract', state: 'missing', missing: 'program' }, de)).toContain(
+			'Programm'
+		);
+		expect(ocr({ engine: 'tesseract', state: 'missing', missing: 'languages' }, de)).toContain(
+			'Sprachdaten'
+		);
 		expect(ocr({ engine: 'tesseract', state: 'ready' }, de)).toBe('Tesseract (deu, eng)');
 		expect(ocr(undefined, de)).toBe('Tesseract (deu, eng)');
 	});

@@ -148,6 +148,7 @@ def test_missing_ocr_states_reason_in_bundle(
     resources.use_models_directory(tmp_path / "models")
     try:
         assert "Tesseract fehlt im Paket" in (resources.ocr_missing_reason() or "")
+        assert resources.ocr_program_missing()
 
         program = (
             bundle
@@ -158,6 +159,7 @@ def test_missing_ocr_states_reason_in_bundle(
         program.parent.mkdir(parents=True)
         program.write_bytes(b"#!")
         assert "Sprachdaten" in (resources.ocr_missing_reason() or "")
+        assert not resources.ocr_program_missing()
 
         install(tmp_path / "models", "ocr", {"deu.traineddata": b"d", "eng.traineddata": b"e"})
         assert resources.ocr_missing_reason() is None

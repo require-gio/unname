@@ -92,6 +92,8 @@ export interface HealthReport {
 export interface OcrStatus {
 	engine: 'apple-vision' | 'tesseract';
 	state: 'ready' | 'warming' | 'missing';
+	/** What is missing; the settings can load language data, but not the program. */
+	missing?: 'program' | 'languages';
 	request?: string;
 	revision?: number;
 	helper?: string | null;

@@ -37,7 +37,13 @@ export function technicalInfo(status: SidecarStatus, t: Translator): string {
 /** OCR engine, version and availability for the technical settings. */
 export function ocr(ocr: OcrStatus | undefined, t: Translator): string {
 	if (!ocr) return t('settings.technical.ocr.value');
-	if (ocr.state === 'missing') return t('settings.technical.ocr.missing');
+	if (ocr.state === 'missing') {
+		return t(
+			ocr.missing
+				? `settings.technical.ocr.missing.${ocr.missing}`
+				: 'settings.technical.ocr.missing'
+		);
+	}
 	if (ocr.engine === 'tesseract') {
 		return ocr.version
 			? t('settings.technical.ocr.tesseract', { version: ocr.version })

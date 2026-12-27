@@ -276,6 +276,8 @@ export const en: Record<MessageKey, Message> = {
 	'rejection.analysis': 'Detection failed.',
 	'ocr.notice':
 		'Scans and photos need text recognition. Load it under Models & storage, then try again.',
+	'ocr.notice.program':
+		'The program for text recognition is missing from this installation, so scans and photos cannot be read. Reinstall unname to add it.',
 	'ocr.load': 'Load text recognition',
 	'rejection.notProvided': 'The file could not be handed to local processing.',
 	'rejection.otherwise': 'The file was not accepted.',
@@ -1538,6 +1540,8 @@ export const en: Record<MessageKey, Message> = {
 	'settings.technical.ocr.vision': 'Apple Vision (revision {revision}), macOS {os} ({build})',
 	'settings.technical.ocr.vision.short': 'Apple Vision',
 	'settings.technical.ocr.missing': 'not available',
+	'settings.technical.ocr.missing.program': 'not available, the program is missing',
+	'settings.technical.ocr.missing.languages': 'not available, the language data is missing',
 	'settings.technical.local': 'Local processing',
 	'settings.technical.local.ready': 'Ready on this device',
 	'settings.technical.local.not': 'not ready',
