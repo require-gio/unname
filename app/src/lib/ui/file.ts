@@ -9,9 +9,9 @@ export type FileKind = 'pdf' | 'doc' | 'table' | 'image' | 'text';
 const KINDS: Record<string, { kind: FileKind; shortCode: string }> = {
 	pdf: { kind: 'pdf', shortCode: 'PDF' },
 	doc: { kind: 'doc', shortCode: 'DOC' },
-	docx: { kind: 'doc', shortCode: 'DOC' },
+	docx: { kind: 'doc', shortCode: 'DOCX' },
 	xls: { kind: 'table', shortCode: 'XLS' },
-	xlsx: { kind: 'table', shortCode: 'XLS' },
+	xlsx: { kind: 'table', shortCode: 'XLSX' },
 	csv: { kind: 'table', shortCode: 'CSV' },
 	jpg: { kind: 'image', shortCode: 'JPG' },
 	jpeg: { kind: 'image', shortCode: 'JPG' },

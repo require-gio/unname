@@ -32,6 +32,30 @@
 	} = $props();
 
 	let row = $state<HTMLElement>();
+	/** Whether there are more tabs beyond an edge. */
+	let more = $state({ left: false, right: false });
+
+	function measure(): void {
+		if (!row) return;
+		const { scrollLeft, clientWidth, scrollWidth } = row;
+		more = { left: scrollLeft > 1, right: scrollLeft + clientWidth < scrollWidth - 1 };
+	}
+
+	/** A mouse without a horizontal wheel could not reach the hidden tabs otherwise. */
+	function wheel(event: WheelEvent): void {
+		if (!row || event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+		if (row.scrollWidth <= row.clientWidth) return;
+		event.preventDefault();
+		row.scrollLeft += event.deltaY;
+	}
+
+	$effect(() => {
+		if (!row) return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(row);
+		for (const tab of row.children) observer.observe(tab);
+		return () => observer.disconnect();
+	});
 
 	function hotkey(event: KeyboardEvent, index: number): void {
 		const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -50,6 +74,8 @@
 	}
 
 	$effect(() => {
+		// Also after a file was added.
+		void files.length;
 		row
 			?.querySelectorAll<HTMLElement>('[role="tab"]')
 			[active]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -65,7 +91,18 @@
 		bind:this={row}
 		role="tablist"
 		aria-label={t('review.files')}
-		class="flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
+		onscroll={measure}
+		onwheel={wheel}
+		class={cn(
+			'flex min-w-0 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto',
+			more.left &&
+				more.right &&
+				'[mask-image:linear-gradient(to_right,transparent,black_1.75rem,black_calc(100%-1.75rem),transparent)]',
+			more.left &&
+				!more.right &&
+				'[mask-image:linear-gradient(to_right,transparent,black_1.75rem)]',
+			more.right && !more.left && '[mask-image:linear-gradient(to_left,transparent,black_1.75rem)]'
+		)}
 	>
 		{#each files as file, index (file.id)}
 			{@const selected = index === active}

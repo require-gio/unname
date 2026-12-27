@@ -7,8 +7,8 @@
 </script>
 
 <Toaster
-	position="top-right"
-	offset={{ top: 76, right: 18 }}
+	position="top-center"
+	offset={{ top: 76 }}
 	gap={8}
 	visibleToasts={3}
 	toastOptions={{
