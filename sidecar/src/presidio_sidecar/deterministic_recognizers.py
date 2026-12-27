@@ -1128,6 +1128,14 @@ class StreetAddressRecognizer(LocalRecognizer):
 SUPPORTED_COUNTRIES = COUNTRIES
 
 
+#: Date cells of a workbook are read as "2026-05-12T00:00:00". Presidio expects a time zone.
+_LOCAL_DATE_AND_TIME = Pattern(
+    "Datum mit Uhrzeit ohne Zeitzone",
+    r"\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T[0-2]\d:[0-5]\d(?::[0-5]\d(?:\.\d+)?)?"
+    r"(?![\w:+-])",
+    0.95,
+)
+
 _BIRTH_NOUN = (
     r"(?:geburts(?:datum|dat\.?|tag|jahr)|geb\.?[ -]?(?:datum|dat\.?|tag)"
     r"|(?:date|year)[ ]of[ ]birth|birth[ -]?(?:date|day|year)|d\.?o\.?b\.?)"
@@ -1280,6 +1288,7 @@ def create_deterministic_recognizers(
         CryptoRecognizer(supported_language="de"),
         DateRecognizer(
             supported_language="de",
+            patterns=[*DateRecognizer.PATTERNS, _LOCAL_DATE_AND_TIME],
             context=[
                 "datum",
                 "geburtsdatum",

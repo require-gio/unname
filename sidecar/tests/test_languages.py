@@ -276,6 +276,12 @@ def test_other_numbers_are_no_austrian_tax_number(text: str) -> None:
     assert "AT_TAX_NUMBER" not in {kind for kind, _ in _hits(text, countries=("AT",))}
 
 
+def test_date_cells_of_a_workbook_are_dates() -> None:
+    found = _hits("Rechnung\t2026-05-12T00:00:00\t2026-05-12T08:30:00+02:00")
+    assert ("DATE_TIME", "2026-05-12T00:00:00") in found
+    assert ("DATE_TIME", "2026-05-12T08:30:00+02:00") in found
+
+
 @pytest.mark.parametrize(
     ("text", "date"),
     [
