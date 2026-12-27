@@ -691,7 +691,9 @@ All three actually occurred in the reference implementation.
 **Normalization.** `Hans Meier`, `hans  meier` and `HANS MEIER` must give the
 same code, otherwise one person falls apart into three pseudonyms and every
 analysis is worthless. Solution: NFKC, collapse whitespace, lowercase – before
-the HMAC.
+the HMAC. Numbers such as an IBAN, a card, tax or phone number also lose spaces, dots,
+slashes and hyphens, so `AT61 1904 …` and `AT611904…` are one account. A number that an
+earlier version stored with its spaces keeps its code.
 
 **Canonical spelling.** The flip side: when writing back, only *one* spelling
 can be output. Without a countermeasure, an all-caps field seen first in a scan
