@@ -33,6 +33,8 @@ import {
 	addLater,
 	nextOpen,
 	openQuestions,
+	sameValues,
+	similarQuestions,
 	addLaterOccurrence,
 	undo,
 	withoutAiReleases,
@@ -799,5 +801,40 @@ describe('detectionFinding', () => {
 
 	it('skips failed files next to completed ones', () => {
 		expect(detectionFinding(false, [file('failed'), file('review', { iban: 1 }, 0)])).toBe('found');
+	});
+});
+
+describe('Questions that belong together', () => {
+	const question = (id: string, text: string, category: string, action?: 'accept' | 'reject') =>
+		({
+			finding: { id, text, category, type: 'DATE_TIME' } as FindingOut,
+			number: 1,
+			kind: 'uncertain',
+			...(action ? { decision: { action, by: 'ai-suggestion' } } : {})
+		}) as Parameters<typeof sameValues>[0][number];
+
+	it('bundles three or more open questions of a category', () => {
+		const list = [
+			question('1', '1.2.24', 'dates'),
+			question('2', '1.3.24', 'dates'),
+			question('3', '1.4.24', 'dates'),
+			question('4', '1.5.24', 'dates', 'accept'),
+			question('5', 'Wien', 'locations')
+		];
+		expect(similarQuestions(list)).toEqual([{ category: 'dates', ids: ['1', '2', '3'] }]);
+	});
+
+	it('shows a repeated value once per decision', () => {
+		const list = [
+			question('1', 'Wien', 'locations', 'accept'),
+			question('2', 'Linz', 'locations', 'accept'),
+			question('3', 'Wien', 'locations', 'accept'),
+			question('4', 'Wien', 'locations', 'reject')
+		];
+		expect(sameValues(list).map((group) => group.map((item) => item.finding.id))).toEqual([
+			['1', '3'],
+			['2'],
+			['4']
+		]);
 	});
 });

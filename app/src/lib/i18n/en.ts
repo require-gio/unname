@@ -758,6 +758,14 @@ export const en: Record<MessageKey, Message> = {
 		other: 'The other {n} files have no open questions.'
 	},
 	'review.acceptAi': 'Accept all AI suggestions',
+	'review.similar': 'Similar questions',
+	'review.similar.mask': 'Mask all',
+	'review.similar.keep': 'Keep all',
+	'review.similar.masked': { one: 'One place masked.', other: '{n} places masked.' },
+	'review.similar.kept': {
+		one: 'One place stays as it is.',
+		other: '{n} places stay as they are.'
+	},
 	'review.aiResolved': 'Resolved by the local AI',
 	'review.notice.open': {
 		one: 'One open spot will be masked when saving.',

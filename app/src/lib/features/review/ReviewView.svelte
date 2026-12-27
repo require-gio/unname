@@ -1071,6 +1071,19 @@
 		void showQuestion(findingId);
 	}
 
+	function decideTogether(ids: readonly string[], action: Action): void {
+		if (!currentFile) return;
+		const undo = entryView.decideAll(
+			currentFile,
+			ids.map((id) => [id, action] as const),
+			'user'
+		);
+		toast(
+			t(action === 'accept' ? 'review.similar.masked' : 'review.similar.kept', { n: ids.length }),
+			{ action: { label: t('review.undo'), onClick: undo } }
+		);
+	}
+
 	function acceptSuggestions(): void {
 		if (!currentFile) return;
 		const list = suggestions.map(
@@ -1782,6 +1795,7 @@
 		onsave={() => save()}
 		onOtherFolder={() => save(true)}
 		ondecide={decide}
+		ondecideall={decideTogether}
 		onshow={showQuestion}
 		onundo={(id) => {
 			if (currentFile) entryView.undo(currentFile, id);

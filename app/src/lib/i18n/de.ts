@@ -795,6 +795,14 @@ export const de = {
 		other: 'Die anderen {n} Dateien haben keine offenen Fragen.'
 	},
 	'review.acceptAi': 'Alle KI-Vorschläge übernehmen',
+	'review.similar': 'Gleichartige Fragen',
+	'review.similar.mask': 'Alle maskieren',
+	'review.similar.keep': 'Alle behalten',
+	'review.similar.masked': { one: 'Eine Stelle maskiert.', other: '{n} Stellen maskiert.' },
+	'review.similar.kept': {
+		one: 'Eine Stelle bleibt stehen.',
+		other: '{n} Stellen bleiben stehen.'
+	},
 	'review.aiResolved': 'Von der lokalen KI geklärt',
 	'review.notice.open': {
 		one: 'Eine offene Stelle wird beim Speichern maskiert.',

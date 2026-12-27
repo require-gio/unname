@@ -153,8 +153,21 @@ def apply_rule_context(
     else:
         if _contradicted_without_context(text, finding, label_tokens):
             return None
-        return finding
+        score = finding.score
+    if finding.entity_type == "DATE_TIME" and _CLEAR_DATE.search(text[finding.start : finding.end]):
+        score = max(score, LABEL_SCORE)
     return replace(finding, score=max(finding.score, score))
+
+
+#: A day with its year needs no label. "1.2.24" can be a version, "11/2025" an invoice number.
+_CLEAR_DATE = re.compile(
+    # 3.11.2025, 3. Mai 2025
+    r"\d(?:st|nd|rd|th)?\W+(?:\d{1,2}|[^\W\d]+)\W+(?:19|20)\d\d\Z"
+    r"|\A[^\W\d]+\W+\d{1,2}(?:st|nd|rd|th)?\W+(?:19|20)\d\d\Z"  # March 3, 2025
+    r"|\A(?:19|20)\d\d([-/])\d{1,2}\1\d{1,2}\Z"
+    r"|\A\d\d([./-])\d\d\2\d\d\Z",
+    re.IGNORECASE,
+)
 
 
 def _contradicted_without_context(text: str, finding: Finding, label_tokens: Sequence[str]) -> bool:

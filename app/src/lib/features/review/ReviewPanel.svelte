@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { t } from '#lib/state/i18n.svelte.js';
-	import { aiView, type Action, type Question } from '#lib/review/state.js';
+	import type { MessageKey } from '#lib/i18n/translate.js';
+	import {
+		aiView,
+		sameValues,
+		similarQuestions,
+		type Action,
+		type Question
+	} from '#lib/review/state.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -33,6 +40,7 @@
 		onsave,
 		onOtherFolder,
 		ondecide,
+		ondecideall,
 		onshow,
 		onundo,
 		onsuggestions
@@ -57,6 +65,7 @@
 		onOtherFolder: () => void;
 		onshow: (findingId: string) => void;
 		ondecide: (findingId: string, action: Action) => void;
+		ondecideall: (findingIds: readonly string[], action: Action) => void;
 		onundo: (findingId: string) => void;
 		onsuggestions: () => void;
 	} = $props();
@@ -65,6 +74,7 @@
 		questions.filter((question) => question.decision?.by !== 'ai-suggestion')
 	);
 	const byAi = $derived(questions.filter((question) => question.decision?.by === 'ai-suggestion'));
+	const similar = $derived(similarQuestions(byHand));
 	const openCount = $derived(questions.filter((question) => !question.decision).length);
 
 	const subline = $derived(
@@ -96,6 +106,11 @@
 			short: t(view.short),
 			percent: Math.round(view.safety * 100)
 		});
+	}
+
+	function decideGroup(ids: readonly string[], action: Action): void {
+		if (ids.length === 1) ondecide(ids[0], action);
+		else ondecideall(ids, action);
 	}
 
 	/** Short snippet around the position, trimmed to word boundaries. */
@@ -170,6 +185,38 @@
 					{/if}
 				</div>
 
+				{#if similar.length > 0}
+					<ul class="flex flex-col gap-2" aria-label={t('review.similar')}>
+						{#each similar as group (group.category)}
+							{@const label = t(`category.${group.category}` as MessageKey)}
+							<li
+								class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-line bg-surface px-3.5 py-2.5"
+							>
+								<span class="flex flex-col">
+									<span class="font-semibold">{label}</span>
+									<span class="text-caption text-muted"
+										>{t('question.open', { n: group.ids.length })}</span
+									>
+								</span>
+								<span class="flex gap-1">
+									{#each ['accept', 'reject'] as const as action (action)}
+										<Button
+											variant="link"
+											size="sm"
+											aria-label="{label}: {t(
+												action === 'accept' ? 'review.similar.mask' : 'review.similar.keep'
+											)}"
+											onclick={() => ondecideall(group.ids, action)}
+										>
+											{t(action === 'accept' ? 'review.similar.mask' : 'review.similar.keep')}
+										</Button>
+									{/each}
+								</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+
 				{#if byHand.length > 0}
 					<ul class="flex flex-col gap-2.5">
 						{#each byHand as question (question.finding.id)}
@@ -211,11 +258,13 @@
 							<Icon name="aufklappen" size={16} class="group-open:rotate-180" />
 						</summary>
 						<div class="flex flex-col gap-2">
-							{#each byAi as question (question.finding.id)}
+							{#each sameValues(byAi) as group (group[0].finding.id)}
+								{@const question = group[0]}
 								<div class="relative" data-question={question.finding.id}>
 									<DecidedRow
 										byAi
 										value={question.finding.text}
+										count={group.length}
 										rationale={rationale(question)}
 										result={question.decision?.action === 'accept' ? 'masked' : 'keep'}
 										action={t(
@@ -224,8 +273,8 @@
 												: 'question.maskAnyway'
 										)}
 										onaction={() =>
-											ondecide(
-												question.finding.id,
+											decideGroup(
+												group.map((item) => item.finding.id),
 												question.decision?.action === 'accept' ? 'reject' : 'accept'
 											)}
 									/>

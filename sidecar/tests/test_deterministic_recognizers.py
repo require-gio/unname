@@ -13,6 +13,8 @@ from presidio_analyzer.predefined_recognizers import (
     PhoneRecognizer,
 )
 
+from presidio_sidecar.analysis import _run_rules
+from presidio_sidecar.base_profile import base_profile
 from presidio_sidecar.deterministic_recognizers import (
     BUILT_IN_ENTITY_TYPES,
     CUSTOM_ENTITY_TYPES,
@@ -475,3 +477,30 @@ def test_ip_with_device_reference_remains_detected(ip_address: str) -> None:
     recognizer = _recognizer_for(create_deterministic_recognizers(), "IP_ADDRESS")
 
     assert ip_address in _matched_texts(recognizer, f"Zugriff von {ip_address} um 10:42")
+
+
+@pytest.mark.parametrize(
+    ("value", "clear"),
+    [
+        ("03.11.2025", True),
+        ("5.11.2025", True),
+        ("2025-11-07", True),
+        ("03/11/25", True),
+        ("3. März 2024", True),
+        ("March 3, 2024", True),
+        ("3rd March 2024", True),
+        ("1.2.24", False),
+        ("3. März", False),
+    ],
+)
+def test_a_complete_date_needs_no_question(value: str, clear: bool) -> None:
+    text = f"Abgebucht am {value} vom Konto."
+    (finding,) = (
+        item
+        for item in _run_rules(text, create_deterministic_recognizers(), ())
+        if item.entity_type == "DATE_TIME"
+    )
+    assert text[finding.start : finding.end] == value
+    accepted = base_profile().thresholds.default.auto_accept
+    assert accepted is not None
+    assert (finding.score >= accepted) is clear
