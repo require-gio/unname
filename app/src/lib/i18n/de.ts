@@ -769,6 +769,7 @@ export const de = {
 	'review.redetect.second_opinion': 'Zweitmeinung',
 	'review.redetect.ocr_engine': 'Texterkennung',
 	'review.redetect.ner': 'Erkennungsmodell',
+	'review.redetect.vocabulary': 'eigene Namen, Begriffe oder Muster',
 	'review.error.load': 'Diese Datei konnte gerade nicht geladen werden.',
 	'review.error.apply':
 		'Die Maskierung ließ sich gerade nicht berechnen. Was hier steht, ist nicht aktuell.',

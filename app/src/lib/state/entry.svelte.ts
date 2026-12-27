@@ -245,6 +245,8 @@ class EntryViewModel {
 				this.redetectFiles = [];
 				this.#redetectFor = null;
 			}
+			// The settings can have changed while no view of the entry was open.
+			if (this.#open === 0) this.#redetectFor = null;
 			this.#open += 1;
 			clearTimeout(this.#timer);
 			void this.#takt();
@@ -428,6 +430,13 @@ class EntryViewModel {
 			.catch(() => {
 				if (generation === this.#generation) this.#redetectFor = null;
 			});
+	}
+
+	/** The settings were open: ask again whether the detection still matches them. */
+	checkSettings(): void {
+		const connection = sidecarGate.connection;
+		this.#redetectFor = null;
+		if (connection && this.entry) this.#redetectReview(connection, this.entry, this.#generation);
 	}
 
 	/** "Redetect": from saved state, without original. */

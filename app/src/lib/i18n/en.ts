@@ -732,6 +732,7 @@ export const en: Record<MessageKey, Message> = {
 	'review.redetect.second_opinion': 'second opinion',
 	'review.redetect.ocr_engine': 'text recognition',
 	'review.redetect.ner': 'recognition model',
+	'review.redetect.vocabulary': 'own names, terms or patterns',
 	'review.error.load': 'This file could not be loaded right now.',
 	'review.error.apply':
 		'The masking could not be calculated right now. What is shown here is not up to date.',

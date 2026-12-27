@@ -106,7 +106,7 @@
 
 	const entryView = entryViewModel;
 	/** Reason for “New detection”; unknown reasons are left unnamed. */
-	const REASONS = ['languages', 'second_opinion', 'ocr_engine', 'ner'] as const;
+	const REASONS = ['languages', 'second_opinion', 'ocr_engine', 'ner', 'vocabulary'] as const;
 	const currentFile = $derived(entryView.files[index] ?? null);
 	const findings = $derived(currentFile?.findings ?? null);
 	const entry = $derived(entryView.entry);

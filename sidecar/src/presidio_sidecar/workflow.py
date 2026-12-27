@@ -390,8 +390,8 @@ def redetect_status(services: PhaseOneServices, entry_id: str) -> list[dict[str,
     """Files whose detection no longer matches the current settings.
 
     Based on the fingerprint in the manifest: languages, second opinion,
-    OCR, NER model. Reopening never recomputes automatically; this only
-    offers a re-detect option.
+    OCR, NER model, own names, terms and patterns. Reopening never recomputes
+    automatically; this only offers a re-detect option.
     """
 
     store = services.entries()

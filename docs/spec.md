@@ -954,7 +954,7 @@ method, file count, "Open folder" and a review report per save (a content-free
 export history, at most 25 per entry). If work continued since, Saved and the
 history say "Changed since saving"; merely viewing does not count. If the
 detection of a file no longer matches the settings (languages, second opinion,
-text recognition, detection model), review offers "Detect again" – from the
+text recognition, detection model, own names, terms and patterns), review offers "Detect again" – from the
 saved copy, never by itself; decisions stay where the spots stayed the same,
 marks and corrected boundaries where the text did, whatever the new detection
 finds there. "Restore AI reply" is a second tab whenever at least one save

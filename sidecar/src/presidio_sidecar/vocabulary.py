@@ -19,6 +19,7 @@ key (0600) and its own format identifier as Additional Authenticated Data.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import secrets
@@ -442,6 +443,20 @@ class VocabularyStore:
                     pattern_recognizers(document.patterns),
                 )
             return self._recognizers
+
+    def fingerprint(self) -> str:
+        """What detection depends on: a hash that changes with the names, terms and patterns."""
+
+        with self._lock:
+            document = self._document
+        parts = (
+            sorted((item.kind, value) for item in document.lists for value in item.values),
+            sorted((item.entity_type, item.text) for item in document.terms),
+            sorted((item.entity_type, item.regex) for item in document.patterns if item.enabled),
+        )
+        if not any(parts):
+            return "-"
+        return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
     # -- Name lists --------------------------------------------------------
 

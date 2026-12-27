@@ -121,7 +121,7 @@ class RetryFileResponse(_Response):
 class RedetectFile(_Response):
     file_id: str
     #: Changes since detection: ``languages``, ``second_opinion``, ``ocr_engine``,
-    #: ``ner``. Empty if explicitly re-detected without changed settings.
+    #: ``ner``, ``vocabulary``. Empty if explicitly re-detected without changed settings.
     changes: list[str]
     #: Only files whose detection no longer matches the settings.
     reextract: bool

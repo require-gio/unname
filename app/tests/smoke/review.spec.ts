@@ -2007,7 +2007,8 @@ test('Save again goes straight through after switching to absolute anonymisation
 
 test('AS3: "Redetect" is offered when detection no longer fits', async ({ context, page }) => {
 	const saved = savedEntry('reversible');
-	let fresh = false;
+	// The detection still fits until the settings change.
+	let fresh = true;
 	const { capture } = await harness(context, {
 		entries: () => [saved],
 		sidecar: (method, path, body) => {
@@ -2035,6 +2036,12 @@ test('AS3: "Redetect" is offered when detection no longer fits', async ({ contex
 	await open(page, '/entry/e-1/review');
 
 	const notice = page.getByRole('note').filter({ hasText: 'Neu erkennen nutzt' });
+	await expect.poll(() => capture.requests.some((r) => r.path.endsWith('/redetect'))).toBe(true);
+	await expect(notice).toHaveCount(0);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	fresh = false;
+	await page.keyboard.press('Escape');
 	await expect(notice).toContainText('(Dokumentsprachen, Erkennungsmodell)');
 	// Reopening never triggers automatic re-detection.
 	expect(
