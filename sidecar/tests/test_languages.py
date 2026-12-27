@@ -211,7 +211,7 @@ def test_countries_select_numbers_and_ids_independent_of_language() -> None:
     assert not {entity for entity in only_us if entity.startswith(("DE_", "AT_"))}
     assert not {entity for entity in only_at | only_de if entity.startswith("US_")}
     assert "ABA_ROUTING_NUMBER" not in only_at | only_de
-    assert {"AT_UID", "AT_SVNR", "AT_FIRMENBUCH"} <= only_at
+    assert {"AT_UID", "AT_TAX_NUMBER", "AT_SVNR", "AT_FIRMENBUCH"} <= only_at
     assert not {entity for entity in only_at if entity.startswith("DE_")}
     assert "DE_TAX_ID" in only_de and not {e for e in only_de if e.startswith("AT_")}
     # IBAN, BIC, credit cards and secret data apply everywhere.
@@ -243,6 +243,37 @@ def test_english_contract_from_vienna_detects_austrian_numbers() -> None:
     assert ("AT_SVNR", "1237 010180") in found
     assert ("PHONE_NUMBER", "+43 1 2345678") in found
     assert ("DATE_TIME", "3 March 2024") in found
+
+
+@pytest.mark.parametrize(
+    ("text", "number"),
+    [
+        ("Steuernummer 12 345/6789", "12 345/6789"),
+        ("StNr. 12 345/6789, Wien", "12 345/6789"),
+        ("St.-Nr.: 12-345/6789", "12-345/6789"),
+        ("Steuer-Nr. (Finanzamt): 12 3456789", "12 3456789"),
+        ("Abgabenkontonummer: 123456789.", "123456789"),
+        ("UID-Nr. / Steuernummer: ATU12345675 / 123/4567", "123/4567"),
+        ("UID-Nr. / Steuernummer:\nATU12345675\n123/4567", "123/4567"),
+        ("Steuernummer / UID-Nr.: 12 345/6789 / ATU12345675", "12 345/6789"),
+        ("Tax number: 12 345/6789", "12 345/6789"),
+    ],
+)
+def test_austrian_tax_number_after_its_label(text: str, number: str) -> None:
+    assert ("AT_TAX_NUMBER", number) in _hits(text, countries=("AT",))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Bestellung 12 345/6789",
+        "Steuernummer 12/345/67890",  # German format
+        "Steuernummer: 1234567",
+        "Steuernummer folgt, Rechnung 123/4567",
+    ],
+)
+def test_other_numbers_are_no_austrian_tax_number(text: str) -> None:
+    assert "AT_TAX_NUMBER" not in {kind for kind, _ in _hits(text, countries=("AT",))}
 
 
 def test_us_phones_in_mixed_documents() -> None:

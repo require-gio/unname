@@ -63,6 +63,7 @@ def _finding(text: str, value: str, entity_type: str, start: int = 0) -> Finding
         ("BIC", "HLBKDEBBXXX", r"[A-Z]{4}DE[A-Z]{2}XXX"),
         ("DE_VAT_ID", "DE136695976", r"DE\d{9}"),
         ("AT_UID", "ATU13585627", r"ATU\d{8}"),
+        ("AT_TAX_NUMBER", "12 345/6789", r"\d{2} \d{3}/\d{4}"),
         ("DE_TAX_NUMBER", "165/213/12345", r"\d{3}/\d{3}/\d{5}"),
         ("DE_HANDELSREGISTER", "HRB 123456", r"HRB \d{6}"),
         ("AT_FIRMENBUCH", "FN 123456a", r"FN \d{6}[a-z]"),

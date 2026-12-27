@@ -14,6 +14,7 @@ from presidio_sidecar.analysis import PlainTextAnalyzer
 from presidio_sidecar.detection import DetectionPipeline, Finding
 from presidio_sidecar.detection.columns import column_findings
 from presidio_sidecar.deterministic_recognizers import (
+    AtTaxNumberRecognizer,
     BicRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
@@ -25,6 +26,7 @@ FIELDS = (
     CustomerNumberRecognizer().column_field(),
     BicRecognizer().column_field(),
     CaseNumberRecognizer().column_field(),
+    AtTaxNumberRecognizer().column_field(),
 )
 
 
@@ -321,3 +323,15 @@ def test_value_after_a_line_break_stays_without_a_column_value() -> None:
     document = _pdf([(57, 200, "Kundennummer"), (250, 200, "40718265")])
 
     assert _analyzed(document) == [("CUSTOMER_NUMBER", "40718265")]
+
+
+def test_austrian_tax_number_below_its_label() -> None:
+    document = _pdf(
+        [
+            (57, 200, "Steuernummer"),
+            (300, 200, "Zeichen"),
+            (57, 213, "12 345/6789"),
+            (300, 213, "WE"),
+        ]
+    )
+    assert _found(document) == [("AT_TAX_NUMBER", "12 345/6789")]

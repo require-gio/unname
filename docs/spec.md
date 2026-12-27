@@ -280,6 +280,8 @@ structured data, always active:
 - Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum),
   `DE_TAX_NUMBER`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_SOCIAL_SECURITY`,
   `DE_HEALTH_INSURANCE`, `DE_KFZ`, `DE_HANDELSREGISTER`, `DE_PLZ`
+- Austria: `AT_UID`, `AT_SVNR` and `AT_FIRMENBUCH` (each with its check digit),
+  `AT_TAX_NUMBER` (no check digit, so only with its field label)
 - `PhoneRecognizer` uses the selected regions, initially DE, AT and US, for
   numbers without a country code. A valid number with a country code counts from
   any country. Written as digits only (`0041446681800`) it could be an article
@@ -562,7 +564,7 @@ to the classified types (`ENTITY_MINIMUM_LEVEL`).
 
 | Category | Types | Former level | Default |
 |---|---|---|---|
-| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
+| Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `AT_TAX_NUMBER`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
 | Names | `PERSON` | 2 | on |
 | Addresses | `ADDRESS`, `STREET_ADDRESS` | 2 | on |
 | Phone & email | `PHONE_NUMBER`, `EMAIL_ADDRESS`, `IP_ADDRESS` | 2 | on |

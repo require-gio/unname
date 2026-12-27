@@ -140,6 +140,7 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "DE_TAX_NUMBER": ProtectionLevel.CRITICAL,
         "DE_VAT_ID": ProtectionLevel.CRITICAL,
         "AT_UID": ProtectionLevel.CRITICAL,
+        "AT_TAX_NUMBER": ProtectionLevel.CRITICAL,
         "DE_SOCIAL_SECURITY": ProtectionLevel.CRITICAL,
         "AT_SVNR": ProtectionLevel.CRITICAL,
         "DE_PASSPORT": ProtectionLevel.CRITICAL,

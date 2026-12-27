@@ -52,6 +52,7 @@ export const CATALOG: readonly Category[] = [
 			'DE_TAX_NUMBER',
 			'DE_VAT_ID',
 			'AT_UID',
+			'AT_TAX_NUMBER',
 			'DE_SOCIAL_SECURITY',
 			'AT_SVNR',
 			'DE_PASSPORT',

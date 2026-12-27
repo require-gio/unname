@@ -117,6 +117,7 @@ CUSTOM_ENTITY_TYPES = frozenset(
         "US_DRIVER_LICENSE",
         "US_ZIP",
         "AT_UID",
+        "AT_TAX_NUMBER",
         "AT_SVNR",
         "AT_FIRMENBUCH",
         "BIC",
@@ -722,6 +723,61 @@ class CustomerNumberRecognizer(_CaptureGroupRecognizer):
         )
 
 
+_AT_TAX_LABEL = (
+    r"(?:steuer[ _-]?(?:nummer|nr\.?)|st\.?[ _-]?nr\.?"
+    r"|abgabenkonto(?:[ _-]?(?:nummer|nr\.?))?|tax[ _-](?:number|no\.?))"
+)
+#: Tax office (two digits, often left out) and seven digits: "12 345/6789",
+#: "12-345/6789", "123/4567". Without a slash the tax office is required, because
+#: seven digits alone could be any number.
+_AT_TAX_VALUE = (
+    r"(?:(?:\d{2}[ \u00a0/-]?)?\d{3}/\d{4}|\d{2}[ \u00a0-]?\d{3}[ \u00a0]?\d{4})(?![\w/-])"
+)
+_AT_TAX_VALUE_PATTERN = re.compile(rf"(?<![\w/-]){_AT_TAX_VALUE}")
+_AT_UID_VALUE = r"(?:AT[ ]?)?U[ ]?\d{8}"
+
+
+class AtTaxNumberRecognizer(_CaptureGroupRecognizer):
+    """Detects Austrian tax numbers after their field label.
+
+    The number has no check digit, so the label is the only proof. Letterheads
+    often name it together with the VAT ID ("UID-Nr. / Steuernummer: ATU… / 123/4567").
+    """
+
+    COUNTRY_CODE = "at"
+    CAPTURE_PATTERNS = (
+        _CapturePattern(
+            "Österreichische Steuernummer nach Feldbezeichner",
+            re.compile(
+                rf"(?<!\w){_AT_TAX_LABEL}(?!\w)"
+                r"(?:\s*/\s*UID(?:[ _-]?(?:nummer|nr\.?))?)?"
+                r"(?:\s*\([^()\n]{1,20}\))?\s*(?:(?:lautet|ist|is)\s+|[#:=-]\s*)?"
+                rf"(?:{_AT_UID_VALUE}\s*[/,;|]?\s*)?(?P<value>{_AT_TAX_VALUE})",
+                re.IGNORECASE,
+            ),
+            0.95,
+        ),
+    )
+
+    def __init__(self, supported_language: str = "de") -> None:
+        super().__init__(
+            supported_entities=["AT_TAX_NUMBER"],
+            supported_language=supported_language,
+            context=["steuernummer", "stnr", "abgabenkontonummer"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and values for a number that stands below its label."""
+
+        return ColumnField(
+            entity_type="AT_TAX_NUMBER",
+            label=re.compile(rf"(?<!\w){_AT_TAX_LABEL}(?!\w)", re.IGNORECASE),
+            accepts=lambda value: _AT_TAX_VALUE_PATTERN.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=_AT_TAX_VALUE_PATTERN,
+        )
+
+
 class SecretRecognizer(_CaptureGroupRecognizer):
     """Erkennt gaengige API-Tokens sowie kontextgebundene Zugangsdaten."""
 
@@ -1183,6 +1239,7 @@ def create_deterministic_recognizers(
         recognizers.extend(
             (
                 AtUidRecognizer(),
+                AtTaxNumberRecognizer(),
                 AtSocialSecurityRecognizer(),
                 AtCompanyRegisterRecognizer(),
             )
