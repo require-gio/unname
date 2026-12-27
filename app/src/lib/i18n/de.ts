@@ -141,7 +141,7 @@ export const de = {
 		other: '{shown} von {n} Einträgen'
 	},
 	'history.search.label': 'Nach Titel, Referenz, Datum oder Format suchen',
-	'history.search.placeholder': 'Titel, Referenz, Datum …',
+	'history.search.placeholder': 'Titel, Referenz, Datum, Format …',
 	'history.search.clear': 'Suche löschen',
 	'history.sort.label': 'Sortierung',
 	'history.sort.newest': 'Neueste zuerst',
@@ -158,7 +158,8 @@ export const de = {
 		'Noch nichts im Verlauf. Abgelegte Dokumente und maskierte Texte erscheinen hier.',
 	'history.empty.open': 'Gerade ist nichts offen.',
 	'history.empty.completed': 'Noch nichts abgeschlossen.',
-	'history.empty.search': 'Keine passenden Einträge.',
+	'history.empty.search':
+		'Keine passenden Einträge. Der Verlauf kennt Titel, Referenz, Datum und Format, aber keine Dateinamen.',
 	'history.error.initial': 'Der Verlauf konnte nicht geladen werden.',
 	'history.error.stale':
 		'Der Verlauf ließ sich gerade nicht aktualisieren. Angezeigt wird der letzte Stand.',
@@ -1463,8 +1464,6 @@ export const de = {
 		one: 'Ein Treffer – so würde der Satz maskiert.',
 		other: '{n} Treffer – so würde der Satz maskiert.'
 	},
-	'settings.try.draftInvalid':
-		'Das neue Muster lässt sich so nicht verwenden – siehe Hinweis am Feld.',
 
 	'settings.template': 'Vorlage',
 	'settings.template.text':

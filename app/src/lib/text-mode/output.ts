@@ -59,7 +59,7 @@ export function outputTitle(method: Method, result?: ApplyResult | null): Messag
 export function outputCount(result: ApplyResult, t: Translator): string {
 	const places = t('masking.places', { n: result.applied_findings.length });
 	const inDoubt = result.labels.masked_without_decision;
-	return `${places}, ${
-		inDoubt > 0 ? t('text.questions.masked', { n: inDoubt }) : t('text.questions.no')
-	}`;
+	return inDoubt > 0
+		? `${places}. ${t('text.questions.masked', { n: inDoubt })}`
+		: `${places}, ${t('text.questions.no')}`;
 }

@@ -128,7 +128,7 @@ export const en: Record<MessageKey, Message> = {
 	'history.result.shown': { one: 'One', other: '{n}' },
 	'history.result.filtered': { one: '{shown} of one entry', other: '{shown} of {n} entries' },
 	'history.search.label': 'Search by title, reference, date or format',
-	'history.search.placeholder': 'Title, reference, date …',
+	'history.search.placeholder': 'Title, reference, date, format …',
 	'history.search.clear': 'Clear search',
 	'history.sort.label': 'Sort order',
 	'history.sort.newest': 'Newest first',
@@ -145,7 +145,8 @@ export const en: Record<MessageKey, Message> = {
 		'Nothing in your history yet. Documents you add and texts you mask appear here.',
 	'history.empty.open': 'Nothing is open right now.',
 	'history.empty.completed': 'Nothing completed yet.',
-	'history.empty.search': 'No matching entries.',
+	'history.empty.search':
+		'No matching entries. Your history knows title, reference, date and format, but no file names.',
 	'history.error.initial': 'Your history could not be loaded.',
 	'history.error.stale':
 		'Your history could not be refreshed just now. Showing the last known state.',
@@ -1405,8 +1406,6 @@ export const en: Record<MessageKey, Message> = {
 		one: 'One match – this is how the sentence would be masked.',
 		other: '{n} matches – this is how the sentence would be masked.'
 	},
-	'settings.try.draftInvalid':
-		'The new pattern cannot be used like this – see the note at the field.',
 
 	'settings.template': 'Template',
 	'settings.template.text':

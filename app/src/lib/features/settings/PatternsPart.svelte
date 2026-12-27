@@ -144,6 +144,7 @@
 						bind:value={expression}
 						aria-describedby={describedby}
 						{invalid}
+						oninput={() => (error = null)}
 						maxlength={500}
 						spellcheck={false}
 						autocomplete="off"

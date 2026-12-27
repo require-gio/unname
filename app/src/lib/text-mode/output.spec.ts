@@ -125,7 +125,7 @@ describe('Title and count', () => {
 		expect(outputCount(result, t)).toBe('Eine Stelle maskiert, keine Fragen');
 		result.labels.masked_without_decision = 2;
 		expect(outputCount(result, t)).toBe(
-			'Eine Stelle maskiert, 2 unsichere Stellen vorsichtshalber maskiert'
+			'Eine Stelle maskiert. 2 unsichere Stellen vorsichtshalber maskiert'
 		);
 	});
 });
