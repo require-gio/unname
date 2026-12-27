@@ -1555,9 +1555,19 @@
 				"earlier": { "type": "integer" },
 				"unknown": { "type": "integer" },
 				"unknown_unique": { "type": "integer" },
+				"unsure_names": { "type": "integer" },
 				"tolerant": { "type": "integer" }
 			},
-			"required": ["restored", "here", "other", "earlier", "unknown", "unknown_unique", "tolerant"],
+			"required": [
+				"restored",
+				"here",
+				"other",
+				"earlier",
+				"unknown",
+				"unknown_unique",
+				"unsure_names",
+				"tolerant"
+			],
 			"type": "object",
 			"title": "RestoreCounts"
 		},

@@ -10,6 +10,9 @@ but never guesses:
   ``\\<\\<…\\>\\>``), different case and spaces inside the brackets.
 * Anything that would require a guess – a different type name or a missing
   part of the digest – is reported as *unknown*.
+* An invented name is also found in capitals, in the genitive and as a surname after a form
+  of address. A single part of it, which can also be another person, is reported as
+  *unknown*.
 * Without brackets a string counts as a code only if its type is one of the
   known entity types. ``build_12345678`` in a code example therefore remains
   plain text.
@@ -31,7 +34,7 @@ import io
 import re
 import zipfile
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -216,6 +219,82 @@ def _part_of_longer_date(text: str, match: re.Match[str]) -> bool:
     return not found[-1].isdigit() and re.match(r",? (?:19|20)\d{2}(?!\d)", after) is not None
 
 
+#: Before these, a surname stands for a person: "Herr Schneider".
+_ADDRESS: Final = r"(?:Herrn?|Frau|Familie|Mr\.?|Mrs\.?|Ms\.?|Miss|Dr\.|Prof\.)[ \u00a0]"
+
+
+class _InventedNames:
+    """Forms of invented names that differ from the stored one.
+
+    A language model writes "Herr Schneider" or "Thomas Schneiders Vertrag" where the text
+    only had "Thomas Schneider". Only names that belong to the entry or that stand in the
+    text in full are looked for: the table can contain "Koch" or "Lang", too.
+    """
+
+    def __init__(self, names: Mapping[str, tuple[str, str]]) -> None:
+        """``names``: token → invented and real name."""
+
+        self._whole = {invented.casefold(): token for token, (invented, _) in names.items()}
+        self._real = {token: real for token, (_, real) in names.items()}
+        self._surnames: dict[str, set[str]] = {}
+        self._first_names: dict[str, set[str]] = {}
+        for token, (invented, _) in names.items():
+            first, _, surname = invented.casefold().partition(" ")
+            if surname:
+                self._first_names.setdefault(first, set()).add(token)
+                self._surnames.setdefault(surname, set()).add(token)
+        self._pattern = re.compile(
+            rf"(?<![\w-])(?:(?P<whole>{_any_of(self._whole)})"
+            rf"|(?P<address>{_ADDRESS})?(?P<surname>{_any_of(self._surnames)})"
+            rf"|(?P<first>{_any_of(self._first_names)}))(?P<genitive>s)?(?![\w-])",
+            re.IGNORECASE,
+        )
+
+    def find(self, text: str, start: int, end: int) -> Iterator[tuple[int, int, str, str | None]]:
+        """Start, end, token and the real name, or None if it is not certain."""
+
+        for match in self._pattern.finditer(text, start, end):
+            kind = match.lastgroup if match.lastgroup != "genitive" else None
+            kind = kind or next(name for name in ("whole", "surname", "first") if match[name])
+            found = match[kind]
+            if not found[0].isupper():
+                continue
+            real = None
+            if kind == "whole":
+                token = self._whole[found.casefold()]
+                real = self._real[token]
+            elif kind == "surname":
+                tokens = self._surnames[found.casefold()]
+                token = min(tokens)
+                if match["address"] and len(tokens) == 1:
+                    real = _surname(self._real[token])
+            else:
+                token = min(self._first_names[found.casefold()])
+            if real is not None:
+                real = _in_form(real, capitals=found.isupper(), genitive=bool(match["genitive"]))
+            yield match.start(kind), match.end(), token, real
+
+
+def _any_of(names: Iterable[str]) -> str:
+    # Never matches if there are none.
+    return "|".join(map(re.escape, sorted(names, key=len, reverse=True))) or r"(?!)"
+
+
+def _surname(name: str) -> str | None:
+    """The surname, or None if the order of the names is not clear."""
+
+    if "," in name or "\n" in name:
+        return None
+    return name.split()[-1]
+
+
+def _in_form(name: str, *, capitals: bool, genitive: bool) -> str:
+    if genitive:
+        # "Hans’ Vertrag"
+        name += "’" if name[-1].casefold() in "sßxz" else "s"
+    return name.upper() if capitals else name
+
+
 class Restorer:
     """Replaces codes (and optionally pseudonyms) with a vault state.
 
@@ -238,6 +317,8 @@ class Restorer:
         self._records: dict[str, TokenRecord] = {}
         self._surrogate_tokens: dict[str, str] = {}
         self._surrogate_pattern: re.Pattern[str] | None = None
+        self._invented_names: _InventedNames | None = None
+        self._people: set[str] = set()
         if surrogates:
             index = vault.surrogate_index()
             self._surrogate_tokens = dict(index)
@@ -246,6 +327,13 @@ class Restorer:
                     r"(?<!\w)(?:"
                     + "|".join(re.escape(surrogate) for surrogate, _ in index)
                     + r")(?!\w)"
+                )
+            if self._entry_id is not None:
+                self._records.update(vault.lookup(frozenset(self._surrogate_tokens.values())))
+                self._add_people(
+                    token
+                    for token, record in self._records.items()
+                    if self._origin(record)[0] == "here"
                 )
 
     @property
@@ -256,18 +344,37 @@ class Restorer:
     def titles(self) -> Mapping[str, str]:
         return self._titles
 
+    def _add_people(self, tokens: Iterable[str]) -> None:
+        people = {
+            token
+            for token in tokens
+            if (record := self._records.get(token)) is not None and record.entity_type == "PERSON"
+        }
+        if people <= self._people:
+            return
+        self._people |= people
+        self._invented_names = _InventedNames(
+            {
+                token: (invented, self._records[token].canonical)
+                for invented, token in self._surrogate_tokens.items()
+                if token in self._people
+            }
+        )
+
     def prepare(self, texts: Iterable[str]) -> None:
         tokens: set[str] = set()
+        invented: set[str] = set()
         for text in texts:
             tokens.update(item.token for item in candidates(text) if item.complete)
             if self._surrogate_pattern is not None:
-                tokens.update(
+                invented.update(
                     self._surrogate_tokens[match.group(0)]
                     for match in self._surrogate_pattern.finditer(text)
                 )
-        missing = tokens - set(self._records)
+        missing = (tokens | invented) - set(self._records)
         if missing:
             self._records.update(self._vault.lookup(missing))
+        self._add_people(invented)
 
     def known(self, text: str) -> int:
         """Number of known codes still present after ``prepare``."""
@@ -338,6 +445,7 @@ class Restorer:
         if pattern is None or end <= start:
             return []
         hits: list[tuple[int, int, str, Span]] = []
+        cursor = start
         for match in pattern.finditer(text, start, end):
             token = self._surrogate_tokens[match.group(0)]
             record = self._records.get(token)
@@ -349,6 +457,8 @@ class Restorer:
                 origin != "here" or _part_of_longer_date(text, match)
             ):
                 continue
+            hits.extend(self._other_forms(text, cursor, match.start()))
+            cursor = match.end()
             hits.append(
                 (
                     match.start(),
@@ -359,6 +469,21 @@ class Restorer:
                     ),
                 )
             )
+        hits.extend(self._other_forms(text, cursor, end))
+        return hits
+
+    def _other_forms(self, text: str, start: int, end: int) -> list[tuple[int, int, str, Span]]:
+        if self._invented_names is None or end <= start:
+            return []
+        hits: list[tuple[int, int, str, Span]] = []
+        for first, last, token, real in self._invented_names.find(text, start, end):
+            if real is None:
+                hit = _hit("unknown", "surrogate", "PERSON", True, token)
+                hits.append((first, last, text[first:last], hit))
+            else:
+                origin, entry_id = self._origin(self._records[token])
+                hit = _hit("restored", "surrogate", "PERSON", True, token, origin, entry_id)
+                hits.append((first, last, real, hit))
         return hits
 
     def _origin(self, record: TokenRecord) -> tuple[Origin, str | None]:
@@ -377,7 +502,7 @@ def summarize(spans: Iterable[Span], titles: Mapping[str, str]) -> dict[str, Any
 
     spans = tuple(spans)
     restored = [span for span in spans if span.status == "restored"]
-    unknown = [span for span in spans if span.status == "unknown"]
+    unknown = [span for span in spans if span.status == "unknown" and span.kind == "code"]
     by_entry = Counter(span.entry_id for span in restored if span.origin == "entry")
     return {
         "counts": {
@@ -387,6 +512,9 @@ def summarize(spans: Iterable[Span], titles: Mapping[str, str]) -> dict[str, Any
             "earlier": sum(1 for span in restored if span.origin == "earlier"),
             "unknown": len(unknown),
             "unknown_unique": len({span.token for span in unknown}),
+            "unsure_names": sum(
+                1 for span in spans if span.status == "unknown" and span.kind == "surrogate"
+            ),
             "tolerant": sum(1 for span in restored if span.tolerant),
         },
         "origins": [

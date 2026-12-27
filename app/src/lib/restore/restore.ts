@@ -49,6 +49,8 @@ export interface Count {
 	origin: Origin[];
 	/** Places that look like a code but are not in the table. */
 	unknown: number;
+	/** Parts of invented names that can also mean someone else. */
+	unsureNames: number;
 	/** Recognized in altered form (parentheses, spelling …). */
 	changed: number;
 	/** No code found in the answer. */
@@ -80,8 +82,9 @@ export function count(
 		replaced: counts.restored,
 		origin,
 		unknown: counts.unknown,
+		unsureNames: counts.unsure_names,
 		changed: counts.tolerant,
-		noCode: counts.restored === 0 && counts.unknown === 0
+		noCode: counts.restored === 0 && counts.unknown === 0 && counts.unsure_names === 0
 	};
 }
 

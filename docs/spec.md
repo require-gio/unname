@@ -973,6 +973,9 @@ Paste an AI answer or drop it as a file (DOCX, XLSX, Markdown, text); the codes
 are replaced through the shared translation table, tolerant of changed spelling
 (7.6). The counts show how many codes came from this entry, from other named
 entries and how many were unknown. Inserted spots can be highlighted.
+Invented names are also found in capitals, in the genitive and as a surname after a form of
+address ("Herr Schneider"). A first name or surname alone can mean someone else, so it stays
+and is marked for the user.
 Files are replaced inside the file and
 the formatting stays; a new file `<name>_with_names.<ext>` is created (`_mit_Namen` in the German UI). All in
 memory only – answers are not saved. With irreversible masking the view explains

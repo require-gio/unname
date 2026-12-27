@@ -1181,6 +1181,7 @@ async function saveHarness(
 						earlier: 0,
 						unknown: 0,
 						unknown_unique: 0,
+						unsure_names: 0,
 						tolerant: 0
 					},
 					origins: [],

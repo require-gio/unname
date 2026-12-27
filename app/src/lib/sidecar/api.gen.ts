@@ -1213,6 +1213,7 @@ export interface RestoreCounts {
 	earlier: number;
 	unknown: number;
 	unknown_unique: number;
+	unsure_names: number;
 	tolerant: number;
 }
 /**

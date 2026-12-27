@@ -740,6 +740,8 @@ class RestoreCounts(_Response):
     earlier: int
     unknown: int
     unknown_unique: int
+    #: Parts of an invented name that can also mean someone else. They stay as they are.
+    unsure_names: int
     tolerant: int
 
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -131,6 +132,7 @@ def test_answer_with_codes_from_two_entries_and_one_unknown(api: Harness) -> Non
         "earlier": 1,
         "unknown": 1,
         "unknown_unique": 1,
+        "unsure_names": 0,
         "tolerant": 2,
     }
     assert body["origins"] == [{"entry_id": lease, "title": "Mietvertrag (Scan)", "count": 1}]
@@ -494,3 +496,59 @@ def test_vault_schema_two_gets_last_use(tmp_path: Path) -> None:
         assert record.origins == (("e", saved_at.isoformat()),)
     finally:
         reopened.close()
+
+
+@pytest.fixture
+def invented_names(api: Harness) -> str:
+    """An entry in which three people got these names."""
+
+    entry = _entry(api, "Brief")
+    vault = api.services.vault()
+    for real, invented in (
+        ("Sergej Huber", "Thomas Schneider"),
+        ("Anna Moss", "Erika Vogel"),
+        ("Novak, Petra", "Julia Brandt"),
+    ):
+        pending = replace(vault.prepare_token("PERSON", real), surrogate=invented)
+        vault.commit([pending], entry_id=entry)
+    return entry
+
+
+@pytest.mark.parametrize(
+    ("text", "restored"),
+    [
+        ("THOMAS SCHNEIDER unterschreibt.", "SERGEJ HUBER unterschreibt."),
+        ("Thomas Schneiders Vertrag", "Sergej Hubers Vertrag"),
+        ("Erika Vogels Vertrag", "Anna Moss’ Vertrag"),
+        ("Sehr geehrter Herr Schneider,", "Sehr geehrter Herr Huber,"),
+        ("Dear Mrs. Vogel,", "Dear Mrs. Moss,"),
+        ("Die Akte von Herrn Schneiders Anwalt", "Die Akte von Herrn Hubers Anwalt"),
+        ("Thomas Schneider und Herr Schneider", "Sergej Huber und Herr Huber"),
+    ],
+)
+def test_other_forms_of_an_invented_name_are_restored(
+    api: Harness, invented_names: str, text: str, restored: str
+) -> None:
+    assert _restore_invented(api, invented_names, text) == restored
+
+
+@pytest.mark.parametrize("text", ["Schneider zahlt.", "Hallo Erika!", "Frau Brandt zahlt."])
+def test_an_unclear_part_of_an_invented_name_is_reported(
+    api: Harness, invented_names: str, text: str
+) -> None:
+    result = api.client.post(
+        "/restore/text",
+        headers=AUTH,
+        json={"text": text, "entry_id": invented_names, "surrogates": True},
+    ).json()
+    assert result["text"] == text
+    assert (result["counts"]["unsure_names"], result["counts"]["unknown"]) == (1, 0)
+    assert [span["status"] for span in result["spans"]] == ["unknown"]
+
+
+def test_names_of_other_entries_do_not_mark_usual_words(api: Harness, invented_names: str) -> None:
+    other = _entry(api, "Vertrag")
+    for text in ("Der Schneider und der Vogel", "Herr Schneider zahlt.", "die Schneider-Straße"):
+        assert _restore_invented(api, other, text) == text
+    text = "Der schneider in der Schneiderei"
+    assert _restore_invented(api, invented_names, text) == text

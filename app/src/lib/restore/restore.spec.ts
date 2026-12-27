@@ -27,6 +27,7 @@ function counts(part: Partial<RestoreCounts> = {}): RestoreCounts {
 		earlier: 0,
 		unknown: 0,
 		unknown_unique: 0,
+		unsure_names: 0,
 		tolerant: 0,
 		...part
 	};
@@ -75,7 +76,7 @@ describe('Counting', () => {
 		]);
 		expect(status.unknown).toBe(1);
 		expect(status.noCode).toBe(false);
-		expect(t('restore.codes', { n: status.replaced })).toBe('6 Codes');
+		expect(t('restore.codes', { n: status.replaced })).toBe('6 Stellen');
 	});
 
 	it('aggregates later and earlier entries', () => {
@@ -100,6 +101,7 @@ describe('Counting', () => {
 	it('reports when no code is present in the response', () => {
 		expect(count(counts(), [], t).noCode).toBe(true);
 		expect(count(counts({ unknown: 1 }), [], t).noCode).toBe(false);
+		expect(count(counts({ unsure_names: 1 }), [], t).noCode).toBe(false);
 	});
 });
 
@@ -109,7 +111,7 @@ describe('File', () => {
 			source: { name: 'Zahlungserinnerung_Entwurf.docx', format: 'docx', size_bytes: 24 * 1024 },
 			counts: counts({ restored: 7, unknown: 1 })
 		} as RestoreFileResponse;
-		expect(fileMeta(file, t)).toBe('von der KI, 24 KB, 8 Codes gefunden');
+		expect(fileMeta(file, t)).toBe('von der KI, 24 KB, 8 Stellen gefunden');
 	});
 
 	it('translates error codes from the shell and sidecar into sentences', () => {

@@ -324,10 +324,10 @@ export const de = {
 	'restore.mark': 'Eingesetzte Stellen markieren',
 	'restore.empty': 'Hier erscheint die Antwort mit den echten Namen.',
 	'restore.running': 'wird zurückübersetzt …',
-	'restore.error': 'Die Codes konnten gerade nicht zurückübersetzt werden.',
+	'restore.error': 'Die Antwort konnte gerade nicht zurückübersetzt werden.',
 	'restore.tooLarge': 'Die Antwort ist zu lang. Als Datei geht es.',
 	'restore.count': 'Zählung',
-	'restore.codes': { one: 'Ein Code', other: '{n} Codes' },
+	'restore.codes': { one: 'Eine Stelle', other: '{n} Stellen' },
 	'restore.replaced': 'ersetzt',
 	'restore.here': { one: 'Einer von hier', other: '{n} von hier' },
 	'restore.from': { one: 'Einer aus »{title}«', other: '{n} aus »{title}«' },
@@ -343,7 +343,9 @@ export const de = {
 	'restore.unknown': { one: 'Ein Code unbekannt', other: '{n} unbekannt' },
 	'restore.unknown.reason':
 		'nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel',
-	'restore.noCode': 'Kein Code gefunden – in der Antwort steht nichts zum Zurückübersetzen.',
+	'restore.unsure': { one: 'Ein Name unsicher', other: '{n} Namen unsicher' },
+	'restore.unsure.reason': 'nur ein Teil eines erfundenen Namens: bitte selbst prüfen und ersetzen',
+	'restore.noCode': 'Nichts gefunden – in der Antwort steht nichts zum Zurückübersetzen.',
 	'restore.asFile': 'Als Datei speichern',
 	'restore.asFile.title': 'Antwort mit echten Namen speichern',
 	'restore.asFile.name': 'Antwort_mit_Namen.txt',
@@ -356,15 +358,15 @@ export const de = {
 	},
 	'restore.file.drop': 'Datei von der KI hierher ziehen',
 	'restore.file.formats':
-		'Word, Excel, Markdown oder Text. Die Codes werden direkt in der Datei ersetzt, die Formatierung bleibt.',
+		'Word, Excel, Markdown oder Text. Codes und erfundene Namen werden direkt in der Datei ersetzt, die Formatierung bleibt.',
 	'restore.file.select': 'Datei wählen',
 	'restore.file.dialog': 'Datei von der KI auswählen',
 	'restore.file.running': 'Datei wird zurückübersetzt …',
 	'restore.file.byAi': 'von der KI',
 	'restore.file.found': {
-		zero: 'kein Code gefunden',
-		one: 'Ein Code gefunden',
-		other: '{n} Codes gefunden'
+		zero: 'keine Stelle gefunden',
+		one: 'Eine Stelle gefunden',
+		other: '{n} Stellen gefunden'
 	},
 	'restore.file.new': 'Neue Datei. Die Datei der KI bleibt unverändert.',
 	'restore.file.savedIn': 'gespeichert in {place}',
