@@ -647,6 +647,11 @@ export const de = {
 	'review.cursor.redact': 'Bereich schwärzen',
 	'review.cursor.notice':
 		'Rechteck ziehen, um den Bereich dauerhaft zu schwärzen. Eine Rückübersetzung ist dort nicht möglich.',
+	'review.removedPictures': {
+		one: 'Diese Word-Datei enthält ein Bild. unname kann es nicht prüfen und lässt es in der Kopie weg. Soll es sichtbar bleiben, speichern Sie die Datei in Word als PDF.',
+		other:
+			'Diese Word-Datei enthält {n} Bilder. unname kann sie nicht prüfen und lässt sie in der Kopie weg. Sollen sie sichtbar bleiben, speichern Sie die Datei in Word als PDF.'
+	},
 	'review.pictures': {
 		one: 'Ein Bild wurde nicht geprüft. Ein Logo oder Foto kann zeigen, um wen es geht.',
 		other: '{n} Bilder wurden nicht geprüft. Logos und Fotos können zeigen, um wen es geht.'
@@ -881,6 +886,7 @@ export const de = {
 		one: 'Eine Seite als Bild gespeichert',
 		other: '{n} Seiten als Bild gespeichert'
 	},
+	'saved.removedPictures': { one: 'ein Bild entfernt', other: '{n} Bilder entfernt' },
 	'saved.openPictures': { one: 'ein Bild nicht geprüft', other: '{n} Bilder nicht geprüft' },
 	'saved.blackenedCodes': {
 		one: 'ein nicht lesbarer Code geschwärzt',

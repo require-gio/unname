@@ -522,6 +522,8 @@ class LabelFacts(_Response):
     masked_without_decision: int
     #: Pictures that were not read and are not blackened.
     open_pictures: int
+    #: Pictures that the copy of a Word file does not have.
+    removed_pictures: int
 
 
 class ApplyResult(_Response):

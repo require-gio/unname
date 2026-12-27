@@ -396,6 +396,7 @@
 	let removing = $state.raw<RedactionArea | null>(null);
 	/** Logos and photos that nobody read and no redaction covers. */
 	const openPictures = $derived(currentFile?.result?.labels.open_pictures ?? 0);
+	const removedPictures = $derived(currentFile?.result?.labels.removed_pictures ?? 0);
 	const tool = $derived.by((): RedactionTool | undefined => {
 		const file = currentFile;
 		if (!file || !pagesView || spaceKey) return undefined;
@@ -1393,6 +1394,16 @@
 							</Button>
 						{/if}
 					</div>
+				{/if}
+
+				{#if removedPictures > 0}
+					<p
+						role="note"
+						class="flex items-start gap-2 rounded-md border border-line bg-surface-2 px-4 py-3 text-label text-ink-2"
+					>
+						<Icon name="info" size={15} class="mt-0.5 shrink-0" />
+						<span class="text-pretty">{t('review.removedPictures', { n: removedPictures })}</span>
+					</p>
 				{/if}
 
 				{#if redetect.length > 0}

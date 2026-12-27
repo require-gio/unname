@@ -557,7 +557,9 @@ protection is gone.
 
 The review of a Word file shows the whole text of its paragraphs, also in fields and
 formulas. The import refuses a file with content that the review cannot show, such as
-pictures, text boxes or comments.
+text boxes or comments, and says what to do about it. Pictures of a Word file are not in
+the copy, because nobody could check them. The review and the saved view say how many there
+were.
 
 A value can go over several paragraphs of a letter or cells of a table, such as an
 address with a line for each part. The replacement then stands in the first of them,

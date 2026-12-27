@@ -155,6 +155,8 @@ class ExtractedDocument:
     #: Pictures on pages whose text comes from the text layer. Nobody read them, but a
     #: logo or photo can show whom the document is about.
     pictures: tuple[BoundingBox, ...] = ()
+    #: Pictures of a Word file. The saved copy does not have them.
+    removed_pictures: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "format", DocumentFormat(self.format))

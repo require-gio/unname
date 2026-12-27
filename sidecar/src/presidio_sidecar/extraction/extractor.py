@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 from .docx_units import (
     docx_has_notes,
     docx_has_revision_markup,
+    docx_picture_count,
     docx_story_containers,
     docx_units,
     open_docx,
@@ -482,6 +483,7 @@ class DocumentExtractor:
                     "DOCX-Textfelder werden noch nicht sicher unterstuetzt.", code="text_boxes"
                 )
             units = docx_units(document)
+            removed_pictures = docx_picture_count(document)
         except ExtractionError:
             raise
         except Exception as error:
@@ -506,6 +508,7 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.PYTHON_DOCX,
             segments=tuple(assembler.segments),
+            removed_pictures=removed_pictures,
         )
 
     def _extract_xlsx(self, payload: bytes, source_name: str) -> ExtractedDocument:
@@ -1157,11 +1160,11 @@ def _docx_stories(document: Any) -> list[Any]:
     ]
 
 
-#: Pictures and content of other files, as the end of their relation type. Not all programs put
+#: Content of other files, as the end of their relation type. Not all programs put
 #: them into the usual folders.
 _DOCX_EMBEDDED: Final = frozenset(
     {
-        *("image", "chart", "chartEx", "diagramData", "oleObject", "package", "control"),
+        *("chart", "chartEx", "diagramData", "oleObject", "package", "control"),
         "aFChunk",
     }
 )
@@ -1169,7 +1172,6 @@ _DOCX_EMBEDDED: Final = frozenset(
 
 def _docx_has_unsupported_package_parts(document: Any) -> bool:
     unsupported_prefixes = (
-        "word/media/",
         "word/embeddings/",
         "word/charts/",
         "word/diagrams/",

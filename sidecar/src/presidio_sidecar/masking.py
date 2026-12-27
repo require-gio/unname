@@ -232,6 +232,7 @@ def label_facts(spec: MaskingSpec, result: ProcessingResult) -> dict[str, Any]:
         "kept_here_count": sum(report.rejected_counts_by_entity.values()),
         "masked_without_decision": report.unresolved_masked_count,
         "open_pictures": result.redactions.open_pictures,
+        "removed_pictures": result.redactions.removed_pictures,
     }
 
 

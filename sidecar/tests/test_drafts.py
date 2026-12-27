@@ -565,12 +565,12 @@ def test_extraction_survives_round_trip(name: str) -> None:
 def test_unread_pictures_survive_round_trip() -> None:
     source = DocumentExtractor().extract_bytes(b"Brief", filename="brief.txt")
     box = BoundingBox(10, 20, 90, 60, page_index=1, coordinate_space=CoordinateSpace.PDF_POINTS)
-    document = replace(source, pictures=(box,))
+    document = replace(source, pictures=(box,), removed_pictures=2)
     encoded = json.loads(json.dumps(encode_document(document)))
-    assert decode_document(encoded).pictures == (box,)
+    assert decode_document(encoded) == document
     # Drafts of earlier versions do not list pictures.
-    del encoded["pictures"]
-    assert decode_document(encoded).pictures == ()
+    del encoded["pictures"], encoded["removed_pictures"]
+    assert decode_document(encoded) == source
 
 
 def test_detection_survives_round_trip() -> None:

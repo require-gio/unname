@@ -615,6 +615,11 @@ export const en: Record<MessageKey, Message> = {
 	'review.cursor.redact': 'Redact area',
 	'review.cursor.notice':
 		'Drag a rectangle to permanently redact an area. Its contents cannot be restored.',
+	'review.removedPictures': {
+		one: 'This Word file contains a picture. unname cannot check it and leaves it out of the copy. If it should stay visible, save the file as a PDF in Word.',
+		other:
+			'This Word file contains {n} pictures. unname cannot check them and leaves them out of the copy. If they should stay visible, save the file as a PDF in Word.'
+	},
 	'review.pictures': {
 		one: 'One picture was not checked. A logo or photo can show whom the document is about.',
 		other: '{n} pictures were not checked. Logos and photos can show whom the document is about.'
@@ -828,6 +833,7 @@ export const en: Record<MessageKey, Message> = {
 	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
 	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.removedPictures': { one: 'one picture removed', other: '{n} pictures removed' },
 	'saved.openPictures': { one: 'one picture not checked', other: '{n} pictures not checked' },
 	'saved.blackenedCodes': {
 		one: 'one unreadable code redacted',

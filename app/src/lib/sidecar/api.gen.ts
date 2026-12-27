@@ -269,6 +269,7 @@ export interface FileOutput {
 	residual_classes?: string[];
 	anonymous_blockers?: string[];
 	open_pictures?: number;
+	removed_pictures?: number;
 	rendered_pages?: number;
 	text_extraction_checked?: boolean;
 	verified_targets?: number;
@@ -828,6 +829,7 @@ export interface LabelFacts {
 	kept_here_count: number;
 	masked_without_decision: number;
 	open_pictures: number;
+	removed_pictures: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema

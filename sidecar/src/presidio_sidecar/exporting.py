@@ -3092,7 +3092,6 @@ _paragraph_runs = docx_paragraph_runs
 def _validate_supported_docx_content(document: DocxDocument) -> None:
     part_names = {str(part.partname).casefold().lstrip("/") for part in document.part.package.parts}
     unsupported_prefixes = (
-        "word/media/",
         "word/embeddings/",
         "word/charts/",
         "word/diagrams/",

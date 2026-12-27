@@ -51,6 +51,8 @@ class RedactionPlan:
     spans: tuple[tuple[int, int], ...] = ()
     #: Pictures that nobody read and no rectangle covers.
     open_pictures: int = 0
+    #: Pictures that the copy of a Word file does not have.
+    removed_pictures: int = 0
 
     def covers(self, start: int, end: int) -> bool:
         index = bisect_left(self.spans, (end,))
@@ -74,8 +76,11 @@ def plan_redactions(
     areas: Sequence[RedactionArea], document: ExtractedDocument | None, source: Path
 ) -> RedactionPlan:
     if not areas:
-        pictures = len(document.pictures) if document else 0
-        return RedactionPlan(open_pictures=pictures) if pictures else NO_REDACTIONS
+        if document is None or not (document.pictures or document.removed_pictures):
+            return NO_REDACTIONS
+        return RedactionPlan(
+            open_pictures=len(document.pictures), removed_pictures=document.removed_pictures
+        )
 
     import fitz
 
