@@ -6,11 +6,13 @@
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
 	import { timePoint } from '#lib/format.js';
+	import { ablehnungsText } from '#lib/inputs/rejection.js';
 	import { entryReport, entryReportAsText } from '#lib/export/entry-report.js';
 	import {
 		reportFileName,
 		savedNum,
 		methodText,
+		partlySaved,
 		folderShort,
 		returnPath,
 		sinceTheSaveChanged,
@@ -41,13 +43,16 @@
 	const num = $derived(last ? savedNum(last) : 0);
 	const mode = $derived(returnPath(entry));
 	const changed = $derived(sinceTheSaveChanged(entry));
-	const count = $derived(t('saved.title', { n: num }));
+	const partly = $derived(partlySaved(entry));
+	const count = $derived(
+		partly ? t('history.status.partlySaved', partly) : t('saved.title', { n: num })
+	);
 	const savedAt = $derived.by(() => {
 		if (!last?.time || !num) return count;
 		const date = new Date(last.time);
 		if (!Number.isFinite(date.valueOf())) return count;
 		const locale = i18n.language === 'de' ? 'de-AT' : 'en-GB';
-		const files = t('historyList.files', { n: num });
+		const files = partly ? t('historyList.filesOf', partly) : t('historyList.files', { n: num });
 		const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 		if (date.toDateString() === new Date().toDateString()) return t('saved.today', { files, time });
 		const day = date.toLocaleDateString(locale, {
@@ -174,6 +179,23 @@
 			onreport={() => saveReport()}
 			showHelp={tab === 'files'}
 		/>
+		{#if last.notSaved.length > 0}
+			<section
+				aria-labelledby="not-saved"
+				class="mt-5 rounded-xl border border-amber-line bg-amber-1 px-6 py-5 text-amber-ink @max-[42rem]:px-4"
+			>
+				<h2 id="not-saved" class="text-title font-semibold">{t('saved.notSaved')}</h2>
+				<p class="mt-0.5 text-label">{t('saved.notSaved.text')}</p>
+				<ul class="mt-3 flex flex-col gap-2">
+					{#each last.notSaved as file, index (index)}
+						<li class="flex flex-col">
+							<span class="font-semibold wrap-anywhere">{file.name}</span>
+							<span class="text-label">{t(ablehnungsText(file.code))}</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	{/if}
 
 	{#if earlier.length > 0}

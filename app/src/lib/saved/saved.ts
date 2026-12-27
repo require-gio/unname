@@ -1,5 +1,11 @@
 import type { Translator } from '#lib/i18n/translate.js';
-import type { Entry, EntryFile, FileOutput, MaskingSpec } from '#lib/sidecar/api.gen.js';
+import type {
+	Entry,
+	EntryFile,
+	FileOutput,
+	MaskingSpec,
+	SkippedFile
+} from '#lib/sidecar/api.gen.js';
 import type { Label } from '#lib/sidecar/result-policy.js';
 
 /**
@@ -19,6 +25,8 @@ export interface Saving {
 	masking: MaskingSpec;
 	folder: string | null;
 	files: { id: string; name: string; output: FileOutput; path: string | null }[];
+	/** Chosen files that are missing from this save, with the reason as a code. */
+	notSaved: readonly SkippedFile[];
 }
 
 // A review with no masked copies still records the parent in its export
@@ -45,7 +53,8 @@ export function savings(entry: Entry): Saving[] {
 				name: file.name,
 				output: file.output,
 				path: file.path ?? null
-			}))
+			})),
+			notSaved: saving.not_saved ?? []
 		}));
 	}
 	const files = (entry.files ?? []).flatMap((file) =>
@@ -60,7 +69,8 @@ export function savings(entry: Entry): Saving[] {
 			time: entry.saved_at ?? null,
 			masking: entry.masking,
 			folder: outputFolder(entry.output_dir, files),
-			files
+			files,
+			notSaved: []
 		}
 	];
 }
@@ -81,7 +91,8 @@ export function lastSaving(entry: Entry): Saving {
 			time: null,
 			masking: entry.masking,
 			folder: entry.output_dir ?? null,
-			files: []
+			files: [],
+			notSaved: []
 		}
 	);
 }
@@ -188,6 +199,20 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 /** How many files this save wrote as protected copies to the target folder. */
 export function savedNum(source: Source): number {
 	return asSaving(source).files.filter((file) => file.output.status === 'saved').length;
+}
+
+/**
+ * "2 of 4": how many files of the latest save are there, if some are missing.
+ * Files without anything to mask count as done.
+ */
+export function partlySaved(
+	entry: Pick<Entry, 'exports'>
+): { n: number; total: number } | undefined {
+	const last = entry.exports?.at(-1);
+	const missing = last?.not_saved?.length ?? 0;
+	if (!missing) return undefined;
+	const n = last?.files?.length ?? 0;
+	return { n, total: n + missing };
 }
 
 /**

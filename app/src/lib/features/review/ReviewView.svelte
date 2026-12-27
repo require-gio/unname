@@ -523,6 +523,18 @@
 		(findings?.counts.by_category ?? {}) as Partial<Record<CategoryId, number>>
 	);
 	const filesCount = $derived(entryView.files.length);
+	const saveableCount = $derived(entryView.files.filter((file) => file.ready).length);
+	/** Everything that was chosen, including what was never accepted. */
+	const chosenCount = $derived(filesCount + (entryView.entry?.rejected?.length ?? 0));
+
+	function saveLabel(short: boolean): string {
+		if (entryView.saveAgain) return t('review.saveAgain');
+		if (saveableCount > 0 && saveableCount < chosenCount) {
+			const part = { n: saveableCount, total: chosenCount };
+			return t(short ? 'review.save.some.short' : 'review.save.some', part);
+		}
+		return t(short ? 'review.save.short' : 'review.save', { n: filesCount });
+	}
 	const otherOpen = $derived(
 		filesCount > 1
 			? entryView.files.filter((other) => other !== currentFile && entryView.openBy(other) > 0)
@@ -1242,9 +1254,7 @@
 						class="rounded-[12px] shadow-float"
 						onclick={() => save()}
 					>
-						{entryView.saveAgain
-							? t('review.saveAgain')
-							: t('review.save.short', { n: filesCount })}
+						{saveLabel(true)}
 					</Button>
 				{/if}
 				<HistoryBackLink kompakt />
@@ -1639,11 +1649,11 @@
 		ready={findings !== null}
 		questions={questionsList}
 		files={filesCount}
+		saveLabel={saveLabel(false)}
 		{otherOpen}
 		suggestions={suggestions.length}
 		{saveLock}
 		saves={entryView.saves}
-		again={entryView.saveAgain}
 		onsave={() => save()}
 		onOtherFolder={() => save(true)}
 		ondecide={decide}

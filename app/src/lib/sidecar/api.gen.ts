@@ -11,6 +11,7 @@
 export interface UnnameApiV2 {
 	CatalogResponse: CatalogResponse;
 	CreateEntryRequest: CreateEntryRequest;
+	ReportRejectedRequest: ReportRejectedRequest;
 	PatchEntryRequest: PatchEntryRequest;
 	EntryListResponse: EntryListResponse;
 	Entry: Entry;
@@ -136,6 +137,26 @@ export interface MaskingSpec {
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "ReportRejectedRequest".
+ */
+export interface ReportRejectedRequest {
+	/**
+	 * @maxItems 200
+	 */
+	rejected: SkippedFile[];
+}
+/**
+ * A file that was chosen but is not part of the result – name and reason only.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "SkippedFile".
+ */
+export interface SkippedFile {
+	name: string;
+	code: string;
+}
+/**
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
  * via the `definition` "PatchEntryRequest".
  */
 export interface PatchEntryRequest {
@@ -166,6 +187,7 @@ export interface Entry {
 	updated_at: string;
 	masking: MaskingSpec;
 	files?: EntryFile[];
+	rejected?: SkippedFile[];
 	review?: {
 		[k: string]: FileReview;
 	};
@@ -310,6 +332,7 @@ export interface EntryExport {
 	directory: string;
 	revision?: number;
 	files?: ExportedFile[];
+	not_saved?: SkippedFile[];
 }
 /**
  * A file from a storage in the export history – like ``FileOutput``, but content-free.
@@ -1108,6 +1131,7 @@ export interface EntryReportResponse {
 	app_version: string;
 	profile_version: string;
 	files: ReportFile[];
+	not_saved?: SkippedFile[];
 	totals: FileOutput;
 }
 /**

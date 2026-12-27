@@ -48,6 +48,7 @@ from .entries import (
     FileReview,
     FileStatus,
     ManualState,
+    SkippedFile,
 )
 from .entry_surrogates import NOT_SHARED, EntrySurrogates, Originals, SharedSurrogates
 from .exporting import ExportValidationError
@@ -144,13 +145,15 @@ def submit_files(
         title = current.title
         if not current.title_custom:
             title = documents_title([TitleSource(item.name) for item in files])
-        return current.model_copy(
+        updated = current.model_copy(
             update={
                 "files": files,
                 "title": title,
                 "status": "processing" if accepted else current.status,
             }
         )
+        skipped = [SkippedFile(name=item.name, code=item.code) for item in rejected]
+        return updated.model_copy(update={"rejected": updated.with_rejected(skipped)})
 
     try:
         entry = store.update(entry_id, add_files)
@@ -162,6 +165,18 @@ def submit_files(
                 services.jobs().cancel(item.id)
         raise
     return entry, accepted, rejected
+
+
+def report_rejected(
+    services: PhaseOneServices, entry_id: str, rejected: Iterable[SkippedFile]
+) -> Entry:
+    """Remember files that the shell could not even hand over (unreadable, too large)."""
+
+    skipped = tuple(rejected)
+    return services.entries().update(
+        entry_id,
+        lambda current: current.model_copy(update={"rejected": current.with_rejected(skipped)}),
+    )
 
 
 def _submitter(services: PhaseOneServices, entry_id: str) -> Callable[[Upload], EntryFile]:

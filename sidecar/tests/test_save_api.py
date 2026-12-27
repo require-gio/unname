@@ -745,3 +745,48 @@ def test_copy_in_text_mode_logged_content_free(api: Harness) -> None:
 def test_unknown_entry(api: Harness, path: str) -> None:
     body = {"masking": REVERSIBLE} if path.endswith("save") else {"directory": "/tmp", "files": []}
     assert api.client.post(path, headers=AUTH, json=body).status_code == 404
+
+
+def test_missing_files_are_named_with_their_reason(api: Harness) -> None:
+    entry_id, _files = _entry_with_files(
+        api, {"notiz.txt": "Hans Meier ruft an.", "kaputt.pdf": "%PDF-1.4 kaputt"}
+    )
+    _wait_ready(api, entry_id)
+    submitted = api.client.post(
+        f"/entries/{entry_id}/files",
+        headers=AUTH,
+        files=[("file", ("brief.doc", b"alt", "application/msword"))],
+    ).json()
+    known = [{"name": "brief.doc", "code": submitted["rejected"][0]["code"]}]
+    assert submitted["entry"]["rejected"] == known
+
+    # The shell reports what it could not hand over; repeats do not pile up.
+    unreadable = {"name": "gross.pdf", "code": "file_too_large"}
+    for _ in range(2):
+        entry = api.client.post(
+            f"/entries/{entry_id}/rejected",
+            headers=AUTH,
+            json={"rejected": [*known, unreadable]},
+        ).json()
+    assert entry["rejected"] == [*known, unreadable]
+
+    saved = _save(api, entry_id, REVERSIBLE).json()
+    assert [item["name"] for item in saved["staged"]] == ["notiz_geschützt.txt"]
+    published = _publish(api, entry_id, saved, api.tmp_path / "ziel").json()
+    missing = published["exports"][-1]["not_saved"]
+    assert [item["name"] for item in missing] == ["kaputt.pdf", "brief.doc", "gross.pdf"]
+    assert missing[0]["code"] == published["files"][1]["error_code"]
+
+    report = api.client.get(f"/entries/{entry_id}/report", headers=AUTH).json()
+    assert report["not_saved"] == missing
+
+
+def test_a_file_that_is_accepted_later_is_no_longer_rejected(api: Harness) -> None:
+    entry_id, _files = _entry_with_files(api, {"notiz.txt": "Hans Meier ruft an."})
+    for content, rejected in ((b"", ["brief.txt"]), (b"Hallo", [])):
+        entry = api.client.post(
+            f"/entries/{entry_id}/files",
+            headers=AUTH,
+            files=[("file", ("brief.txt", content, "text/plain"))],
+        ).json()["entry"]
+        assert [item["name"] for item in entry["rejected"]] == rejected

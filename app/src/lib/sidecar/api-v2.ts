@@ -27,6 +27,7 @@ import type {
 	RestoreTextResponse,
 	RetryFileResponse,
 	SettingsResponse,
+	SkippedFile,
 	StorageResponse,
 	TemplateApplyResponse,
 	TemplateExportResponse,
@@ -71,6 +72,19 @@ export function createEntry(
 /** Reads the entry; sidecar extends the TTL of its jobs. */
 export function fetchEntry(connection: SidecarConnection, id: string): Promise<Entry> {
 	return request<Entry>(connection, path(id));
+}
+
+/** Files that the shell could not hand over; the sidecar already knows its own rejections. */
+export function reportRejected(
+	connection: SidecarConnection,
+	id: string,
+	rejected: readonly SkippedFile[]
+): Promise<Entry> {
+	return request<Entry>(
+		connection,
+		`${path(id)}/rejected`,
+		json('POST', { rejected: rejected.map(({ name, code }) => ({ name, code })) })
+	);
 }
 
 export function fetchEntryView(

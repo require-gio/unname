@@ -24,11 +24,11 @@
 		ready = true,
 		questions,
 		files,
+		saveLabel,
 		otherOpen,
 		suggestions,
 		saveLock,
 		saves = false,
-		again = false,
 		onsave,
 		onOtherFolder,
 		ondecide,
@@ -40,16 +40,16 @@
 		/** Findings for the file are loaded; nothing to show before that. */
 		ready?: boolean;
 		questions: readonly Question[];
-		/** Files belonging to the entry, for “Save all n files”. */
+		/** Files belonging to the entry. */
 		files: number;
+		/** Says how many of them will be saved. */
+		saveLabel: string;
 		/** Additional files with open questions; `null` when there is only one file. */
 		otherOpen: number | null;
 		suggestions: number;
 		/** Reason saving is currently blocked; otherwise `undefined`. */
 		saveLock?: string;
 		saves?: boolean;
-		/** Entry already saved: show “Save again”. */
-		again?: boolean;
 		onsave: () => void;
 		onOtherFolder: () => void;
 		onshow: (findingId: string) => void;
@@ -249,7 +249,7 @@
 				title={saveLock}
 				onclick={onsave}
 			>
-				{again ? t('review.saveAgain') : t('review.save', { n: files })}
+				{saveLabel}
 			</Button>
 			{#if saveLock}
 				<p class="text-caption text-subtle">{saveLock}</p>

@@ -1,5 +1,5 @@
 import { ablehnungsText } from '#lib/inputs/rejection.js';
-import { sinceTheSaveChanged } from '#lib/saved/saved.js';
+import { partlySaved, sinceTheSaveChanged } from '#lib/saved/saved.js';
 import type { MessageKey, Translator } from '#lib/i18n/translate.js';
 import type { Entry, EntryFile, EntryView } from '#lib/sidecar/api.gen.js';
 
@@ -63,6 +63,8 @@ export function historyMeta(entry: Entry, t: Translator): { text: string; tone: 
 		(key === 'historyList.status.saved' || key === 'historyList.status.copied');
 	const status = restored ? t('historyList.restorations', { n: entry.restores ?? 0 }) : t(key);
 	if (entry.kind === 'text') return { text: `${t('historyList.text')} (${status})`, tone };
+	const partly = entry.status === 'saved' ? partlySaved(entry) : undefined;
+	if (partly) return { text: `${t('historyList.filesOf', partly)} (${status})`, tone: 'question' };
 	const n = entry.files?.length ?? 0;
 	return { text: n > 0 ? `${t('historyList.files', { n })} (${status})` : status, tone };
 }

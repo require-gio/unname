@@ -11,7 +11,16 @@
 	 * progress treatment, failures the error treatment. The label always
 	 * shows, so color never carries the status alone.
 	 */
-	let { status }: { status: HistoryStatus } = $props();
+	let {
+		status,
+		partly
+	}: {
+		status: HistoryStatus;
+		/** Some of the chosen files are missing from the save. */
+		partly?: { n: number; total: number };
+	} = $props();
+
+	const incomplete = $derived(status === 'saved' ? partly : undefined);
 
 	const TONE: Record<ReturnType<typeof statusTone>, BadgeTone> = {
 		quiet: 'neutral',
@@ -21,6 +30,6 @@
 	};
 </script>
 
-<Badge tone={status === 'saved' ? 'green' : TONE[statusTone(status)]}
-	>{t(`history.status.${status}`)}</Badge
+<Badge tone={incomplete ? 'amber' : status === 'saved' ? 'green' : TONE[statusTone(status)]}
+	>{incomplete ? t('history.status.partlySaved', incomplete) : t(`history.status.${status}`)}</Badge
 >

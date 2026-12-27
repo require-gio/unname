@@ -18,7 +18,16 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .drafts import EntryView
-from .entries import Entry, EntryFile, EntryKind, EntryStatus, FileOutput, FileStatus
+from .entries import (
+    MAX_REJECTED,
+    Entry,
+    EntryFile,
+    EntryKind,
+    EntryStatus,
+    FileOutput,
+    FileStatus,
+    SkippedFile,
+)
 from .masking import AnonymousBlocker, MaskingSpec, ResultLabel
 from .redactions import RedactionArea
 from .settings_store import AppSettings, MaskingDefaults
@@ -91,6 +100,11 @@ class SubmitFilesResponse(_Response):
     entry: Entry
     accepted: list[EntryFile]
     rejected: list[RejectedFile]
+
+
+class ReportRejectedRequest(_Request):
+    #: Known ones may be repeated; the entry keeps each file once.
+    rejected: list[SkippedFile] = Field(max_length=MAX_REJECTED)
 
 
 class RetryFileResponse(_Response):
@@ -646,6 +660,8 @@ class EntryReportResponse(_Response):
     app_version: str
     profile_version: str
     files: list[ReportFile]
+    #: Chosen files that this save left out, with the reason.
+    not_saved: list[SkippedFile] = Field(default_factory=list)
     totals: FileOutput
 
 
@@ -952,6 +968,7 @@ class ModelsResponse(_Response):
 SCHEMA_MODELS: tuple[type[BaseModel], ...] = (
     CatalogResponse,
     CreateEntryRequest,
+    ReportRejectedRequest,
     PatchEntryRequest,
     EntryListResponse,
     Entry,

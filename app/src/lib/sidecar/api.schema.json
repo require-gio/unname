@@ -6,6 +6,7 @@
 	"properties": {
 		"CatalogResponse": { "$ref": "#/$defs/CatalogResponse" },
 		"CreateEntryRequest": { "$ref": "#/$defs/CreateEntryRequest" },
+		"ReportRejectedRequest": { "$ref": "#/$defs/ReportRejectedRequest" },
 		"PatchEntryRequest": { "$ref": "#/$defs/PatchEntryRequest" },
 		"EntryListResponse": { "$ref": "#/$defs/EntryListResponse" },
 		"Entry": { "$ref": "#/$defs/Entry" },
@@ -87,6 +88,7 @@
 		"RedetectResponse",
 		"RedetectStatusResponse",
 		"ReplaceFileResponse",
+		"ReportRejectedRequest",
 		"RestoreFileResponse",
 		"RestoreTextRequest",
 		"RestoreTextResponse",
@@ -341,6 +343,7 @@
 				"updated_at": { "format": "date-time", "type": "string" },
 				"masking": { "$ref": "#/$defs/MaskingSpec" },
 				"files": { "default": [], "items": { "$ref": "#/$defs/EntryFile" }, "type": "array" },
+				"rejected": { "default": [], "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" },
 				"review": { "additionalProperties": { "$ref": "#/$defs/FileReview" }, "type": "object" },
 				"saved_at": {
 					"anyOf": [{ "format": "date-time", "type": "string" }, { "type": "null" }],
@@ -382,7 +385,8 @@
 				"masking": { "$ref": "#/$defs/MaskingSpec" },
 				"directory": { "type": "string" },
 				"revision": { "default": 0, "minimum": 0, "type": "integer" },
-				"files": { "default": [], "items": { "$ref": "#/$defs/ExportedFile" }, "type": "array" }
+				"files": { "default": [], "items": { "$ref": "#/$defs/ExportedFile" }, "type": "array" },
+				"not_saved": { "default": [], "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" }
 			},
 			"required": ["id", "saved_at", "masking", "directory"],
 			"type": "object",
@@ -454,6 +458,7 @@
 				"app_version": { "type": "string" },
 				"profile_version": { "type": "string" },
 				"files": { "items": { "$ref": "#/$defs/ReportFile" }, "type": "array" },
+				"not_saved": { "items": { "$ref": "#/$defs/SkippedFile" }, "type": "array" },
 				"totals": { "$ref": "#/$defs/FileOutput" }
 			},
 			"required": [
@@ -1514,6 +1519,15 @@
 			"type": "object",
 			"title": "ReportFile"
 		},
+		"ReportRejectedRequest": {
+			"additionalProperties": false,
+			"properties": {
+				"rejected": { "items": { "$ref": "#/$defs/SkippedFile" }, "maxItems": 200, "type": "array" }
+			},
+			"required": ["rejected"],
+			"type": "object",
+			"title": "ReportRejectedRequest"
+		},
 		"ResidualRiskOut": {
 			"properties": {
 				"status": { "enum": ["clear", "warning", "not_run", "failed"], "type": "string" },
@@ -1752,6 +1766,17 @@
 			},
 			"type": "object",
 			"title": "SettingsResponse"
+		},
+		"SkippedFile": {
+			"additionalProperties": false,
+			"description": "A file that was chosen but is not part of the result – name and reason only.",
+			"properties": {
+				"name": { "maxLength": 1024, "type": "string" },
+				"code": { "maxLength": 64, "type": "string" }
+			},
+			"required": ["name", "code"],
+			"type": "object",
+			"title": "SkippedFile"
 		},
 		"StagedFile": {
 			"properties": {

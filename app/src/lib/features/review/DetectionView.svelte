@@ -39,6 +39,8 @@
 		!running && files.length > 0 && files.every((file) => file.status !== 'review')
 	);
 	const inputs = $derived(view.inputs);
+	// The entry remembers them; the import itself only knows them until the next start.
+	const rejected = $derived(entry?.rejected?.length ? entry.rejected : (inputs?.rejected ?? []));
 	let breaks = $state(false);
 
 	const lines = $derived(
@@ -96,7 +98,7 @@
 		missingOcr([
 			...files.map((file) => file.error_code),
 			...(progress?.files.map((file) => file.error_code) ?? []),
-			...(inputs?.rejected.map((file) => file.code) ?? [])
+			...rejected.map((file) => file.code)
 		])
 	);
 	const values = $derived(previousFound(progress?.totals, t));
@@ -223,22 +225,22 @@
 			{/each}
 		</ul>
 
-		{#if inputs && (inputs.rejected.length > 0 || inputs.skipped > 0 || inputs.shortened)}
+		{#if rejected.length > 0 || inputs?.skipped || inputs?.shortened}
 			<section aria-labelledby="entry-rejected" class="flex flex-col gap-2">
 				<h2 id="entry-rejected" class="text-title font-semibold">{t('entry.rejected')}</h2>
-				{#if inputs.rejected.length > 0}
+				{#if rejected.length > 0}
 					<ul class="flex flex-col">
-						{#each inputs.rejected as file, index (index)}
+						{#each rejected as file, index (index)}
 							<FileRow name={file.name} status="error" statusText={t(ablehnungsText(file.code))} />
 						{/each}
 					</ul>
 				{/if}
-				{#if inputs.skipped > 0}
+				{#if inputs?.skipped}
 					<p class="text-label text-muted">
 						{t('dropzone.skipped', { n: inputs.skipped })}
 					</p>
 				{/if}
-				{#if inputs.shortened}
+				{#if inputs?.shortened}
 					<p class="text-label text-muted">{t('dropzone.shortened', { max: 200 })}</p>
 				{/if}
 			</section>

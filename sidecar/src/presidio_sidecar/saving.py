@@ -48,6 +48,7 @@ from .entries import (
     ExportedFile,
     FileOutput,
     FileReview,
+    SkippedFile,
     confirmation_key,
 )
 from .exporting import (
@@ -591,6 +592,14 @@ def record_outputs(services: PhaseOneServices, entry_id: str, request: Any) -> E
                 for item in current.files
                 if item.id in outputs
             ),
+            not_saved=(
+                *(
+                    SkippedFile(name=item.name, code=item.error_code or item.status)
+                    for item in current.files
+                    if item.id not in outputs
+                ),
+                *current.rejected,
+            ),
         )
         return current.model_copy(
             update={
@@ -676,6 +685,7 @@ def entry_report(
         "app_version": __version__,
         "profile_version": f"{BASE_PROFILE_ID}@{base_profile().version}",
         "files": files,
+        "not_saved": export.not_saved if export is not None else (),
         "totals": _totals(outputs),
     }
 

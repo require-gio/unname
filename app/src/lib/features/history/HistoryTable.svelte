@@ -4,7 +4,7 @@
 	import Popover from '#lib/ui/Popover.svelte';
 	import type { HistoryRow } from '#lib/history/history.js';
 	import { entryHref } from '#lib/history/links.js';
-	import { lastFolder } from '#lib/saved/saved.js';
+	import { lastFolder, partlySaved } from '#lib/saved/saved.js';
 	import { openSavedFolder } from '#lib/features/saved/open-folder.js';
 	import type { StorageResponse } from '#lib/sidecar/api.gen.js';
 	import { t } from '#lib/state/i18n.svelte.js';
@@ -88,7 +88,7 @@
 						<time datetime={row.entry.created_at}>{row.created.day}, {row.created.time}</time>
 					</td>
 					<td class={[cell, '@max-3xl:row-start-3']}>
-						<HistoryStatusBadge status={row.status} />
+						<HistoryStatusBadge status={row.status} partly={partlySaved(row.entry)} />
 					</td>
 					<td class={[cell, 'py-2 @max-3xl:col-start-2 @max-3xl:row-start-3']}>
 						<span class="flex items-center justify-end gap-0.5">

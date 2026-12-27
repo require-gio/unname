@@ -23,6 +23,7 @@ const TEXTS: Record<string, MessageKey> = {
 	ocr_unavailable: 'rejection.ocr',
 	analysis_failed: 'rejection.analysis',
 	timeout: 'rejection.analysis',
+	cancelled: 'file.cancelled',
 	not_submitted: 'rejection.notProvided',
 	storage_failed: 'rejection.storage',
 	cloud_not_downloaded: 'rejection.cloud'

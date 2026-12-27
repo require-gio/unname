@@ -13,6 +13,7 @@ import {
 	lastFolder,
 	lastSaving,
 	methodText,
+	partlySaved,
 	folderShort,
 	returnPath,
 	sinceTheSaveChanged,
@@ -413,5 +414,32 @@ describe('entry report', () => {
 			'3 Seiten als Bild gespeichert',
 			'2 nicht lesbare Codes geschwärzt'
 		]);
+	});
+});
+
+describe('Files that are missing from a save', () => {
+	const part = {
+		...entry([]),
+		exports: [
+			{
+				id: 'x-1',
+				saved_at: '2026-12-27T09:00:00Z',
+				masking: entry([]).masking,
+				directory: '/Kunden/geschützt',
+				files: [{ file_id: 'j-1', name: 'a.pdf', format: 'pdf', output: output() }],
+				not_saved: [{ name: 'passwort.pdf', code: 'extraction_failed' }]
+			}
+		]
+	} as Entry;
+
+	it('are counted and keep their reason', () => {
+		expect(partlySaved(part)).toEqual({ n: 1, total: 2 });
+		expect(lastSaving(part).notSaved).toEqual(part.exports![0].not_saved);
+	});
+
+	it('do not show up if everything was saved', () => {
+		const complete = { ...part, exports: [{ ...part.exports![0], not_saved: [] }] } as Entry;
+		expect(partlySaved(complete)).toBeUndefined();
+		expect(partlySaved(entry([]))).toBeUndefined();
 	});
 });
