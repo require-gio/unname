@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from io import BytesIO
@@ -12,7 +13,8 @@ from docx import Document
 from openpyxl import Workbook
 
 from presidio_sidecar.analysis import PlainTextAnalyzer
-from presidio_sidecar.detection import DetectionPipeline, Finding
+from presidio_sidecar.base_profile import base_profile
+from presidio_sidecar.detection import DetectionPipeline, Finding, FindingSource
 from presidio_sidecar.detection.columns import column_findings
 from presidio_sidecar.deterministic_recognizers import (
     AtTaxNumberRecognizer,
@@ -371,3 +373,34 @@ def test_a_birth_date_is_recognized_again_without_its_label() -> None:
         ("DATE_TIME", "01.02.2026"),
         ("BIRTH_DATE", "12.05.1984"),
     ]
+
+
+def test_default_sheet_names_are_no_findings() -> None:
+    workbook = Workbook()
+    for title in ("Sheet1", "Tabelle2", "Meier"):
+        workbook.create_sheet(title).append(["Sheet", "Meier"])
+    output = BytesIO()
+    workbook.save(output)
+    document = extract_bytes(output.getvalue(), filename="liste.xlsx")
+
+    class CapitalizedNer:
+        def detect(self, text: str) -> tuple[Finding, ...]:
+            return tuple(
+                Finding("PERSON", match.start(), match.end(), 0.9, FindingSource.NER)
+                for match in re.finditer(r"Sheet\b|Meier", text)
+            )
+
+    analyzer = PlainTextAnalyzer(
+        _NoMasterData(),  # type: ignore[arg-type]
+        semantic_pipeline=DetectionPipeline(ner=CapitalizedNer()),
+    )
+    result = analyzer.analyze_for_profile(
+        document.text,
+        base_profile(),
+        progress=lambda _phase: None,
+        layout=document.segments,
+    )
+    names = [document.text[item.start : item.end] for item in result.confirmed]
+    # The names in the cells stay, and so does a sheet that is named after a person.
+    assert (names.count("Meier"), names.count("Sheet")) == (4, 3)
+    assert not any(document.text[item.start : item.end] == "Sheet" for item in result.suspicious)

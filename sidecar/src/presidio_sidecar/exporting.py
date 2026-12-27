@@ -15,6 +15,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import io
 import math
@@ -2610,6 +2611,8 @@ def export_plain_text(
     )
     with _temporary_file(destination_path) as temporary:
         encoded = result_text.encode(encoding)
+        if encoding == "utf-8" and _needs_utf8_mark(source_path):
+            encoded = codecs.BOM_UTF8 + encoded
         temporary.write_bytes(encoded)
         if temporary.read_bytes() != encoded:
             raise ExportError("Text-Export konnte nicht nachgeprueft werden.")
@@ -2620,6 +2623,26 @@ def export_plain_text(
             source_hash,
             ExportVerification(verified_targets=1),
         )
+
+
+def _needs_utf8_mark(source: Path) -> bool:
+    """Whether the copy has to say that it is UTF-8.
+
+    Without the mark, Excel reads a CSV file as Windows text and breaks its umlauts. So a
+    copy keeps the mark, and gets one if the original was in another encoding.
+    """
+
+    if source.suffix.lower() not in {".csv", ".txt", ".text"}:
+        return False
+    content = source.read_bytes()
+    marks = (codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_BE)
+    if content.startswith(marks):
+        return True
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
 
 
 def sha256_file(path: Path | str) -> str:

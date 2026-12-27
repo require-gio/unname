@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import Any, Final
 
 from presidio_analyzer import EntityRecognizer, RecognizerResult
 
@@ -23,7 +24,7 @@ from .detection.models import LanguageSegment
 from .detection.word_classes import TermCheck
 from .deterministic_recognizers import create_deterministic_recognizers
 from .diagnostics import DiagnosticsRecorder
-from .extraction.models import TextSegment
+from .extraction.models import SegmentKind, TextSegment
 from .profiles import Profile, runtime_entity_type
 from .registry import MasterDataRegistry
 
@@ -211,7 +212,7 @@ class PlainTextAnalyzer:
                 term_check=term_check,
             )
             self._record_primary_fallback_once()
-        return result
+        return _without_default_sheet_names(text, result, layout)
 
     def warm_up(self) -> None:
         """Loads the NER model before the first document waits for it.
@@ -263,6 +264,34 @@ class PlainTextAnalyzer:
             to_engine="de_core_news_lg",
             error_type=type(primary_error).__name__,
         )
+
+
+#: Names that a program gives a new sheet. A masked one would only puzzle the reader.
+_DEFAULT_SHEET_NAME: Final = re.compile(
+    r"(?:Sheet|Worksheet|Tabelle|Tabellenblatt|Blatt) ?\d*(?: ?\(\d+\))?", re.IGNORECASE
+)
+
+
+def _without_default_sheet_names(
+    text: str, result: DetectionResult, layout: Sequence[TextSegment]
+) -> DetectionResult:
+    names = [
+        segment
+        for segment in layout
+        if segment.kind is SegmentKind.XLSX_SHEET_TITLE
+        and _DEFAULT_SHEET_NAME.fullmatch(text[segment.start : segment.end])
+    ]
+    if not names:
+        return result
+
+    def kept(findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
+        return tuple(
+            finding
+            for finding in findings
+            if not any(name.start <= finding.start and finding.end <= name.end for name in names)
+        )
+
+    return replace(result, confirmed=kept(result.confirmed), suspicious=kept(result.suspicious))
 
 
 class ProfileAnalyzer:
