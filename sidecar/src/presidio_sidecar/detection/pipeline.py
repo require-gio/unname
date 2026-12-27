@@ -206,6 +206,10 @@ class DetectionPipeline:
             ner_findings = tuple(
                 finding for finding in ner_findings if finding.entity_type in allowed
             )
+        # Before the word classes and overlaps, so that a place in the next line can win there.
+        ner_findings = tuple(
+            piece for finding in ner_findings for piece in _person_per_line(text, finding)
+        )
         if self.word_classes is not None:
             # Before overlap and repetition checking: A "Sie" dropped here
             # cannot trigger repetition questions later.
@@ -280,6 +284,31 @@ class DetectionPipeline:
             field_labels=tuple(field_labels),
         )
         return DetectionResult(confirmed=resolved, suspicious=suspicious, languages=languages)
+
+
+def _person_per_line(text: str, finding: Finding) -> Iterator[Finding]:
+    """Separates a name from what stands in the line below, such as the city of an address.
+
+    One value for both would leave a gap in the copy, and restoring would put the city back
+    behind the name. A name that is wrapped in running text stays in one piece.
+    """
+
+    start, end = finding.start, finding.end
+    if finding.entity_type != "PERSON":
+        yield finding
+        return
+    for line_break in regex.finditer(r"\s*[\r\n]\s*", text[start:end]):
+        break_start, break_end = (
+            finding.start + line_break.start(),
+            finding.start + line_break.end(),
+        )
+        starts_line = not text[:start].rpartition("\n")[2].strip()
+        next_line = regex.split(r"[\r\n]", text[break_end:], maxsplit=1)[0]
+        ends_line = break_end + len(next_line.rstrip()) <= end
+        if len(text[start:break_start].split()) > 1 and (starts_line or ends_line):
+            yield replace(finding, start=start, end=break_start, text=text[start:break_start])
+            start = break_end
+    yield finding if start == finding.start else replace(finding, start=start, text=text[start:end])
 
 
 def _with_repeated_birth_dates(text: str, findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
