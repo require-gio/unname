@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from time import monotonic
+from typing import Final
 
 import regex
 
@@ -208,7 +209,9 @@ class DetectionPipeline:
             )
         # Before the word classes and overlaps, so that a place in the next line can win there.
         ner_findings = tuple(
-            piece for finding in ner_findings for piece in _person_per_line(text, finding)
+            _without_form_of_address(text, piece)
+            for finding in ner_findings
+            for piece in _person_per_line(text, finding)
         )
         if self.word_classes is not None:
             # Before overlap and repetition checking: A "Sie" dropped here
@@ -309,6 +312,26 @@ def _person_per_line(text: str, finding: Finding) -> Iterator[Finding]:
             yield replace(finding, start=start, end=break_start, text=text[start:break_start])
             start = break_end
     yield finding if start == finding.start else replace(finding, start=start, text=text[start:end])
+
+
+_FORM_OF_ADDRESS: Final = regex.compile(
+    r"(?:(?:Herrn?|Frau|Familie|Mr|Mrs|Ms|Miss|Dr|Prof|Mag|Ing|Dipl)\b\.?[^\S\r\n]*(?:-[ ]?)?)+"
+    r"(?=\p{Lu})"
+)
+
+
+def _without_form_of_address(text: str, finding: Finding) -> Finding:
+    """Leaves "Herrn" and "Dr." in the sentence, whether or not the model includes them.
+
+    Otherwise the same person gets two codes, and the sentence around the code is broken.
+    """
+
+    if finding.entity_type != "PERSON":
+        return finding
+    address = _FORM_OF_ADDRESS.match(text, finding.start, finding.end)
+    if address is None:
+        return finding
+    return replace(finding, start=address.end(), text=text[address.end() : finding.end])
 
 
 def _with_repeated_birth_dates(text: str, findings: tuple[Finding, ...]) -> tuple[Finding, ...]:

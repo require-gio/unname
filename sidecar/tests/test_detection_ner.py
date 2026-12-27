@@ -584,3 +584,26 @@ def test_a_name_ends_at_the_end_of_its_line(text: str, found: list[str]) -> None
 
     result = DetectionPipeline(OneNameNer()).analyze(text, suspicion_enabled=False)
     assert [text[item.start : item.end] for item in result.confirmed] == found
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("Bitte ihren [Herrn Huber] fragen.", "Huber"),
+        ("Es kamen [Dr. Anna Huber] und andere.", "Anna Huber"),
+        ("Mit [Frau Prof. Dr. Huber] sprechen.", "Huber"),
+        ("Mit [Dipl.-Ing. Huber] sprechen.", "Huber"),
+        ("Es kam [Frauke Huber] herein.", "Frauke Huber"),
+        ("Es kam [Drago Huber] herein.", "Drago Huber"),
+    ],
+)
+def test_a_form_of_address_stays_in_the_sentence(text: str, found: str) -> None:
+    start, end = text.index("["), text.index("]") - 1
+    text = text.replace("[", "").replace("]", "")
+
+    class OneNameNer:
+        def detect(self, text: str) -> tuple[Finding, ...]:
+            return (Finding("PERSON", start, end, 0.9, FindingSource.NER, text[start:end]),)
+
+    result = DetectionPipeline(OneNameNer()).analyze(text, suspicion_enabled=False)
+    assert [text[item.start : item.end] for item in result.confirmed] == [found]
