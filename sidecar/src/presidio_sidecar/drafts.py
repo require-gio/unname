@@ -1,4 +1,4 @@
-"""Encrypted draft of document entries.
+"""Encrypted contents of entries: drafts of documents and copied texts.
 
 After loading, each entry is self-contained: the original file, its extraction
 and detection data are stored here, encrypted with a unique key per entry.
@@ -11,6 +11,8 @@ Dropzone layout::
                                   original.enc   Bytes as submitted
                                   extraction.enc Text, segments, boxes, OCR
                                   detection.enc  Findings, languages, scores
+    <drafts>/<entry_id>/view.enc                 Where the review was left
+                        copy.enc                 Text entries: original and masked text
 
 Key: a master key (``drafts.key``, 0600) encrypts a random 256-bit DEK per entry.
 The encrypted DEK is stored in the history (``entries.enc``) alongside the entry.
@@ -26,7 +28,8 @@ between artifacts, files and entries results in an error rather than corrupted
 data, and both reading and writing use constant low memory.
 
 Derived data (page images, layout maps, apply results) are never stored here;
-they are regenerated on demand.
+they are regenerated on demand. A copied text is no such data: like an exported
+file it records what left the app, whatever the detection would say today.
 """
 
 from __future__ import annotations
@@ -64,6 +67,7 @@ from .extraction import (
     SegmentKind,
     TextSegment,
 )
+from .masking import ResultLabel
 from .registry_crypto import load_or_create_registry_key
 
 FORMAT_HEADER: Final = b"UNNAME-DRAFT\x01"
@@ -87,6 +91,7 @@ class Artifact(StrEnum):
     EXTRACTION = "extraction"
     DETECTION = "detection"
     VIEW = "view"
+    COPY = "copy"
 
 
 _ARTIFACT_CODES: Final = {
@@ -95,7 +100,11 @@ _ARTIFACT_CODES: Final = {
     Artifact.EXTRACTION: 3,
     Artifact.DETECTION: 4,
     Artifact.VIEW: 5,
+    Artifact.COPY: 6,
 }
+
+#: Artifacts that belong to the entry itself, not to one of its files.
+_ENTRY_ARTIFACTS: Final = frozenset({Artifact.VIEW, Artifact.COPY})
 
 DraftState = Literal["ingested", "extracted", "detected", "failed", "cancelled"]
 
@@ -149,6 +158,35 @@ class EntryView(BaseModel):
     anchor: int | None = Field(default=None, ge=0)
     focused_question_id: str | None = Field(default=None, max_length=256)
     preview: Literal["result", "original", "side_by_side"] = "result"
+
+
+class CopiedPlace(BaseModel):
+    """A replaced place of a copied text; offsets count UTF-16 code units."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    finding_id: str
+    entity_type: str
+    mode: str
+    original_start: int = Field(ge=0)
+    original_end: int = Field(ge=0)
+    output_start: int = Field(ge=0)
+    output_end: int = Field(ge=0)
+
+
+class CopiedText(BaseModel):
+    """What a text entry shows: the text, what was copied, and what was replaced."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal[1] = SCHEMA_VERSION
+    original: str
+    #: The masked text, exactly as it went to the clipboard.
+    text: str
+    applied_findings: tuple[CopiedPlace, ...] = ()
+    label: ResultLabel
+    #: Open questions that were masked to be on the safe side.
+    masked_without_decision: int = Field(default=0, ge=0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -378,6 +416,9 @@ class EntryDrafts:
     def write_view(self, view: EntryView) -> None:
         self._write("", Artifact.VIEW, _pack_json(view.model_dump(mode="json")))
 
+    def write_copy(self, copy: CopiedText) -> None:
+        self._write("", Artifact.COPY, _pack_json_bytes(copy.model_dump_json().encode("utf-8")))
+
     def write_original(self, file_id: str, payload: bytes) -> None:
         self._write(file_id, Artifact.ORIGINAL, memoryview(payload))
 
@@ -424,6 +465,13 @@ class EntryDrafts:
             return EntryView.model_validate(_unpack_json(self._read("", Artifact.VIEW)))
         except (DraftUnavailableError, ValidationError):
             return None
+
+    def read_copy(self) -> CopiedText:
+        raw = _unpack_json_bytes(self._read("", Artifact.COPY))
+        try:
+            return CopiedText.model_validate_json(raw)
+        except ValidationError as error:
+            raise DraftUnavailableError("Der gespeicherte Text ist ungueltig.") from error
 
     def read_manifest(self, file_id: str) -> DraftManifest:
         raw = _unpack_json_bytes(self._read(file_id, Artifact.MANIFEST))
@@ -481,8 +529,8 @@ class EntryDrafts:
         return self._store.root / self.entry_id / file_id
 
     def _artifact_path(self, file_id: str, artifact: Artifact) -> Path:
-        if artifact is Artifact.VIEW:
-            return self._store.root / self.entry_id / "view.enc"
+        if artifact in _ENTRY_ARTIFACTS:
+            return self._store.root / self.entry_id / f"{artifact.value}.enc"
         return self._file_directory(file_id) / f"{artifact.value}.enc"
 
     def _aad(self, file_id: str, artifact: Artifact) -> bytes:
@@ -895,6 +943,8 @@ def _tree_size(path: Path) -> int:
 __all__ = [
     "BLOCK_SIZE",
     "Artifact",
+    "CopiedPlace",
+    "CopiedText",
     "DraftDeletedError",
     "DraftError",
     "DraftManifest",

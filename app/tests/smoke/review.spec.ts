@@ -1296,11 +1296,19 @@ test('Anonymisation saves copies directly and offers the report and folder', asy
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list.getByRole('listitem')).toHaveCount(3);
 	await expect(list).toContainText('Rechnung_2026-0418_geschützt.pdf');
-	await expect(list).toContainText('Dauerhaft maskiert');
+	// The card below the files says it once for all of them.
+	await expect(list).not.toContainText('Dauerhaft maskiert');
 	await expect(page.getByText(/3 Dateien .*gespeichert/)).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' })).toHaveCount(0);
-	await page.getByText('11 Stellen maskiert', { exact: true }).click();
-	await expect(page.getByText('2 von Ihnen entschieden', { exact: false })).toBeVisible();
+	const details = list.getByRole('button', { name: /^Details zu „Rechnung/ });
+	await expect(details).toHaveAttribute('aria-expanded', 'false');
+	await expect(list).not.toContainText('von Ihnen entschieden');
+	await details.click();
+	await expect(details).toHaveAttribute('aria-expanded', 'true');
+	await expect(list).toContainText('2 von Ihnen entschieden');
+	await expect(list).not.toContainText('Dauerhaft maskiert');
+	await details.click();
+	await expect(list).not.toContainText('von Ihnen entschieden');
 	await expect(page.getByRole('heading', { name: 'Dauerhaft maskiert' })).toBeVisible();
 	await expect(
 		page.getByRole('heading', { name: 'Antwort einer KI zurückübersetzen' })
@@ -1341,7 +1349,7 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	const list = page.getByRole('list', { name: 'Gespeicherte Dateien' });
 	await expect(list).toContainText('Vollmacht_Scan_geschützt.jpg');
 	await expect(list).not.toContainText('Text aus dem Bild');
-	await expect(list).toContainText('Pseudonymisiert');
+	await expect(page.getByText('Mit Codes pseudonymisiert')).toBeVisible();
 	// Board “Done” (saved, reversible), light and dark.
 	const filesTab = page.getByRole('tab', { name: 'Geprüfte Dateien' });
 	const restoreTab = page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' });
@@ -1525,8 +1533,10 @@ test('one saved file keeps its full name and a single edit action in a narrow wi
 	await expect(result.getByRole('button', { name: 'Alle herunterladen' })).toHaveCount(0);
 	await expect(result.getByRole('button', { name: 'Nochmal bearbeiten' })).toBeVisible();
 	await expect(result.getByRole('link', { name: 'Bearbeiten' })).toHaveCount(0);
+	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toHaveCount(0);
+	await result.getByRole('button', { name: /^Details zu/ }).click();
 	await expect(result.getByText('ein Bereich dauerhaft geschwärzt')).toBeVisible();
-	await expect(result.getByText('9 Stellen maskiert')).toHaveCount(1);
+	await expect(result.getByText('9 Stellen')).toHaveCount(1);
 	const filename = result.getByText(name);
 	await expect(filename).toBeInViewport({ ratio: 1 });
 	expect(await filename.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

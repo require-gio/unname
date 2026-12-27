@@ -5,7 +5,8 @@ history needs: title, timestamp, kind, status, file list with counters, the
 content-free review state (finding IDs, offsets, decisions), the draft state and
 the export history (time, method, folder, filenames, check data). Document text,
 original values and replacements are never stored here – they live in the draft
-state (``drafts.py``), encrypted with a separate key per entry.
+state (``drafts.py``), encrypted with a separate key per entry. The same goes for
+a copied text and its masked version.
 
 This key (wrapped with the main draft-state key) is kept by the history alongside
 the entry, not inside the entry: it never leaves the sidecar via the API, and
@@ -472,7 +473,7 @@ class EntryStore:
         return entry
 
     def ensure_draft_key(self, entry_id: str, create: Callable[[str], str]) -> str:
-        """Draft key; legacy data gets it on first read."""
+        """Draft key; legacy data gets it on first read, a text entry with its text."""
 
         with self._lock:
             self.get(entry_id)

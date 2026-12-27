@@ -44,6 +44,8 @@ export const en: Record<MessageKey, Message> = {
 		'The reply is translated in memory only and never stored. You can paste further replies here at any time.',
 	'help.saved.originals':
 		'Your originals stay unchanged. Each save puts the masked copies in a new folder. Choose “Open folder” to go there.',
+	'help.copied.text':
+		'Switch between the masked version and the original here. Both stay encrypted on this device until the entry is deleted.',
 	'help.saved.answer':
 		'Sent the protected text to ChatGPT & co.? Paste the reply here – <<PERSON_ba903855>> turns back into the real name. Works days later too, with codes from all entries.',
 
@@ -228,20 +230,15 @@ export const en: Record<MessageKey, Message> = {
 	'text.error': 'The text could not be masked right now.',
 	'text.tooLarge': 'The text is too long for text mode. Dropped in as a file, it works.',
 	'text.notice':
-		'Ideal for emails and chat messages. The same name gets the same code as in your documents – so translating back works too.',
+		'Ideal for emails and chat messages. The same name gets the same code as in your documents – so translating back works too. When you copy, the text stays encrypted in the history.',
 
 	// entry
 	'entry.files': 'Files',
-	'entry.created': 'Created {time}',
 	'entry.rejected': 'Not accepted',
 	'entry.partialImport': 'Some files were skipped. See the overview for details.',
 	'entry.notFound': 'This entry no longer exists. It may have been deleted or have expired.',
 	'entry.error': 'The entry could not be loaded right now.',
 	'entry.flushFailed': 'The latest changes could not be saved. Please try again.',
-	'entry.text.info':
-		'The text itself is not stored – only the fact that it was copied. The codes in it can be translated back.',
-	'entry.text.infoIrreversible':
-		'The text itself is not stored – only the fact that it was copied.',
 	'file.ready': 'ready to review',
 	'file.photo': 'Photo of a document',
 	'file.previousFound': { one: 'One spot found so far', other: '{n} spots found so far' },
@@ -852,9 +849,14 @@ export const en: Record<MessageKey, Message> = {
 	'saved.fileChanged': 'The copy has changed since review. Save the reviewed version again.',
 	'saved.pages': { one: '1 page', other: '{n} pages' },
 	'saved.sheets': { one: '1 sheet', other: '{n} sheets' },
-	'saved.codes': { one: 'One spot masked with codes', other: '{n} spots masked with codes' },
+	'saved.places': { zero: 'No spots', one: 'One spot', other: '{n} spots' },
+	'saved.fact.extent': 'Length',
+	'saved.fact.masked': 'Masked',
+	'saved.fact.decisions': 'Decisions',
+	'saved.fact.notices': 'Notes',
+	'saved.fact.label': 'Result',
 	'saved.withCodes': 'Pseudonymised with codes',
-	'saved.details': 'Masking details',
+	'saved.details': 'Details of “{name}”',
 	'saved.downloadHelp':
 		'Choose Download to save a copy to Downloads. You can also download multiple files together as a ZIP.',
 	'saved.fileHelp': 'Click a filename to open the masked copy in the default viewer.',
@@ -908,6 +910,8 @@ export const en: Record<MessageKey, Message> = {
 	'saved.openFolder.short': 'Open folder',
 	'returnPath.description':
 		'Paste a reply containing codes or invented names from your masked files. unname replaces them with their original values.',
+	'returnPath.description.text':
+		'Paste a reply containing codes or invented names from the masked text. unname replaces them with their original values.',
 	'returnPath.example': 'Show example',
 	'returnPath.exampleReply': 'Please send the invoice to {name}.',
 	'returnPath.title': 'Restore names in an AI reply',
@@ -921,9 +925,31 @@ export const en: Record<MessageKey, Message> = {
 	'final.irreversible.title': 'Permanently masked',
 	'final.irreversible.text':
 		'The real names are no longer in these files and cannot be restored. That is why there is nothing to translate back here.',
+	'final.irreversible.copied':
+		'The real names are no longer in the masked text. That is why a reply to it cannot be translated back.',
 	'final.level3.title': 'Anonymous – not recoverable',
 	'final.level3.text':
 		'All details have been replaced, including places and dates, and the residual risk check found nothing more. There is nothing to translate back here.',
+
+	// copied text
+	'copied.complete': 'Masking complete',
+	'copied.today': '{title} copied today at {time}',
+	'copied.on': '{title} copied on {day} at {time}',
+	'copied.tab': 'Copied text',
+	'copied.version': 'Version',
+	'copied.masked': 'Masked',
+	'copied.original': 'Original',
+	'copied.copy': 'Copy masked text',
+	'copied.inDoubt': {
+		one: '{places}, one of them in doubt',
+		other: '{places}, {n} of them in doubt'
+	},
+	'copied.allInDoubt': {
+		one: 'One place masked when in doubt',
+		other: '{n} places masked when in doubt'
+	},
+	'copied.missing':
+		'No text is stored for this entry. Newly copied texts appear here, masked and in the original.',
 
 	// review report (`#lib/export/entryreport.ts`) – with technical terms
 	'report.title': 'Review report',

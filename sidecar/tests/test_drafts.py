@@ -39,6 +39,7 @@ from presidio_sidecar.detection import DetectionResult, Finding, FindingSource, 
 from presidio_sidecar.detection.second_opinion import Assessment
 from presidio_sidecar.diagnostics import DiagnosticsRecorder
 from presidio_sidecar.drafts import (
+    CopiedText,
     DraftDeletedError,
     DraftManifest,
     DraftStore,
@@ -1050,6 +1051,90 @@ def test_history_schema_one_loads_unchanged(tmp_path: Path) -> None:
 
 
 # -- Disk full ------------------------------------------------------------------
+
+
+def _copy_text(api: Harness, text: str, masking: dict[str, Any] = REVERSIBLE) -> dict[str, Any]:
+    response = api.client.post(
+        "/text/commit", headers=AUTH, json={"text": text, "masking": masking}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_copied_text_is_kept_encrypted_and_shown_after_a_restart(tmp_path: Path) -> None:
+    text = "Sehr geehrter Herr Hans Meier 😀,\n\nPetra Novak ruft an."
+    with running(tmp_path) as first:
+        copied = _copy_text(first, text)
+        entry_id = copied["entry"]["id"]
+        assert first.services.sweep_drafts() == 0
+    raw = b"".join(path.read_bytes() for path in tmp_path.rglob("*") if path.is_file())
+    for value in ("Hans Meier", "Petra Novak", "geehrter"):
+        assert value.encode() not in raw
+
+    with running(tmp_path) as second:
+        shown = second.client.get(f"/entries/{entry_id}/text", headers=AUTH).json()
+    assert shown["original"] == text
+    assert shown["text"] == copied["result"]["text"]
+    assert shown["label"] == "reversible"
+    assert shown["masked_without_decision"] == 1
+    # The offsets fit both versions, in the units of the UI.
+    utf16 = {key: shown[key].encode("utf-16-le") for key in ("original", "text")}
+    places = [
+        (
+            utf16["original"][2 * place["original_start"] : 2 * place["original_end"]].decode(
+                "utf-16-le"
+            ),
+            utf16["text"][2 * place["output_start"] : 2 * place["output_end"]].decode("utf-16-le"),
+        )
+        for place in shown["applied_findings"]
+    ]
+    assert [original for original, _ in places] == ["Hans Meier", "Petra Novak"]
+    assert all(code.startswith("<<PERSON_") for _, code in places)
+
+
+def test_deleting_a_text_entry_removes_its_text(api: Harness) -> None:
+    entry_id = _copy_text(api, "Hans Meier ruft an.")["entry"]["id"]
+    folder = api.services.drafts().root / entry_id
+    assert [path.name for path in folder.iterdir()] == ["copy.enc"]
+    usage = api.client.get("/storage", headers=AUTH).json()["entries"]
+    assert [item["bytes"] > 0 for item in usage] == [True]
+
+    assert api.client.delete(f"/entries/{entry_id}", headers=AUTH).status_code == 204
+    assert not folder.exists()
+    assert api.client.get(f"/entries/{entry_id}/text", headers=AUTH).status_code == 404
+
+
+def test_copying_works_although_the_text_cannot_be_kept(
+    api: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_args: Any, **_kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(drafts_module, "_atomic_write", full)
+    copied = _copy_text(api, "Hans Meier ruft an.")
+    assert "Hans Meier" not in copied["result"]["text"]
+    assert copied["committed_mappings"] == 1
+    # The entry stays, it only has no text to show – like one of an earlier version.
+    shown = api.client.get(f"/entries/{copied['entry']['id']}/text", headers=AUTH)
+    assert (shown.status_code, shown.json()) == (200, None)
+
+
+def test_entry_without_a_copied_text(api: Harness) -> None:
+    entry_id, _ = _entry_with_files(api, {"a.txt": "Hans Meier"})
+    _wait_ready(api, entry_id)
+    shown = api.client.get(f"/entries/{entry_id}/text", headers=AUTH)
+    assert (shown.status_code, shown.json()) == (200, None)
+
+
+def test_damaged_copied_text_is_unavailable(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    drafts = store.open(ENTRY, store.create_key(ENTRY))
+    drafts.write_copy(CopiedText(original="Hans", text="[Name]", label="irreversible"))
+    assert drafts.read_copy().original == "Hans"
+    path = store.root / ENTRY / "copy.enc"
+    path.write_bytes(path.read_bytes()[:-1] + b"x")
+    with pytest.raises(DraftUnavailableError):
+        drafts.read_copy()
 
 
 def test_full_disk_rejects_file_instead_of_saving_half(

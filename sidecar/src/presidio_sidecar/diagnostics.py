@@ -33,6 +33,7 @@ Category = Literal[
     "job_failed",
     "ocr",
     "export_fallback",
+    "text_copy",
 ]
 
 

@@ -843,8 +843,10 @@ The **start page** ("New") offers "Documents | Text":
 - **Text:** type or paste on the left, the result live on the right. Live
   masking saves nothing. **"Copy"** writes the mappings and creates a
   text entry marked "Copied". **"Restore answer"** is there as soon as the result has
-  codes, and does the same if nothing was copied before (7.5). The text itself is never
-  saved.
+  codes, and does the same if nothing was copied before (7.5). Both also keep the original
+  and the masked text encrypted with the entry (section 10), so that it can show them
+  later (9.4). If that fails, the text is copied all the same and the entry says that it
+  has no text.
 
 Files that arrive while others are still being read in go into the same entry. macOS hands
 over a selection with several file types one type at a time.
@@ -951,9 +953,11 @@ download buttons keep the file format and "Download all" creates one ZIP.
 The shell checks each copy against its recorded size and checksum. A missing
 or changed file stops the operation. Existing downloads are never overwritten.
 
-The list retains the result labels (7.3) and counts. Expand the summary to
-see how many decisions came from you or the local AI and how many spots were
-masked when in doubt. "Save review report" exports the details.
+Each file takes one line. Its chevron opens the details: the scope, the masked places,
+how many decisions came from you or the local AI, how many spots were masked when in
+doubt, and notices such as pictures that were not checked. The bottom of the list names
+the method once. A file shows a result label (7.3) of its own, in its details, only if
+the label says something else. "Save review report" exports the details.
 "Edit again" leads straight into review, even after a restart. The draft holds
 the original, extraction and detection. Only entries from before drafts and files
 whose saved copy is no longer readable need the original once more ("Choose
@@ -982,6 +986,13 @@ the PDF check, how the copy differs from the original file ("Scan painted over, 
 text layer", "One page saved as an image" or "Saved as text – code in the image not
 reliably readable") and the checksum – never original values, replacements or text
 excerpts.
+
+A **copied text** opens in the same layout, under "Masking complete". The tab "Copied
+text" shows the masked version or the original, with the replaced places marked in both,
+and below it the method and the number of places. "Copy masked text" always copies the
+masked version, whichever one is open. "Restore AI reply" is the second tab if the
+masking was reversible; otherwise a card says why there is no way back. Entries from
+before the texts were kept say that they have no text, and restoring still works.
 
 The text of a saved copy can also be copied, in reading order. The shell first compares the
 file with the export, and the text goes straight from the sidecar to the clipboard.
@@ -1116,15 +1127,16 @@ board in light and dark with no findings.
   idle time and its working folder is deleted. Windows refuses this while a file
   in it is open; the folder is then deleted within seconds of the file becoming
   free.
-- **Drafts:** original, extraction and detection of every file stay until the
-  entry is deleted or its retention period ends – encrypted (AES-256-GCM, block
-  by block, one key per entry, wrapped with a master key of its own), in the app
-  data folder under `drafts.noindex`, excluded from Spotlight and backup. Page
-  images, layout maps and apply results are never stored but regenerated.
-  Deleting ("Delete entry", "Clear history", retention) removes entry and key in
-  one atomic write (crypto-shredding), then jobs, memory and files; leftovers
-  without an entry are cleaned up by the sidecar at start and hourly. The delete
-  dialog and the settings name the saved copies of the originals.
+- **Drafts:** original, extraction and detection of every file, and the original
+  and masked version of every copied text, stay until the entry is deleted or
+  its retention period ends – encrypted (AES-256-GCM, block by block, one key
+  per entry, wrapped with a master key of its own), in the app data folder under
+  `drafts.noindex`, excluded from Spotlight and backup. Page images, layout maps
+  and apply results are never stored but regenerated. Deleting ("Delete entry",
+  "Clear history", retention) removes entry and key in one atomic write
+  (crypto-shredding), then jobs, memory and files; leftovers without an entry
+  are cleaned up by the sidecar at start and hourly. The delete dialog and the
+  settings name the saved copies of the originals.
 - The audit log holds metadata only: time, masking spec, entry ID, hit count per
   type and category, decisions by origin (user / local AI / "masked without a
   decision"), export hash – no original values, no text excerpts.

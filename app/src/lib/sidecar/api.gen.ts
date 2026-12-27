@@ -17,6 +17,7 @@ export interface UnnameApiV2 {
 	Entry: Entry;
 	SubmitFilesResponse: SubmitFilesResponse;
 	EntryView: EntryView;
+	CopiedText: CopiedText;
 	RetryFileResponse: RetryFileResponse;
 	RedetectStatusResponse: RedetectStatusResponse;
 	RedetectRequest: RedetectRequest;
@@ -380,6 +381,35 @@ export interface EntryView {
 	anchor?: number | null;
 	focused_question_id?: string | null;
 	preview?: 'result' | 'original' | 'side_by_side';
+}
+/**
+ * What a text entry shows: the text, what was copied, and what was replaced.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "CopiedText".
+ */
+export interface CopiedText {
+	schema_version?: 1;
+	original: string;
+	text: string;
+	applied_findings?: CopiedPlace[];
+	label: 'reversible' | 'irreversible' | 'anonymous';
+	masked_without_decision?: number;
+}
+/**
+ * A replaced place of a copied text; offsets count UTF-16 code units.
+ *
+ * This interface was referenced by `UnnameApiV2`'s JSON-Schema
+ * via the `definition` "CopiedPlace".
+ */
+export interface CopiedPlace {
+	finding_id: string;
+	entity_type: string;
+	mode: string;
+	original_start: number;
+	original_end: number;
+	output_start: number;
+	output_end: number;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema

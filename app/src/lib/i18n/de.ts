@@ -53,6 +53,8 @@ export const de = {
 		'Die Antwort wird nur im Arbeitsspeicher übersetzt und nicht gespeichert. Weitere Antworten lassen sich jederzeit hier einfügen.',
 	'help.saved.originals':
 		'Die Originale bleiben unverändert. Bei jedem Speichern legt unname einen eigenen Ordner für die maskierten Kopien an. Mit „Ordner öffnen“ gelangen Sie direkt dorthin.',
+	'help.copied.text':
+		'Hier wechseln Sie zwischen der maskierten Fassung und dem Original. Beide liegen verschlüsselt auf diesem Gerät, bis der Eintrag gelöscht wird.',
 	'help.saved.answer':
 		'Den geschützten Text an ChatGPT & Co. geschickt? Antwort hier einfügen – aus <<PERSON_ba903855>> wird wieder der echte Name. Klappt auch Tage später, mit Codes aus allen Einträgen.',
 
@@ -244,11 +246,10 @@ export const de = {
 	'text.error': 'Der Text konnte gerade nicht maskiert werden.',
 	'text.tooLarge': 'Der Text ist für den Text-Modus zu lang. Als Datei abgelegt geht es.',
 	'text.notice':
-		'Ideal für E-Mails und Chat-Nachrichten. Derselbe Name bekommt denselben Code wie in Ihren Dokumenten – so klappt auch die Rückübersetzung.',
+		'Ideal für E-Mails und Chat-Nachrichten. Derselbe Name bekommt denselben Code wie in Ihren Dokumenten – so klappt auch die Rückübersetzung. Beim Kopieren bleibt der Text verschlüsselt im Verlauf.',
 
 	// Entry
 	'entry.files': 'Dateien',
-	'entry.created': 'Angelegt {time}',
 	'entry.rejected': 'Nicht übernommen',
 	'entry.partialImport':
 		'Einige Dateien wurden nicht übernommen. Details finden Sie in der Übersicht.',
@@ -257,10 +258,6 @@ export const de = {
 	'entry.error': 'Der Eintrag konnte gerade nicht geladen werden.',
 	'entry.flushFailed':
 		'Der letzte Arbeitsstand konnte nicht gesichert werden. Bitte erneut versuchen.',
-	'entry.text.info':
-		'Der Text selbst wird nicht gespeichert – nur, dass er kopiert wurde. Die Codes darin lassen sich zurückübersetzen.',
-	'entry.text.infoIrreversible':
-		'Der Text selbst wird nicht gespeichert – nur, dass er kopiert wurde.',
 	'file.ready': 'bereit zum Prüfen',
 	'file.photo': 'Foto eines Dokuments',
 	'file.previousFound': {
@@ -902,9 +899,14 @@ export const de = {
 		'Die Kopie hat sich seit der Prüfung geändert. Speichern Sie die geprüfte Fassung erneut.',
 	'saved.pages': { one: '1 Seite', other: '{n} Seiten' },
 	'saved.sheets': { one: '1 Blatt', other: '{n} Blätter' },
-	'saved.codes': { one: 'Eine Stelle mit Codes maskiert', other: '{n} Stellen mit Codes maskiert' },
+	'saved.places': { zero: 'Keine Stelle', one: 'Eine Stelle', other: '{n} Stellen' },
+	'saved.fact.extent': 'Umfang',
+	'saved.fact.masked': 'Maskiert',
+	'saved.fact.decisions': 'Entscheidungen',
+	'saved.fact.notices': 'Hinweise',
+	'saved.fact.label': 'Ergebnis',
 	'saved.withCodes': 'Mit Codes pseudonymisiert',
-	'saved.details': 'Details zur Maskierung',
+	'saved.details': 'Details zu „{name}“',
 	'saved.downloadHelp':
 		'„Herunterladen“ speichert eine Kopie im Downloads-Ordner. Mehrere Dateien können Sie zusammen als ZIP herunterladen.',
 	'saved.fileHelp':
@@ -962,6 +964,8 @@ export const de = {
 	'saved.openFolder.short': 'Ordner öffnen',
 	'returnPath.description':
 		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus den maskierten Dateien ein. unname setzt die ursprünglichen Angaben wieder ein.',
+	'returnPath.description.text':
+		'Fügen Sie eine Antwort mit Codes oder erfundenen Namen aus dem maskierten Text ein. unname setzt die ursprünglichen Angaben wieder ein.',
 	'returnPath.example': 'Beispiel anzeigen',
 	'returnPath.exampleReply': 'Bitte senden Sie die Rechnung an {name}.',
 	'returnPath.title': 'Antwort einer KI zurückübersetzen',
@@ -975,9 +979,31 @@ export const de = {
 	'final.irreversible.title': 'Dauerhaft maskiert',
 	'final.irreversible.text':
 		'Die echten Namen stehen in diesen Dateien nicht mehr und lassen sich nicht wiederherstellen. Deshalb gibt es hier nichts zurückzuübersetzen.',
+	'final.irreversible.copied':
+		'Im maskierten Text stehen die echten Namen nicht mehr. Eine Antwort darauf lässt sich deshalb nicht zurückübersetzen.',
 	'final.level3.title': 'Anonym – nicht wiederherstellbar',
 	'final.level3.text':
 		'Alle Angaben sind ersetzt, auch Orte und Datumsangaben, und die Restrisiko-Prüfung hat nichts mehr gefunden. Zurückzuübersetzen gibt es hier nichts.',
+
+	// Copied text
+	'copied.complete': 'Maskierung abgeschlossen',
+	'copied.today': '{title} heute um {time} kopiert',
+	'copied.on': '{title} am {day} um {time} kopiert',
+	'copied.tab': 'Kopierter Text',
+	'copied.version': 'Fassung',
+	'copied.masked': 'Maskiert',
+	'copied.original': 'Original',
+	'copied.copy': 'Maskierten Text kopieren',
+	'copied.inDoubt': {
+		one: '{places}, davon eine im Zweifel',
+		other: '{places}, davon {n} im Zweifel'
+	},
+	'copied.allInDoubt': {
+		one: 'Eine Stelle im Zweifel maskiert',
+		other: '{n} Stellen im Zweifel maskiert'
+	},
+	'copied.missing':
+		'Zu diesem Eintrag ist kein Text gespeichert. Neu kopierte Texte erscheinen hier maskiert und im Original.',
 
 	// Review report (`#lib/export/entryreport.ts`) – with technical terms
 	'report.title': 'Prüfbericht',

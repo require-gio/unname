@@ -17,7 +17,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .drafts import EntryView
+from .drafts import CopiedText, EntryView
 from .entries import (
     MAX_REJECTED,
     Entry,
@@ -989,6 +989,7 @@ SCHEMA_MODELS: tuple[type[BaseModel], ...] = (
     Entry,
     SubmitFilesResponse,
     EntryView,
+    CopiedText,
     RetryFileResponse,
     RedetectStatusResponse,
     RedetectRequest,

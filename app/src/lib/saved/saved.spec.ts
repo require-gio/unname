@@ -8,6 +8,8 @@ import {
 	outputNotices,
 	reportFileName,
 	labelFrom,
+	lineFacts,
+	savedMoment,
 	savedNum,
 	savedLines,
 	lastFolder,
@@ -18,7 +20,7 @@ import {
 	returnPath,
 	sinceTheSaveChanged,
 	savings,
-	summary
+	statedLabel
 } from './saved.js';
 
 const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) =>
@@ -96,17 +98,11 @@ describe('Saved view', () => {
 	it('shows protected copies with label and the file without a copy', () => {
 		const lines = savedLines(saved, t);
 		expect(
-			lines.map((line) => [line.name, line.masked, line.meta, line.label, line.number])
+			lines.map((line) => [line.name, line.masked, line.unchanged, line.label, line.number])
 		).toEqual([
-			['Rechnung_geschützt.pdf', 13, '', 'reversible', 1],
-			[
-				'Vollmacht_Scan_geschützt.txt',
-				6,
-				'Als Text gespeichert – Code im Bild nicht sicher lesbar',
-				'reversible',
-				2
-			],
-			['Notiz.txt', 0, 'Keine Stelle zu maskieren – keine Kopie nötig', null, 3]
+			['Rechnung_geschützt.pdf', 13, false, 'reversible', 1],
+			['Vollmacht_Scan_geschützt.txt', 6, false, 'reversible', 2],
+			['Notiz.txt', 0, true, null, 3]
 		]);
 		expect(lines[1].inventedNames).toBe(true);
 		expect(savedNum(saved)).toBe(2);
@@ -129,23 +125,50 @@ describe('Saved view', () => {
 		expect(lines[3]).toMatchObject({ name: 'Notiz.txt', label: null });
 	});
 
-	it('aggregates positions and decisions by origin', () => {
-		expect(summary(saved, t)).toEqual([
-			'19 Stellen maskiert',
-			'2 von Ihnen entschieden',
-			'eine von der lokalen KI geklärt',
-			'eine im Zweifel maskiert'
+	it('lists the details of a file as labeled facts and leaves out empty ones', () => {
+		const facts = (part: Partial<FileOutput>, pages: number | null = null) =>
+			lineFacts(savedLines(entry([file('j-1', 'a.pdf', output(part), { pages })]), t)[0], t).map(
+				(fact) => [fact.label, ...fact.values]
+			);
+		expect(facts({ decided_by_ai: 1, redacted_areas: 1, open_pictures: 2 }, 2)).toEqual([
+			['Umfang', '2 Seiten'],
+			['Maskiert', '13 Stellen'],
+			[
+				'Entscheidungen',
+				'2 von Ihnen entschieden',
+				'eine von der lokalen KI geklärt',
+				'eine im Zweifel maskiert'
+			],
+			['Hinweise', 'ein Bereich dauerhaft geschwärzt', '2 Bilder nicht geprüft']
 		]);
-		const withoutDecision = entry([
-			file('j-1', 'a.pdf', output({ decided_by_user: 0, masked_without_decision: 0 }))
+		expect(facts({ decided_by_user: 0, masked_without_decision: 0 })).toEqual([
+			['Maskiert', '13 Stellen']
 		]);
-		expect(summary(withoutDecision, t)).toEqual(['13 Stellen maskiert']);
+		// Its row says that no copy was needed, whatever was decided about it.
+		expect(facts({ status: 'unchanged', masked: 0 }, 2)).toEqual([]);
 	});
 
-	it('shows the count once for a single file and keeps its output notices', () => {
-		const single = entry([file('j-1', 'Rechnung.pdf', output({ redacted_areas: 1 }))]);
-		expect(savedLines(single, t)[0].meta).toBe('ein Bereich dauerhaft geschwärzt');
-		expect(summary(single, t)[0]).toBe('13 Stellen maskiert');
+	it('counts sheets instead of pages in a workbook', () => {
+		const workbook = file('j-1', 'k.xlsx', output({ name: 'k_geschützt.xlsx' }), { pages: 1 });
+		expect(lineFacts(savedLines(entry([workbook]), t)[0], t)[0].values).toEqual(['1 Blatt']);
+	});
+
+	it('knows which label the view already states for all files', () => {
+		const masking = (method: 'reversible' | 'irreversible') => entry([], method).masking;
+		expect(statedLabel('irreversible', masking('irreversible'))).toBe('irreversible');
+		// Nothing in a reversible save became a code: the card says so.
+		expect(statedLabel('irreversible', masking('reversible'))).toBe('irreversible');
+		expect(statedLabel('level3', masking('irreversible'))).toBe('anonymous');
+		// An earlier save can be restored, the last one cannot.
+		expect(statedLabel('restore', masking('irreversible'))).toBe('irreversible');
+		expect(statedLabel('restore', masking('reversible'))).toBe('reversible');
+	});
+
+	it('leaves out the day of today', () => {
+		expect(savedMoment(new Date().toISOString(), 'de')?.day).toBeNull();
+		expect(savedMoment('2020-02-03T10:00:00Z', 'de')?.day).toBe('3. Feb. 2020');
+		expect(savedMoment(null, 'de')).toBeNull();
+		expect(savedMoment('unknown', 'de')).toBeNull();
 	});
 
 	it('shows restore only when something can be restored', () => {
@@ -266,7 +289,7 @@ describe('Export history (draft AS3)', () => {
 			name: 'Rechnung_geschützt (2).pdf',
 			canAccess: true
 		});
-		expect(summary(savings(history)[1], t)[0]).toBe('20 Stellen maskiert');
+		expect(savedLines(savings(history)[1], t, history)[0].masked).toBe(20);
 		expect(savedNum(history)).toBe(1);
 	});
 

@@ -11,6 +11,8 @@ import Columns2 from '@lucide/svelte/icons/columns-2';
 import Copy from '@lucide/svelte/icons/copy';
 import Download from '@lucide/svelte/icons/download';
 import ExternalLink from '@lucide/svelte/icons/external-link';
+import FileImage from '@lucide/svelte/icons/file-image';
+import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
 import FileText from '@lucide/svelte/icons/file-text';
 import FileUp from '@lucide/svelte/icons/file-up';
 import Files from '@lucide/svelte/icons/files';
@@ -72,6 +74,8 @@ export const ICONS = {
 	herunterladen: Download,
 	folder: Folder,
 	document: FileText,
+	table: FileSpreadsheet,
+	picture: FileImage,
 	text: TextAlignStart,
 	copy: Copy,
 	insert: ClipboardPaste,

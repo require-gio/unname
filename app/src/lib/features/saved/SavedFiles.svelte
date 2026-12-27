@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
 	import {
+		lineFacts,
 		methodText,
 		savedLines,
-		summary,
 		type Saving,
 		type SavedLine
 	} from '#lib/saved/saved.js';
 	import { copyMaskedText, downloadMaskedFiles, openMaskedFile } from '#lib/sidecar/save.js';
 	import type { Entry } from '#lib/sidecar/api.gen.js';
+	import type { Label } from '#lib/sidecar/result-policy.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -27,12 +29,15 @@
 	let {
 		entry,
 		saving,
+		stated,
 		reportBusy,
 		onreport,
 		showHelp
 	}: {
 		entry: Entry;
 		saving: Saving;
+		/** What the view already says about all files; a file only names a different label. */
+		stated: Label;
 		reportBusy: boolean;
 		onreport: () => void;
 		showHelp: boolean;
@@ -43,7 +48,8 @@
 	const batch = $derived(copies.length > 1);
 	const canDownload = $derived(copies.length > 0 && copies.every((line) => line.canAccess));
 	const editByFile = $derived(lines.length > 1 || (entry.files?.length ?? 0) > 1);
-	const [total, ...decisions] = $derived(summary(saving, t));
+	const opened = new SvelteSet<string>();
+	const listId = $props.id();
 	const codes = $derived(
 		copies.length > 0 &&
 			saving.masking.style === 'codes' &&
@@ -52,10 +58,8 @@
 	const row =
 		'flex min-w-0 flex-1 items-center gap-3.5 py-4.25 text-left short:py-3.25 @max-[42rem]:gap-2.5';
 	const status = $derived.by(() => {
-		if (!copies.length) return total;
-		if (!batch) return codes ? t('saved.withCodes') : methodText(saving.masking, t);
-		if (!codes || saving.files.some((file) => file.output.redacted_areas)) return total;
-		return t('saved.codes', { n: copies.reduce((sum, line) => sum + line.masked, 0) });
+		if (!copies.length) return t('masking.places', { n: 0 });
+		return codes ? t('saved.withCodes') : methodText(saving.masking, t);
 	});
 	type Action = 'open' | 'copy' | 'download';
 	const errors = {
@@ -104,34 +108,41 @@
 					class="ml-1 inline align-middle text-subtle group-hover:text-link"
 				/>{/if}
 		</span>
-		<span class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-label text-muted">
-			{#if line.pages}
-				<span class="border-r border-line-strong pr-2.5 leading-none"
-					>{t(line.name.toLowerCase().endsWith('.xlsx') ? 'saved.sheets' : 'saved.pages', {
-						n: line.pages
-					})}</span
-				>
-			{/if}
-			{#if !line.unchanged}<span>{t('masking.places', { n: line.masked })}</span>{/if}
-			{#if line.meta}<span>{line.meta}</span>{/if}
-			{#if line.label}
-				<MaskLabel
-					label={line.label}
-					inventedNames={line.inventedNames}
-					class={codes ? 'sr-only' : 'self-center'}
-				/>
-			{/if}
-		</span>
+		{#if line.unchanged}
+			<span class="text-label text-muted">{t('saved.unchanged')}</span>
+		{/if}
 		{#if !line.unchanged && !line.canAccess}
 			<span class="text-label text-amber-ink-2">{t('saved.unavailable')}</span>
 		{/if}
 	</span>
 {/snippet}
 
+{#snippet details(line: SavedLine)}
+	<dl
+		id="{listId}-{line.id}"
+		class="flex flex-wrap gap-x-10 gap-y-3 pb-4.5 pl-9 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 @max-[42rem]:gap-x-6 @max-[42rem]:pl-8"
+	>
+		{#each lineFacts(line, t) as fact (fact.label)}
+			<div class="flex flex-col gap-0.5">
+				<dt class="text-caption text-subtle">{fact.label}</dt>
+				{#each fact.values as value (value)}
+					<dd class="text-label text-ink-2 first-letter:uppercase">{value}</dd>
+				{/each}
+			</div>
+		{/each}
+		{#if line.label && line.label !== stated}
+			<div class="flex flex-col gap-0.5">
+				<dt class="text-caption text-subtle">{t('saved.fact.label')}</dt>
+				<dd><MaskLabel label={line.label} inventedNames={line.inventedNames} /></dd>
+			</div>
+		{/if}
+	</dl>
+{/snippet}
+
 <Card radius="xl" gap="none" class="@container shadow-1">
 	{#if saving.folder || copies.length}
 		<header
-			class="flex items-center justify-between gap-4 border-b border-line px-6 py-5.5 @max-[42rem]:flex-col @max-[42rem]:items-start @max-[42rem]:px-4 short:py-4"
+			class="flex items-center justify-between gap-4 border-b border-line px-6 py-4 @max-[42rem]:flex-col @max-[42rem]:items-start @max-[42rem]:px-4 short:py-3.5"
 		>
 			{#if saving.folder}<SavedFolder folder={saving.folder} />{/if}
 			<div
@@ -174,77 +185,82 @@
 		{@attach showHelp ? coachmark(3, 'saved.fileHelp', { page: 'top' }) : undefined}
 	>
 		{#each lines as line (line.id)}
-			<li class="group/row flex items-center gap-3 @max-[42rem]:gap-1.5">
-				{#if line.canAccess}
-					<button
-						type="button"
-						class={cn(row, 'group rounded-sm enabled:cursor-pointer disabled:cursor-wait')}
-						disabled={locked}
-						title={t('saved.openFile', { name: line.name })}
-						aria-busy={pending?.action === 'open' && pending.id === line.id}
-						onclick={() => access('open', line.id)}
-					>
-						{@render fileContent(line)}
-					</button>
-				{:else}
-					<div class={row}>{@render fileContent(line)}</div>
-				{/if}
-				{#if editByFile && line.number > 0}
-					<IconButton
-						href={`${resolve('/(app)/entry/[id]/review', { id: entry.id })}?file=${line.number}`}
-						label={t('common.edit')}
-						icon="rename"
-						iconSize={16}
-						size="sm"
-						class="pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100"
-					/>
-				{/if}
-				{#if pending?.action === 'open' && pending.id === line.id}
-					<Spinner size={18} />
-				{/if}
-				{#if line.canAccess && !/\.(png|jpe?g)$/i.test(line.name)}
-					<Button
-						icon="copy"
-						class="size-9 px-0 text-ink-2 hover:text-link"
-						disabled={locked}
-						busy={pending?.action === 'copy' && pending.id === line.id}
-						aria-label={t('saved.copyText', { name: line.name })}
-						title={t('saved.copyText', { name: line.name })}
-						onclick={() => access('copy', line.id)}
-					/>
-				{/if}
-				{#if batch && line.canAccess}
-					<Button
-						icon="save"
-						class="size-9 px-0 text-ink-2 hover:text-link"
-						disabled={downloadLocked}
-						busy={pending?.action === 'download' && pending.id === line.id}
-						aria-label={t('saved.downloadFile', { name: line.name })}
-						title={t('saved.downloadFile', { name: line.name })}
-						onclick={() => access('download', line.id)}
-					/>
-				{/if}
+			{@const open = opened.has(line.id)}
+			<li>
+				<div class="group/row flex items-center gap-3 @max-[42rem]:gap-1.5">
+					{#if line.canAccess}
+						<button
+							type="button"
+							class={cn(row, 'group rounded-sm enabled:cursor-pointer disabled:cursor-wait')}
+							disabled={locked}
+							title={t('saved.openFile', { name: line.name })}
+							aria-busy={pending?.action === 'open' && pending.id === line.id}
+							onclick={() => access('open', line.id)}
+						>
+							{@render fileContent(line)}
+						</button>
+					{:else}
+						<div class={row}>{@render fileContent(line)}</div>
+					{/if}
+					{#if editByFile && line.number > 0}
+						<IconButton
+							href={`${resolve('/(app)/entry/[id]/review', { id: entry.id })}?file=${line.number}`}
+							label={t('common.edit')}
+							icon="rename"
+							iconSize={16}
+							size="sm"
+							class="pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:focus-visible:opacity-100"
+						/>
+					{/if}
+					{#if pending?.action === 'open' && pending.id === line.id}
+						<Spinner size={18} />
+					{/if}
+					{#if line.canAccess && !/\.(png|jpe?g)$/i.test(line.name)}
+						<Button
+							icon="copy"
+							class="size-9 px-0 text-ink-2 hover:text-link"
+							disabled={locked}
+							busy={pending?.action === 'copy' && pending.id === line.id}
+							aria-label={t('saved.copyText', { name: line.name })}
+							title={t('saved.copyText', { name: line.name })}
+							onclick={() => access('copy', line.id)}
+						/>
+					{/if}
+					{#if batch && line.canAccess}
+						<Button
+							icon="save"
+							class="size-9 px-0 text-ink-2 hover:text-link"
+							disabled={downloadLocked}
+							busy={pending?.action === 'download' && pending.id === line.id}
+							aria-label={t('saved.downloadFile', { name: line.name })}
+							title={t('saved.downloadFile', { name: line.name })}
+							onclick={() => access('download', line.id)}
+						/>
+					{/if}
+					{#if lineFacts(line, t).length}
+						<IconButton
+							label={t('saved.details', { name: line.name })}
+							icon="aufklappen"
+							iconSize={17}
+							size="sm"
+							class="aria-expanded:[&>svg]:rotate-180 motion-safe:[&>svg]:transition-transform"
+							aria-expanded={open}
+							aria-controls={open ? `${listId}-${line.id}` : undefined}
+							onclick={() => (open ? opened.delete(line.id) : opened.add(line.id))}
+						/>
+					{/if}
+				</div>
+				{#if open}{@render details(line)}{/if}
 			</li>
 		{/each}
 	</ul>
 	<footer
-		class="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 rounded-b-xl border-t border-line bg-surface-2 px-6 py-4 text-ui @max-[42rem]:px-4"
+		class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 rounded-b-xl border-t border-line bg-surface-2 px-6 py-4 text-ui @max-[42rem]:px-4"
 	>
-		<div class="flex min-w-0 items-start gap-2 text-ink-2">
-			<Icon name="badge" size={18} class="mt-px text-link" />
-
-			{#if decisions.length}
-				<details class="group">
-					<summary
-						class="flex cursor-pointer list-none items-center gap-1 rounded-sm hover:text-ink [&::-webkit-details-marker]:hidden"
-						title={t('saved.details')}
-					>
-						{status}<Icon name="aufklappen" size={14} class="group-open:rotate-180" />
-					</summary>
-					<p class="mt-1 text-label text-muted">{decisions.join(', ')}</p>
-				</details>
-			{:else}{status}{/if}
-		</div>
+		<span class="flex min-w-0 items-center gap-2 text-ink-2">
+			<Icon name="badge" size={18} class="text-link" />
+			{status}
+		</span>
 		<Button
 			variant="link"
 			size="sm"

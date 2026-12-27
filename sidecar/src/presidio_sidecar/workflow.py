@@ -39,10 +39,11 @@ from .document_workflow import (
     pdf_page_geometry,
     plan_placements,
 )
-from .drafts import DraftError, DraftUnavailableError, EntryView
+from .drafts import CopiedPlace, CopiedText, DraftError, DraftUnavailableError, EntryView
 from .entries import (
     DecisionState,
     Entry,
+    EntryError,
     EntryFile,
     EntryNotFoundError,
     FileReview,
@@ -1451,11 +1452,58 @@ def text_commit(services: PhaseOneServices, request: Any) -> dict[str, Any]:
         # history entry may claim it was "copied".
         store.delete(entry.id)
         raise
+    applied = apply_result(request.masking, result)
+    _keep_copy(services, entry.id, request.text, applied)
     return {
         "entry": entry,
-        "result": apply_result(request.masking, result),
+        "result": applied,
         "committed_mappings": committed,
     }
+
+
+def _keep_copy(
+    services: PhaseOneServices, entry_id: str, original: str, applied: dict[str, Any]
+) -> None:
+    """Keep the text and its masked version for the entry, encrypted like a draft.
+
+    Copying works without it: the mappings are written, only the entry has no text to show.
+    """
+
+    try:
+        key = services.entries().ensure_draft_key(entry_id, services.drafts().create_key)
+        services.drafts().open(entry_id, key).write_copy(
+            CopiedText(
+                original=original,
+                text=applied["text"],
+                applied_findings=tuple(
+                    CopiedPlace(**{name: place[name] for name in CopiedPlace.model_fields})
+                    for place in applied["applied_findings"]
+                ),
+                label=applied["labels"]["label"],
+                masked_without_decision=applied["labels"]["masked_without_decision"],
+            )
+        )
+    except (DraftError, EntryError, OSError) as error:
+        services.diagnostics.record(
+            "text_copy",
+            "Der kopierte Text liess sich nicht im Verlauf ablegen.",
+            severity="warning",
+            error_type=type(error).__name__,
+        )
+
+
+def copied_text(services: PhaseOneServices, entry_id: str) -> CopiedText | None:
+    """The text of an entry; ``None`` if it has none, like entries of earlier versions."""
+
+    store = services.entries()
+    store.get(entry_id)
+    key = store.draft_key(entry_id)
+    if key is None:
+        return None
+    try:
+        return services.drafts().open(entry_id, key).read_copy()
+    except DraftUnavailableError:
+        return None
 
 
 def audit_decisions(
@@ -1546,6 +1594,7 @@ __all__ = [
     "apply_job",
     "apply_result",
     "audit_decisions",
+    "copied_text",
     "default_masking",
     "dry_run",
     "get_view",

@@ -12,6 +12,7 @@
 		"Entry": { "$ref": "#/$defs/Entry" },
 		"SubmitFilesResponse": { "$ref": "#/$defs/SubmitFilesResponse" },
 		"EntryView": { "$ref": "#/$defs/EntryView" },
+		"CopiedText": { "$ref": "#/$defs/CopiedText" },
 		"RetryFileResponse": { "$ref": "#/$defs/RetryFileResponse" },
 		"RedetectStatusResponse": { "$ref": "#/$defs/RedetectStatusResponse" },
 		"RedetectRequest": { "$ref": "#/$defs/RedetectRequest" },
@@ -63,6 +64,7 @@
 		"ApplyRequest",
 		"ApplyResponse",
 		"CatalogResponse",
+		"CopiedText",
 		"CreateEntryRequest",
 		"Entry",
 		"EntryListResponse",
@@ -270,6 +272,49 @@
 			"required": ["count", "updated_at"],
 			"type": "object",
 			"title": "ConfiguredNames"
+		},
+		"CopiedPlace": {
+			"additionalProperties": false,
+			"description": "A replaced place of a copied text; offsets count UTF-16 code units.",
+			"properties": {
+				"finding_id": { "type": "string" },
+				"entity_type": { "type": "string" },
+				"mode": { "type": "string" },
+				"original_start": { "minimum": 0, "type": "integer" },
+				"original_end": { "minimum": 0, "type": "integer" },
+				"output_start": { "minimum": 0, "type": "integer" },
+				"output_end": { "minimum": 0, "type": "integer" }
+			},
+			"required": [
+				"finding_id",
+				"entity_type",
+				"mode",
+				"original_start",
+				"original_end",
+				"output_start",
+				"output_end"
+			],
+			"type": "object",
+			"title": "CopiedPlace"
+		},
+		"CopiedText": {
+			"additionalProperties": false,
+			"description": "What a text entry shows: the text, what was copied, and what was replaced.",
+			"properties": {
+				"schema_version": { "const": 1, "default": 1, "type": "integer" },
+				"original": { "type": "string" },
+				"text": { "type": "string" },
+				"applied_findings": {
+					"default": [],
+					"items": { "$ref": "#/$defs/CopiedPlace" },
+					"type": "array"
+				},
+				"label": { "enum": ["reversible", "irreversible", "anonymous"], "type": "string" },
+				"masked_without_decision": { "default": 0, "minimum": 0, "type": "integer" }
+			},
+			"required": ["original", "text", "label"],
+			"type": "object",
+			"title": "CopiedText"
 		},
 		"CreateEntryRequest": {
 			"additionalProperties": false,

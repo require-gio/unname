@@ -2,6 +2,7 @@ import { request, requestBlob } from './client.js';
 import type {
 	ApplyRequest,
 	ApplyResponse,
+	CopiedText,
 	CreateEntryRequest,
 	Entry,
 	EntryView,
@@ -92,6 +93,14 @@ export function fetchEntryView(
 	id: string
 ): Promise<EntryView | null> {
 	return request<EntryView | null>(connection, `${path(id)}/view`);
+}
+
+/** Original and masked version of a copied text; `null` if the entry has none. */
+export function fetchCopiedText(
+	connection: SidecarConnection,
+	id: string
+): Promise<CopiedText | null> {
+	return request<CopiedText | null>(connection, `${path(id)}/text`);
 }
 
 export function updateEntryView(

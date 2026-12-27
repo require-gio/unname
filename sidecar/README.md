@@ -56,6 +56,7 @@ The UI does not talk about profiles, protection levels and modes but about a
 | `GET` / `PUT /settings` | settings with a schema version; `PUT` takes over only the named sections (`settings_store.py`) |
 | `GET` / `POST` / `DELETE /entries` | read the history · create an entry · clear the history (`?confirm=true`) |
 | `GET` / `PATCH` / `DELETE /entries/{id}` | read an entry · rename, masking, state · delete (entry, key, drafts and memory in one path) |
+| `GET /entries/{id}/text` | the original and masked version of a copied text with the replaced places, or `null` if the entry has none |
 | `GET /storage` | space used by drafts per entry and in total |
 | `GET` / `PUT /entries/{id}/view` | the per-entry view state (active file, view, page, anchor) |
 | `POST /entries/{id}/files` | several files as multipart `file`, one job per file, extraction in the worker; rejections per file. The shell reads the bytes — the sidecar accepts no paths. The original is stored encrypted before the sidecar answers `202` |
@@ -70,7 +71,7 @@ The UI does not talk about profiles, protection levels and modes but about a
 | `GET /jobs/{id}/layout`, `/layout/paged`, `/layout/document`, `/layout/sheets/{sheet}` | the layout map (word boxes, anchors, cells) per format |
 | `GET /jobs/{id}/pages/{page}` · `…/pages/{page}/result` | page images and the control image of the result |
 | `POST /text/mask` | detect and mask text without saving anything |
-| `POST /text/commit` | "Copy": write the mappings, a history entry "Text · copied", a content-free audit (hash of the copied text) |
+| `POST /text/commit` | "Copy": write the mappings, a history entry "Text · copied", a content-free audit (hash of the copied text), and keep the original and the masked text encrypted with the entry |
 | `POST /entries/{id}/save` | "Save all n files": recompute the final state per file (open questions always masked), export into a private staging folder (PDFs with a render check), then commit the mappings and audit each file. Irreversible masking needs `confirm_irreversible` once per entry. Files without a spot get no copy (`unchanged`) |
 | `POST /entries/{id}/outputs` | the shell reports the published paths; only now does the entry count as `saved` |
 | `GET /entries/{id}/report` | facts for the review report: spec, counts per file and in total, origin of decisions, check data — never content |

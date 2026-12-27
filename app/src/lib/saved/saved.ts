@@ -1,4 +1,4 @@
-import type { Translator } from '#lib/i18n/translate.js';
+import type { Locale, Translator } from '#lib/i18n/translate.js';
 import type {
 	Entry,
 	EntryFile,
@@ -149,7 +149,10 @@ export interface SavedLine {
 	number: number;
 	/** Name of the protected copy, otherwise the original name. */
 	name: string;
-	meta: string;
+	/** How the copy differs from the original file. */
+	notices: string[];
+	/** Who decided about the masked places. */
+	decisions: string[];
 	pages: number | null;
 	canAccess: boolean;
 	masked: number;
@@ -184,7 +187,8 @@ export function savedLines(
 			name,
 			pages: /\.(pdf|docx|xlsx)$/i.test(name) && pages ? pages : null,
 			masked: output.masked ?? 0,
-			meta: unchanged ? t('saved.unchanged') : outputNotices(output, t).join(', '),
+			notices: unchanged ? [] : outputNotices(output, t),
+			decisions: decisions(output, t),
 			canAccess:
 				!unchanged &&
 				!!(saving.folder && path && output.name && output.sha256 && output.size_bytes != null),
@@ -241,22 +245,36 @@ export function partlySaved(
 	return { n, total: n + missing };
 }
 
-/**
- * Omit zero counts except for the total number of masked places.
- */
-export function summary(source: Source, t: Translator): string[] {
-	const outputs = asSaving(source).files.map((file) => file.output);
-	const sum = (field: 'masked' | 'decided_by_user' | 'decided_by_ai' | 'masked_without_decision') =>
-		outputs.reduce((total, output) => total + (output[field] ?? 0), 0);
-	const parts = [t('masking.places', { n: sum('masked') })];
-	if (sum('decided_by_user') > 0) {
-		parts.push(t('saved.byYou', { n: sum('decided_by_user') }));
-	}
-	if (sum('decided_by_ai') > 0) parts.push(t('saved.byAi', { n: sum('decided_by_ai') }));
-	if (sum('masked_without_decision') > 0) {
-		parts.push(t('saved.inDoubt', { n: sum('masked_without_decision') }));
+/** Decisions about one file by origin; zero counts are left out. */
+function decisions(output: FileOutput, t: Translator): string[] {
+	const parts: string[] = [];
+	if (output.decided_by_user) parts.push(t('saved.byYou', { n: output.decided_by_user }));
+	if (output.decided_by_ai) parts.push(t('saved.byAi', { n: output.decided_by_ai }));
+	if (output.masked_without_decision) {
+		parts.push(t('saved.inDoubt', { n: output.masked_without_decision }));
 	}
 	return parts;
+}
+
+export interface Fact {
+	label: string;
+	values: string[];
+}
+
+/**
+ * What the details of a saved file show; a fact without a value is left out. A file that
+ * needed no copy has none: its row already says so.
+ */
+export function lineFacts(line: SavedLine, t: Translator): Fact[] {
+	if (line.unchanged) return [];
+	const extent = /\.xlsx$/i.test(line.name) ? 'saved.sheets' : 'saved.pages';
+	const facts: Fact[] = [
+		{ label: t('saved.fact.extent'), values: line.pages ? [t(extent, { n: line.pages })] : [] },
+		{ label: t('saved.fact.masked'), values: [t('saved.places', { n: line.masked })] },
+		{ label: t('saved.fact.decisions'), values: line.decisions },
+		{ label: t('saved.fact.notices'), values: line.notices }
+	];
+	return facts.filter((fact) => fact.values.length > 0);
 }
 
 function labelsBy(saving: Saving): SidecarLabel[] {
@@ -264,6 +282,8 @@ function labelsBy(saving: Saving): SidecarLabel[] {
 		file.output.status === 'saved' && file.output.label ? [file.output.label] : []
 	);
 }
+
+export type ReturnPath = 'restore' | 'irreversible' | 'level3';
 
 /**
  * Determines which card appears in the list: use restore only when something can be
@@ -274,12 +294,38 @@ function labelsBy(saving: Saving): SidecarLabel[] {
  * Export history counts every save: if an earlier save was reversible, its mappings stay in the
  * table and restore can continue.
  */
-export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' {
+export function returnPath(entry: Entry): ReturnPath {
 	if (canRestore(entry)) return 'restore';
 	const labels = labelsBy(lastSaving(entry));
 	return labels.length > 0 && labels.every((label) => label === 'anonymous')
 		? 'level3'
 		: 'irreversible';
+}
+
+/**
+ * The label that the view already states for the whole save: in the card below the files,
+ * or through the method in the footer. A file repeats its label only if it differs.
+ */
+export function statedLabel(way: ReturnPath, masking: MaskingSpec): Label {
+	if (way === 'level3') return 'anonymous';
+	return way === 'irreversible' ? 'irreversible' : labelFrom(masking.method);
+}
+
+/** Time of a save or a copy; `day` is null for today. */
+export function savedMoment(
+	time: string | null | undefined,
+	language: Locale
+): { day: string | null; time: string } | null {
+	const date = new Date(time ?? NaN);
+	if (!Number.isFinite(date.valueOf())) return null;
+	const locale = language === 'de' ? 'de-AT' : 'en-GB';
+	const today = date.toDateString() === new Date().toDateString();
+	return {
+		day: today
+			? null
+			: date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
+		time: date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+	};
 }
 
 /**

@@ -324,12 +324,115 @@ test('a text entry triggers restore (E10)', async ({ context, page }) => {
 	const text = entry({ id: 't-1', title: 'E-Mail-Entwurf', kind: 'text', status: 'copied' });
 	await harness(context, {
 		entries: () => [text],
-		sidecar: (method, path) => (path === '/entries/t-1' && method === 'GET' ? text : undefined)
+		sidecar(method, path) {
+			if (method !== 'GET') return undefined;
+			if (path === '/entries/t-1') return text;
+			if (path === '/entries/t-1/text') return null;
+		}
 	});
 	await open(page, '/entry/t-1');
-	await page.getByRole('link', { name: 'Antwort zurückübersetzen' }).click();
+	// Entries of earlier versions have no text, but their codes are in the table.
+	await expect(page.getByText('Zu diesem Eintrag ist kein Text gespeichert.')).toBeVisible();
+	await page.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' }).click();
+	await page.getByRole('textbox', { name: 'Antwort der KI' }).fill('Hallo <<PERSON_51c2e8d4>>');
+	await page.getByRole('button', { name: 'Namen wiederherstellen' }).click();
 	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/t-1/restore`);
 	await expect(page.getByRole('navigation', { name: 'Navigation' })).toContainText(
 		'E-Mail-Entwurf'
 	);
+});
+
+/** A copied text as `GET /entries/{id}/text` returns it: one place replaced. */
+function copiedText(replacement: string, mode: string, label: string) {
+	const [before, value, after] = ['Sehr geehrte Frau ', 'Hofer', ',\n\nvielen Dank.'];
+	return {
+		schema_version: 1,
+		original: before + value + after,
+		text: before + replacement + after,
+		applied_findings: [
+			{
+				finding_id: 'f-1',
+				entity_type: 'PERSON',
+				mode,
+				original_start: before.length,
+				original_end: before.length + value.length,
+				output_start: before.length,
+				output_end: before.length + replacement.length
+			}
+		],
+		label,
+		masked_without_decision: 1
+	};
+}
+
+test('a copied text shows the masked version, the original and the way back', async ({
+	context,
+	page
+}) => {
+	await page.clock.setFixedTime(new Date('2026-12-24T10:10:00.000Z'));
+	const text = entry({
+		id: 't-1',
+		title: 'E-Mail-Entwurf',
+		kind: 'text',
+		status: 'copied',
+		created_at: '2026-12-24T09:37:00.000Z'
+	});
+	const code = '<<PERSON_51c2e8d4>>';
+	const { capture } = await harness(context, {
+		entries: () => [text],
+		sidecar(method, path) {
+			if (method !== 'GET') return undefined;
+			if (path === '/entries/t-1') return text;
+			if (path === '/entries/t-1/text') {
+				return copiedText(code, 'token_deterministic', 'reversible');
+			}
+		}
+	});
+	await open(page, '/entry/t-1');
+	const view = page.getByRole('region', { name: 'Maskierung abgeschlossen' });
+	await expect(view.getByText('E-Mail-Entwurf heute um 10:37 kopiert')).toBeVisible();
+	await expect(view.getByText('Eine Stelle im Zweifel maskiert')).toBeVisible();
+	const masked = view.getByRole('region', { name: 'Maskiert' });
+	await expect(masked).toContainText(`Sehr geehrte Frau ${code}`);
+	await expect(view).not.toContainText('Hofer');
+	await page.mouse.move(1, 1);
+	await board(page, '4-copied');
+
+	await view.getByRole('radio', { name: 'Original' }).click();
+	await expect(view.getByRole('region', { name: 'Original' })).toContainText(
+		'Sehr geehrte Frau Hofer'
+	);
+	await expect(view).not.toContainText(code);
+	// Even next to the original only the masked version goes to the clipboard.
+	await view.getByRole('button', { name: 'Maskierten Text kopieren' }).click();
+	await expect(page.getByText('Der maskierte Text ist in der Zwischenablage.')).toBeVisible();
+	expect(lastCopy(capture)).toEqual({
+		text: `Sehr geehrte Frau ${code},\n\nvielen Dank.`,
+		kind: 'masked'
+	});
+
+	await view.getByRole('tab', { name: 'KI-Antwort zurückübersetzen' }).click();
+	await expect(view.getByText(/aus dem maskierten Text/)).toBeVisible();
+	await expect(view.getByRole('heading', { name: 'Dauerhaft maskiert' })).toHaveCount(0);
+});
+
+test('a permanently masked text says why there is no way back', async ({ context, page }) => {
+	const masking = { ...JOB, method: 'irreversible', style: 'placeholder' };
+	const text = entry({ id: 't-1', title: 'Text', kind: 'text', status: 'copied', masking });
+	await harness(context, {
+		entries: () => [text],
+		sidecar(method, path) {
+			if (method !== 'GET') return undefined;
+			if (path === '/entries/t-1') return text;
+			if (path === '/entries/t-1/text') {
+				return copiedText('[Name]', 'placeholder', 'irreversible');
+			}
+		}
+	});
+	await open(page, '/entry/t-1');
+	await expect(page.getByRole('region', { name: 'Maskiert', exact: true })).toContainText(
+		'Sehr geehrte Frau [Name]'
+	);
+	await expect(page.getByRole('heading', { name: 'Dauerhaft maskiert' })).toBeVisible();
+	await expect(page.getByRole('tab')).toHaveCount(0);
 });

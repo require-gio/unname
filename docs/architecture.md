@@ -76,6 +76,7 @@ retains. Exported copies are ordinary documents that users can open and share.
 |---|---|---|
 | History (entries, decisions, titles, short references) | `entries.enc` in the app state folder | encrypted; content-free |
 | Drafts: original, extraction and detection per file | `drafts.noindex/<entry>/<file>/` in the app data folder | AES-256-GCM in 1 MiB blocks, one key per entry, wrapped with a master key; excluded from Spotlight and backup |
+| Copied texts: original and masked version | `drafts.noindex/<entry>/copy.enc` | same as drafts |
 | Translation table and secret | vault in the sidecar state | encrypted SQLite; the secret has `0600` permissions; exported only as a password-protected backup (scrypt + AES-GCM) |
 | Name lists, custom terms and patterns | registry in the sidecar state | encrypted |
 | Settings | settings store | no personal data |
@@ -121,6 +122,9 @@ detection are stored when they finish. The disk is the truth, memory is a cache:
 - Artifacts are written atomically (temporary file, fsync, rename); the manifest
   comes last and is the commit point. Files without a readable artifact get the
   state `unavailable`, and the way out is "Choose original".
+- A copied text has no files. Its entry keeps one artifact with the original, the masked
+  version and the replaced places. It is written after the mappings are committed, and a
+  failure is only noted in the diagnostics: the masked text still reaches the clipboard.
 - **Deleting** has one path for "Delete entry", "Clear history" and retention:
   tombstone, then the entry and its key leave `entries.enc` in one atomic write
   (crypto-shredding), then jobs, memory and files are freed. The sidecar sweeps
