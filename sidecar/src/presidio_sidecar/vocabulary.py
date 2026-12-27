@@ -36,6 +36,12 @@ from presidio_analyzer import EntityRecognizer, RecognizerResult
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .busy_files import retry_while_busy
+from .detection.models import (
+    CUSTOM_PATTERN_DETECTOR,
+    CUSTOM_TERM_DETECTOR,
+    NAME_LIST_ORGANIZATION_DETECTOR,
+    NAME_LIST_PERSON_DETECTOR,
+)
 from .registry import (
     DEFAULT_MIN_LENGTH,
     NormalizedDenyListRecognizer,
@@ -287,7 +293,7 @@ class CustomPatternRecognizer(EntityRecognizer):
         self._compiled = regex.compile(pattern.regex)
         super().__init__(
             supported_entities=[pattern.entity_type],
-            name="CustomPatternRecognizer",
+            name=CUSTOM_PATTERN_DETECTOR,
             supported_language="de",
         )
 
@@ -337,7 +343,7 @@ def term_recognizers(terms: Iterable[Term]) -> tuple[EntityRecognizer, ...]:
         NormalizedDenyListRecognizer(
             supported_entity=entity,  # type: ignore[arg-type]
             deny_list=values,
-            name="CustomTermRecognizer",
+            name=CUSTOM_TERM_DETECTOR,
         )
         for entity, values in sorted(by_type.items())
     )
@@ -352,7 +358,7 @@ def list_recognizers(lists: Iterable[NameList]) -> tuple[EntityRecognizer, ...]:
     if persons:
         recognizers.append(
             NormalizedDenyListRecognizer(
-                supported_entity="PERSON", deny_list=persons, name="NameListPersonRecognizer"
+                supported_entity="PERSON", deny_list=persons, name=NAME_LIST_PERSON_DETECTOR
             )
         )
     if organizations:
@@ -360,7 +366,7 @@ def list_recognizers(lists: Iterable[NameList]) -> tuple[EntityRecognizer, ...]:
             NormalizedDenyListRecognizer(
                 supported_entity="ORGANIZATION",
                 deny_list=organizations,
-                name="NameListOrganizationRecognizer",
+                name=NAME_LIST_ORGANIZATION_DETECTOR,
             )
         )
     return tuple(recognizers)

@@ -25,6 +25,7 @@ from .detection import (
     SpanReplacement,
     replace_back_to_front,
 )
+from .detection.models import ALWAYS_MASKED_DETECTORS
 from .detection.pipeline import (
     DUPLICATE_DETECTORS,
     DUPLICATE_REST_DETECTOR,
@@ -894,8 +895,11 @@ class TextProcessor:
             # would otherwise leave the type in clear text. An explicit review
             # instruction overrides the default – otherwise the UI would silently
             # drop the marking.
-            if not entry.manual and not _should_handle(
-                entity_type, request.protection_level, request.overrides
+            # The same goes for the user's own terms, patterns and name lists.
+            if (
+                not entry.manual
+                and finding.detector not in ALWAYS_MASKED_DETECTORS
+                and not _should_handle(entity_type, request.protection_level, request.overrides)
             ):
                 if finding.detector in DUPLICATE_DETECTORS:
                     repeated.append((finding_id_value, entry))

@@ -23,6 +23,22 @@ class FindingSource(StrEnum):
     MANUAL = "manual"
 
 
+#: Recognizers for what the user entered under "Names & terms".
+CUSTOM_TERM_DETECTOR = "CustomTermRecognizer"
+CUSTOM_PATTERN_DETECTOR = "CustomPatternRecognizer"
+NAME_LIST_PERSON_DETECTOR = "NameListPersonRecognizer"
+NAME_LIST_ORGANIZATION_DETECTOR = "NameListOrganizationRecognizer"
+#: The user asked for these places to be masked always, whatever the categories say.
+ALWAYS_MASKED_DETECTORS = frozenset(
+    {
+        CUSTOM_TERM_DETECTOR,
+        CUSTOM_PATTERN_DETECTOR,
+        NAME_LIST_PERSON_DETECTOR,
+        NAME_LIST_ORGANIZATION_DETECTOR,
+    }
+)
+
+
 @dataclass(frozen=True, slots=True)
 class Finding:
     """A finding with Python offsets ``[start, end)`` in the original text."""
