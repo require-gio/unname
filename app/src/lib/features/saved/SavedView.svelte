@@ -137,7 +137,7 @@
 
 	async function selectFile(): Promise<void> {
 		try {
-			const file = await selectFiles(false, t('restore.file.dialog'));
+			const file = await selectFiles(false, t('restore.file.dialog'), t('dropzone.dialog.filter'));
 			if (file) restoreFile(file);
 		} catch {
 			toast.error(t('restore.file.error.otherwise'));

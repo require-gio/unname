@@ -765,9 +765,9 @@ class EntryViewModel {
 	/* -- entry ----------------------------------------------------------- */
 
 	/** "+" – submit additional files via the shell into the same entry. */
-	async addFiles(title: string): Promise<SubmitResult | null> {
+	async addFiles(title: string, filter: string): Promise<SubmitResult | null> {
 		if (!this.id || !sidecarGate.mayUpload) return null;
-		const selection = await selectFiles(false, title);
+		const selection = await selectFiles(false, title, filter);
 		if (!selection) return null;
 		return this.submit(selection);
 	}

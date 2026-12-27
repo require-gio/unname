@@ -93,8 +93,9 @@ async fn pick_inputs(
     app: tauri::AppHandle,
     folder: bool,
     title: String,
+    filter: Option<String>,
 ) -> Result<Option<SelectionInfo>, String> {
-    let Some(chosen) = inputs::pick(&app, folder, title).await? else {
+    let Some(chosen) = inputs::pick(&app, folder, title, filter).await? else {
         return Ok(None);
     };
     let handle = app.clone();

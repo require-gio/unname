@@ -1028,6 +1028,7 @@ export const de = {
 	'dropzone.dialog.files': 'Dateien zum Schützen auswählen',
 	'dropzone.dialog.folder': 'Ordner zum Schützen auswählen',
 	'dropzone.accept': 'Dateien werden übernommen …',
+	'dropzone.dialog.filter': 'Lesbare Dateien',
 	'dropzone.queued': {
 		one: 'Vorgemerkt – die Datei startet, sobald die Erkennung bereit ist …',
 		other: '{n} Dateien vorgemerkt – sie starten, sobald die Erkennung bereit ist …'

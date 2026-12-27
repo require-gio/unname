@@ -974,6 +974,7 @@ export const en: Record<MessageKey, Message> = {
 	'dropzone.dialog.files': 'Choose files to protect',
 	'dropzone.dialog.folder': 'Choose a folder to protect',
 	'dropzone.accept': 'Taking over files …',
+	'dropzone.dialog.filter': 'Readable files',
 	'dropzone.queued': {
 		one: 'Queued – the file starts as soon as detection is ready …',
 		other: '{n} files queued – they start as soon as detection is ready …'

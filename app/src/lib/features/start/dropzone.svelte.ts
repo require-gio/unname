@@ -59,7 +59,8 @@ export class Dropzone {
 		try {
 			selection = await selectFiles(
 				folder,
-				t(folder ? 'dropzone.dialog.folder' : 'dropzone.dialog.files')
+				t(folder ? 'dropzone.dialog.folder' : 'dropzone.dialog.files'),
+				t('dropzone.dialog.filter')
 			);
 		} catch {
 			this.message = { text: t('dropzone.error'), rejected: [] };

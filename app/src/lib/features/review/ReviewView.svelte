@@ -1196,7 +1196,9 @@
 		if (adds) return;
 		adds = true;
 		try {
-			reportSubmit(await entryView.addFiles(t('dropzone.dialog.files')));
+			reportSubmit(
+				await entryView.addFiles(t('dropzone.dialog.files'), t('dropzone.dialog.filter'))
+			);
 		} catch {
 			toast.error(t('dropzone.error'));
 		} finally {

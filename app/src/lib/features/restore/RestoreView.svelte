@@ -225,7 +225,7 @@
 	async function selectFile(): Promise<void> {
 		if (fileRunning || !sidecarGate.mayUpload) return;
 		try {
-			const fresh = await selectFiles(false, t('restore.file.dialog'));
+			const fresh = await selectFiles(false, t('restore.file.dialog'), t('dropzone.dialog.filter'));
 			if (fresh) await acceptFile(fresh);
 		} catch {
 			fileError = t('restore.file.error.otherwise');

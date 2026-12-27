@@ -31,9 +31,13 @@ export interface SubmitResult {
 	rejected: RejectedFile[];
 }
 
-/** System dialog for files or a folder. `null` means cancelled. */
-export function selectFiles(folder: boolean, title: string): Promise<Selection | null> {
-	return invoke<Selection | null>('pick_inputs', { folder: folder, title: title });
+/** System dialog for files or a folder; `filter` names the formats. `null` means cancelled. */
+export function selectFiles(
+	folder: boolean,
+	title: string,
+	filter: string
+): Promise<Selection | null> {
+	return invoke<Selection | null>('pick_inputs', { folder, title, filter });
 }
 
 export async function submitSelection(entryId: string, selection: string): Promise<SubmitResult> {
