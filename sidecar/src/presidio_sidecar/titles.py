@@ -36,7 +36,16 @@ _DOCUMENT_TYPES: Final[tuple[tuple[tuple[str, ...], str, str], ...]] = (
     (("gutschrift", "credit note"), "Gutschrift", "Credit note"),
     (("mahnung", "reminder"), "Mahnung", "Reminder"),
     (("rechnung", "invoice"), "Rechnung", "Invoice"),
-    (("kontoauszug", "bank statement"), "Kontoauszug", "Bank statement"),
+    (
+        ("kreditkartenabrechnung", "credit card statement", "card statement"),
+        "Kreditkartenabrechnung",
+        "Credit card statement",
+    ),
+    (
+        ("kontoauszug", "bank statement", "account statement", "statement of account"),
+        "Kontoauszug",
+        "Bank statement",
+    ),
     (
         ("gehaltsabrechnung", "lohnabrechnung", "verdienstabrechnung", "payslip"),
         "Gehaltsabrechnung",

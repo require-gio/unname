@@ -732,7 +732,7 @@ def sync_entry(services: PhaseOneServices, entry_id: str) -> Entry:
         )
         title = current.title
         if not current.title_custom and files and all(_is_settled(item) for item in files):
-            title = _final_title(files, records)
+            title = _final_title(files, records, services.settings_store().get().general.language)
         return current.model_copy(
             update={
                 "files": files,
@@ -802,7 +802,7 @@ def _entry_status(current: Entry, files: tuple[EntryFile, ...]) -> Any:
     return "review"
 
 
-def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord]) -> str:
+def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord], language: str) -> str:
     sources: list[TitleSource] = []
     exclude: set[str] = set()
     for item in files:
@@ -817,7 +817,7 @@ def _final_title(files: tuple[EntryFile, ...], records: dict[str, JobRecord]) ->
                         for finding in (*record.result.confirmed, *record.result.suspicious)
                     )
         sources.append(TitleSource(item.name, text=text, ocr_used=item.ocr_used))
-    return documents_title(sources, exclude_values=exclude)
+    return documents_title(sources, exclude_values=exclude, language=language)
 
 
 def progress(services: PhaseOneServices, entry_id: str) -> dict[str, Any]:

@@ -232,6 +232,13 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
         == "Rechnung + ein weiteres Dokument"
     )
     assert documents_title([TitleSource("a.pdf"), TitleSource("b.pdf")]) == "2 Dokumente"
+    assert documents_title([TitleSource("a.pdf", text="Checking Account Statement")]) == (
+        "Kontoauszug"
+    )
+    assert (
+        documents_title([TitleSource("Credit Card Statement.pdf", text="Invoice")], language="en")
+        == "Credit card statement"
+    )
     # A detected company name is not a document type.
     assert (
         documents_title(
