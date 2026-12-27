@@ -23,7 +23,6 @@ import os
 import re
 import tempfile
 import unicodedata
-import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
@@ -2394,7 +2393,6 @@ def export_xlsx(
     grouped = _group_xlsx_replacements(cell_replacements)
     grouped_sheets = _group_xlsx_sheet_replacements(sheet_replacements)
     with _temporary_file(destination_path) as temporary:
-        _validate_supported_xlsx_archive(source_path)
         write = partial(
             _write_xlsx, source_path, temporary, grouped, grouped_sheets, reviewed or ReviewedText()
         )
@@ -3339,23 +3337,6 @@ def _sanitize_xlsx_workbook(workbook: object) -> None:
                 part.font = None
                 part.size = None
                 part.color = None
-
-
-def _validate_supported_xlsx_archive(source: Path) -> None:
-    try:
-        with zipfile.ZipFile(source) as archive:
-            if any(
-                member.filename.casefold().startswith(("xl/charts/", "xl/media/"))
-                for member in archive.infolist()
-            ):
-                raise ExportValidationError(
-                    "XLSX-Diagramme und eingebettete Bilder werden aus "
-                    "Sicherheitsgruenden nicht unterstuetzt."
-                )
-    except ExportValidationError:
-        raise
-    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
-        raise ExportValidationError("Die XLSX-Datei ist ungueltig oder beschaedigt.") from error
 
 
 def _safe_xlsx_sheet_title(value: str, sheet_index: int) -> str:

@@ -21,6 +21,7 @@ from random import Random
 from typing import Final
 
 import phonenumbers
+from faker import Faker
 from faker.providers.address.de_AT import Provider as AustrianPlaces
 from faker.providers.address.de_DE import Provider as GermanPlaces
 
@@ -315,6 +316,29 @@ def surrogate_locale(entity_type: str, value: str, language: str) -> str:
     return default
 
 
+def invented_address(value: str, locale: str, fake: Faker) -> str:
+    """An address of the same extent: a table has the street, postcode and town in cells.
+
+    With a full address in each of them, the columns would no longer make sense.
+    """
+
+    value = " ".join(value.split())
+    if _POSTAL_CODE.fullmatch(value) and locale != US_LOCALE:
+        # The country makes the code distinctive: a bare "90404" could also be an amount.
+        return f"{'A' if locale == AT_LOCALE else 'D'}-{fake.postcode()}"
+    if not any(character.isalpha() for character in value) or _HOUSE_NUMBER.fullmatch(value):
+        return invented_number("CUSTOMER_NUMBER", value, fake.random) or fake.building_number()
+    if not any(character.isdigit() for character in value):
+        return fake.street_name() if _STREET_NAME.search(value) else fake.city()
+    if "," not in value and not _POSTAL_CODE.search(value):
+        return fake.street_address().replace("\n", ", ")
+    return fake.address().replace("\n", ", ")
+
+
+_HOUSE_NUMBER = re.compile(r"\d{1,4}\s?[a-z]?", re.IGNORECASE)
+_STREET_NAME = re.compile(
+    r"(?:stra(?:ß|ss)e|str\.?|gasse|weg|platz|allee|ufer|ring|damm)$", re.IGNORECASE
+)
 #: "1040 Wien" or "80331 München", and the code alone.
 _POSTAL_CODE = re.compile(
     r"(?<![\w-])(?:(?:A|D|AT|DE)-)?(?P<code>\d{4,5})(?:\s+[A-ZÄÖÜ][a-zäöüß]|\s*$)"

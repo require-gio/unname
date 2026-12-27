@@ -160,6 +160,21 @@ def test_tabulator_does_not_connect_table_cells() -> None:
     assert [finding.text for finding in findings] == ["Gebrüder Wachtelhuber"]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Es gilt der Firmensitz Wien.", ("LOCATION", "Wien")),
+        ("Als Gerichtsstand Hannover vereinbart.", ("LOCATION", "Hannover")),
+        # Neither a town that follows a person nor an unknown word after a place.
+        ("Es schreibt Sachbearbeiterin Wien.", ("PERSON", "Sachbearbeiterin Wien")),
+        ("Es gilt der Firmensitz Wachtelhuber.", ("PERSON", "Firmensitz Wachtelhuber")),
+    ],
+)
+def test_a_town_after_a_kind_of_place_is_no_name(text: str, expected: tuple[str, str]) -> None:
+    (finding,) = find_name_suspicions(text)
+    assert (finding.entity_type, finding.text) == expected
+
+
 def test_pipeline_separates_confirmed_and_suspicious_categories() -> None:
     text = "Gebrüder Wachtelhuber"
 

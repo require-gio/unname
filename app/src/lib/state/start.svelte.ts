@@ -17,10 +17,11 @@ class Start {
 	kind = $state<'documents' | 'text'>('documents');
 	text = $state('');
 	/**
-	 * The entry “Text · kopiert” from the last copy operation. Only after this
-	 * the codes appear in the table, and “Answer restore” navigates there.
+	 * The last text whose codes were written to the table, and its entry
+	 * “Text · copied”. The same text with the same masking is not written
+	 * twice. Whoever empties or replaces the table resets this.
 	 */
-	copied = $state<string | null>(null);
+	committed = $state<{ entryId: string; text: string; job: string } | null>(null);
 	readonly masking = new Masking();
 	presetLoaded = $state(false);
 	/**

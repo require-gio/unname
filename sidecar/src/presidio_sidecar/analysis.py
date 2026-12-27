@@ -21,6 +21,7 @@ from .detection import (
 from .detection.columns import with_column_findings
 from .detection.language import segment_languages
 from .detection.models import LanguageSegment
+from .detection.tables import HEADING_FIELDS, Tables
 from .detection.word_classes import TermCheck
 from .deterministic_recognizers import create_deterministic_recognizers
 from .diagnostics import DiagnosticsRecorder
@@ -94,7 +95,8 @@ class PlainTextAnalyzer:
         )
 
         progress("rules")
-        rule_findings = _run_rules(text, self.deterministic_recognizers, layout)
+        tables = Tables(text, layout, HEADING_FIELDS)
+        rule_findings = _run_rules(text, self.deterministic_recognizers, layout, tables)
 
         _report_interim(progress, (*master_findings, *rule_findings))
         with self._ner_lock:
@@ -103,6 +105,7 @@ class PlainTextAnalyzer:
                 confirmed=(*master_findings, *rule_findings),
                 progress=progress,
                 on_resolved=lambda findings: _report_interim(progress, findings),
+                split=tables.split_at_cells if tables else None,
             )
             self._record_primary_fallback_once()
         return result
@@ -163,6 +166,7 @@ class PlainTextAnalyzer:
         )
 
         progress("rules")
+        tables = Tables(text, layout, HEADING_FIELDS)
         rule_findings = _run_rules(
             text,
             (
@@ -171,6 +175,7 @@ class PlainTextAnalyzer:
                 else self.deterministic_recognizers
             ),
             layout,
+            tables,
         )
         base_findings = tuple(
             finding
@@ -210,8 +215,11 @@ class PlainTextAnalyzer:
                 ),
                 language_thresholds=language_thresholds,
                 term_check=term_check,
+                split=tables.split_at_cells if tables else None,
             )
             self._record_primary_fallback_once()
+        if tables and profile.suspect_check.enabled and "PERSON" in allowed_entities:
+            result = _with_overlooked_names(result, tables)
         return _without_default_sheet_names(text, result, layout)
 
     def warm_up(self) -> None:
@@ -270,6 +278,12 @@ class PlainTextAnalyzer:
 _DEFAULT_SHEET_NAME: Final = re.compile(
     r"(?:Sheet|Worksheet|Tabelle|Tabellenblatt|Blatt) ?\d*(?: ?\(\d+\))?", re.IGNORECASE
 )
+
+
+def _with_overlooked_names(result: DetectionResult, tables: Tables) -> DetectionResult:
+    names = tables.overlooked_names((*result.confirmed, *result.suspicious))
+    suspicious = sorted((*result.suspicious, *names), key=lambda item: (item.start, item.end))
+    return replace(result, suspicious=tuple(suspicious))
 
 
 def _without_default_sheet_names(
@@ -369,6 +383,7 @@ def _run_rules(
     text: str,
     recognizers: Iterable[EntityRecognizer],
     layout: Sequence[TextSegment],
+    tables: Tables | None = None,
 ) -> tuple[Finding, ...]:
     """Rules on the text, then on the columns of forms and tables."""
 
@@ -378,8 +393,19 @@ def _run_rules(
         for recognizer in recognizers
         if callable(column_field := getattr(recognizer, "column_field", None))
     ]
-    findings = _run_recognizers(text, recognizers, source=FindingSource.RULE)
-    return with_column_findings(text, findings, layout, fields)
+    findings = _run_recognizers(text, recognizers, source=FindingSource.RULE, tables=tables)
+    findings = with_column_findings(text, findings, layout, fields)
+    if not tables:
+        return findings
+    return (
+        *(
+            piece
+            for finding in findings
+            if not tables.joined_by_chance(finding)
+            for piece in tables.split_at_cells(finding)
+        ),
+        *tables.heading_findings(),
+    )
 
 
 def _run_recognizers(
@@ -387,6 +413,7 @@ def _run_recognizers(
     recognizers: Iterable[EntityRecognizer],
     *,
     source: FindingSource,
+    tables: Tables | None = None,
 ) -> tuple[Finding, ...]:
     findings: list[Finding] = []
     for recognizer in recognizers:
@@ -402,6 +429,8 @@ def _run_recognizers(
             candidate = _to_finding(text, recognizer, result, source)
             if candidate is not None and source is FindingSource.RULE:
                 candidate = apply_rule_context(text, candidate, context)
+                if candidate is not None and tables:
+                    candidate = tables.with_heading(candidate, context or ())
             if candidate is not None:
                 findings.append(candidate)
     return tuple(findings)

@@ -8,7 +8,7 @@
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { segmentCaption } from '#lib/ui/caption.js';
 	import type { Segment } from '#lib/ui/segments.js';
-	import { FlowIsland, ISLAND_SRCDOC } from './flow-island.js';
+	import { FlowIsland, ISLAND_SANDBOX, ISLAND_SRCDOC } from './flow-island.js';
 
 	/**
 	 * Rendered preview copy from the sidecar, using docx-preview inside an iframe island
@@ -201,27 +201,28 @@
 			<span>{t('review.column.result')}</span>
 		</div>
 	{/if}
-	<!-- Wider than the column: left-aligned so the view can scroll horizontally. -->
+	<!-- Wider than the column: left-aligned so the view can scroll horizontally.
+	     `scheme-light` as in the island: with two color schemes the frame gets a white background. -->
 	<div class={cn(sideBySide && 'grid grid-cols-2 items-start gap-4')}>
 		{#if sideBySide}
 			<!-- Left pane is view-only: no tab stop, hidden from screen readers like regular text. -->
 			<iframe
 				{@attach island('links')}
 				title={t('review.flow.original')}
-				sandbox="allow-same-origin"
+				sandbox={ISLAND_SANDBOX}
 				srcdoc={ISLAND_SRCDOC}
 				tabindex="-1"
 				aria-hidden="true"
-				class="block border-0 bg-transparent"
+				class="block border-0 bg-transparent scheme-light"
 				height="0"
 			></iframe>
 		{/if}
 		<iframe
 			{@attach island('main')}
 			title={sideBySide ? t('review.flow.result') : t('review.flow')}
-			sandbox="allow-same-origin"
+			sandbox={ISLAND_SANDBOX}
 			srcdoc={ISLAND_SRCDOC}
-			class={cn('block border-0 bg-transparent', !sideBySide && 'mx-auto')}
+			class={cn('block border-0 bg-transparent scheme-light', !sideBySide && 'mx-auto')}
 			height="0"
 		></iframe>
 	</div>

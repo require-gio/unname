@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { translate } from '#lib/i18n/translate.js';
 import type { Entry, EntryFile } from '#lib/sidecar/api.gen.js';
 import { entryNotice } from './disk-space.js';
-import { fileStatus, entryTarget, runningStill, historyMeta } from './entry-meta.js';
+import { entryRestore, fileStatus, entryTarget, runningStill, historyMeta } from './entry-meta.js';
 
 /** Vitest runs with TZ=Europe/Berlin (vite.config.ts). */
 const t = translate.bind(null, 'de');
@@ -46,6 +46,48 @@ function makeEntry(part: Partial<Entry> & Pick<Entry, 'created_at'>): Entry {
 		...part
 	};
 }
+
+describe('Translating a reply back', () => {
+	const created_at = '2026-10-23T05:00:00Z';
+	const irreversible: Entry['masking'] = {
+		...MASKING,
+		method: 'irreversible',
+		style: 'placeholder'
+	};
+
+	it('is possible for copied texts and saved documents with codes', () => {
+		const text = { created_at, kind: 'text', status: 'copied', files: [] } as const;
+		expect(entryRestore(makeEntry({ ...text, files: [] }))).toBe('restore');
+		expect(entryRestore(makeEntry({ created_at, status: 'saved' }))).toBe('restore');
+		expect(
+			entryRestore(makeEntry({ created_at, status: 'saved', files: [file('reversible')] }))
+		).toBe('restore');
+	});
+
+	it('is ruled out after an anonymisation', () => {
+		expect(
+			entryRestore(
+				makeEntry({ created_at, kind: 'text', status: 'copied', files: [], masking: irreversible })
+			)
+		).toBe('irreversible');
+		expect(
+			entryRestore(
+				makeEntry({
+					created_at,
+					status: 'saved',
+					masking: irreversible,
+					files: [file('irreversible')]
+				})
+			)
+		).toBe('irreversible');
+	});
+
+	it('is not offered before anything was saved', () => {
+		for (const status of ['processing', 'review', 'failed'] as const) {
+			expect(entryRestore(makeEntry({ created_at, status }))).toBeNull();
+		}
+	});
+});
 
 describe('Meta line', () => {
 	const basis = { created_at: '2026-10-23T05:00:00Z' };

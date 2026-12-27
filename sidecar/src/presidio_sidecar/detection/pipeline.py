@@ -15,7 +15,7 @@ import regex
 from ..catalog import CATEGORY_BY_ENTITY
 from ..languages import DEFAULT_DOCUMENT_LANGUAGE
 from ..value_matching import Repetition, is_repetition, repetition_rule
-from .models import DetectionResult, Finding, FindingSource, LanguageSegment
+from .models import ONLY_HERE_DETECTOR, DetectionResult, Finding, FindingSource, LanguageSegment
 from .ner import (
     EntityThresholds,
     NerAdapter,
@@ -112,6 +112,7 @@ class DetectionPipeline:
         business_terms_by_language: Mapping[str, Iterable[str]] | None = None,
         language_thresholds: Mapping[str, EntityThresholds] | None = None,
         term_check: TermCheck | None = None,
+        split: Callable[[Finding], Iterable[Finding]] | None = None,
     ) -> DetectionResult:
         """Runs NER, post-filtering, span resolution, and suspicion review.
 
@@ -124,6 +125,8 @@ class DetectionPipeline:
         (``sentence_starters_by_language``), and ``language_thresholds`` calibrates
         NER thresholds per language. Business terms are also selected per segment
         from ``business_terms_by_language``.
+
+        ``split`` ends what the model found at the cells of a table (``tables.py``).
         """
 
         allowed = (
@@ -207,6 +210,8 @@ class DetectionPipeline:
             ner_findings = tuple(
                 finding for finding in ner_findings if finding.entity_type in allowed
             )
+        if split is not None:
+            ner_findings = tuple(piece for finding in ner_findings for piece in split(finding))
         # Before the word classes and overlaps, so that a place in the next line can win there.
         ner_findings = tuple(
             _without_form_of_address(text, piece)
@@ -314,7 +319,7 @@ def _person_per_line(text: str, finding: Finding) -> Iterator[Finding]:
     yield finding if start == finding.start else replace(finding, start=start, text=text[start:end])
 
 
-_FORM_OF_ADDRESS: Final = regex.compile(
+FORM_OF_ADDRESS: Final = regex.compile(
     r"(?:(?:Herrn?|Frau|Familie|Mr|Mrs|Ms|Miss|Dr|Prof|Mag|Ing|Dipl)\b\.?[^\S\r\n]*(?:-[ ]?)?)+"
     r"(?=\p{Lu})"
 )
@@ -328,7 +333,7 @@ def _without_form_of_address(text: str, finding: Finding) -> Finding:
 
     if finding.entity_type != "PERSON":
         return finding
-    address = _FORM_OF_ADDRESS.match(text, finding.start, finding.end)
+    address = FORM_OF_ADDRESS.match(text, finding.start, finding.end)
     if address is None:
         return finding
     return replace(finding, start=address.end(), text=text[address.end() : finding.end])
@@ -492,7 +497,10 @@ def _expand_duplicate_suspicions(
     for seed in occupied:
         value = text[seed.start : seed.end]
         rule = repetition_rule(
-            value, seed.entity_type, rest=seed.detector == DUPLICATE_REST_DETECTOR
+            value,
+            seed.entity_type,
+            rest=seed.detector == DUPLICATE_REST_DETECTOR,
+            only_here=seed.detector == ONLY_HERE_DETECTOR,
         )
         if value.strip() and rule is not Repetition.NOWHERE:
             key = keys[normalize_term(value)] = compact_value(value)
@@ -525,7 +533,8 @@ def _expand_duplicate_suspicions(
                 left += 1
             while right > left and text[right - 1].isspace():
                 right -= 1
-            if left == right:
+            # A period that a shorter name leaves over is nothing to decide about.
+            if not any(character.isalnum() for character in text[left:right]):
                 continue
             nearest = bisect_left(label_starts, right) - 1
             if nearest >= 0 and field_labels[nearest].end > left:

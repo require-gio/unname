@@ -519,19 +519,10 @@ class DocumentExtractor:
 
     def _extract_xlsx(self, payload: bytes, source_name: str) -> ExtractedDocument:
         _validate_office_archive(payload, self.max_office_uncompressed_bytes)
-        if _office_archive_has_prefix(
-            payload,
-            ("xl/charts/", "xl/media/"),
-        ):
-            raise ExtractionError(
-                "XLSX-Diagramme und eingebettete Bilder werden aus "
-                "Sicherheitsgruenden nicht unterstuetzt.",
-                code="charts_and_pictures",
-            )
         try:
             from openpyxl import load_workbook
 
-            from .xlsx_cells import xlsx_cell_text
+            from .xlsx_cells import xlsx_cell_text, xlsx_picture_count
 
             workbook = load_workbook(
                 BytesIO(payload),
@@ -596,6 +587,7 @@ class DocumentExtractor:
             source_name=source_name,
             method=ExtractionMethod.OPENPYXL,
             segments=tuple(assembler.segments),
+            removed_pictures=xlsx_picture_count(payload),
         )
 
     def _extract_image(
@@ -713,21 +705,6 @@ def _validate_office_archive(payload: bytes, max_uncompressed_bytes: int) -> Non
             raise ExtractionError(
                 "Die Office-Datei ist entpackt zu gross fuer die sichere Verarbeitung."
             )
-
-
-def _office_archive_has_prefix(
-    payload: bytes,
-    prefixes: tuple[str, ...],
-) -> bool:
-    try:
-        with zipfile.ZipFile(BytesIO(payload)) as archive:
-            return any(
-                member.filename.casefold().startswith(prefixes) for member in archive.infolist()
-            )
-    except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
-        raise ExtractionError(
-            "Die Office-Datei ist ungueltig oder beschaedigt.", code="damaged"
-        ) from error
 
 
 def _format_for(source_name: str) -> DocumentFormat:

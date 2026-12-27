@@ -83,6 +83,23 @@ export function lastFolder(entry: Pick<Entry, 'exports' | 'output_dir' | 'files'
 		: outputFolder(entry.output_dir, entry.files);
 }
 
+/**
+ * Whether a reply can be translated back, for history rows: one reversible
+ * file in any save is enough. Without labels the chosen method decides.
+ * Reads only what it needs, so an incomplete old entry cannot break the list.
+ */
+export function canRestore(entry: Pick<Entry, 'exports' | 'files' | 'masking'>): boolean {
+	const saves = entry.exports?.length ? entry.exports : [{ files: entry.files ?? [] }];
+	const labels = saves.map((save) =>
+		(save.files ?? []).flatMap((file) =>
+			file.output?.status === 'saved' && file.output.label ? [file.output.label] : []
+		)
+	);
+	if (labels.some((save) => save.includes('reversible'))) return true;
+	const masking = entry.exports?.at(-1)?.masking ?? entry.masking;
+	return labels.at(-1)?.length === 0 && masking.method === 'reversible';
+}
+
 /** The most recent save – or an empty placeholder if nothing is saved yet. */
 export function lastSaving(entry: Entry): Saving {
 	return (
@@ -191,8 +208,14 @@ export function outputNotices(output: FileOutput, t: Translator): string[] {
 	else if (output.from_scan) parts.push(t('saved.fromImage'));
 	if (output.redacted_areas) parts.push(t('saved.redactions', { n: output.redacted_areas }));
 	if (output.open_pictures) parts.push(t('saved.openPictures', { n: output.open_pictures }));
-	if (output.removed_pictures)
-		parts.push(t('saved.removedPictures', { n: output.removed_pictures }));
+	if (output.removed_pictures) {
+		const workbook = /\.xlsx$/i.test(output.name ?? '');
+		parts.push(
+			t(workbook ? 'saved.removedPictures.workbook' : 'saved.removedPictures', {
+				n: output.removed_pictures
+			})
+		);
+	}
 	if (output.scan_text_layer) parts.push(t('saved.scanTextLayer'));
 	if (output.picture_pages) parts.push(t('saved.picturePages', { n: output.picture_pages }));
 	if (output.blackened_codes) parts.push(t('saved.blackenedCodes', { n: output.blackened_codes }));
@@ -252,14 +275,11 @@ function labelsBy(saving: Saving): SidecarLabel[] {
  * table and restore can continue.
  */
 export function returnPath(entry: Entry): 'restore' | 'irreversible' | 'level3' {
-	const all = savings(entry);
-	if (all.some((saving) => labelsBy(saving).includes('reversible'))) {
-		return 'restore';
-	}
-	const last = lastSaving(entry);
-	const labels = labelsBy(last);
-	if (labels.length > 0 && labels.every((label) => label === 'anonymous')) return 'level3';
-	return last.masking.method === 'reversible' && labels.length === 0 ? 'restore' : 'irreversible';
+	if (canRestore(entry)) return 'restore';
+	const labels = labelsBy(lastSaving(entry));
+	return labels.length > 0 && labels.every((label) => label === 'anonymous')
+		? 'level3'
+		: 'irreversible';
 }
 
 /**

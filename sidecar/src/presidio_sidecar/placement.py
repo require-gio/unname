@@ -36,7 +36,7 @@ from typing import Any, Final, Protocol
 
 import fitz
 
-from .pdf_text import fitting_box
+from .pdf_text import fitting_box, flatness, has_flat_fonts
 from .text_direction import SLANTED, quarter_turn, slant, turned, turned_back
 
 #: Font for replacement text when no reference exists on the page (Base-14 Helvetica).
@@ -126,6 +126,7 @@ def page_styles(page: fitz.Page) -> tuple[TextStyle, ...]:
     """
 
     styles: list[TextStyle] = []
+    flat = has_flat_fonts(page)
     flags = fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
     for block in page.get_text("dict", flags=flags)["blocks"]:
         for line in block.get("lines", ()):
@@ -135,14 +136,15 @@ def page_styles(page: fitz.Page) -> tuple[TextStyle, ...]:
                     continue
                 name = str(span.get("font", ""))
                 font, bold = font_class(name, int(span.get("flags", 0)))
-                box = fitting_box(span["bbox"], span["origin"], line["dir"])
+                height = flatness(span) if flat else 1.0
+                box = fitting_box(span["bbox"], span["origin"], line["dir"], span if flat else None)
                 x0, y0, x1, y1 = (float(value) for value in box)
                 _x, baseline, _x, _y = turned((*span["origin"], *span["origin"]), turn)
                 styles.append(
                     TextStyle(
                         rect=(x0, y0, x1, y1),
                         baseline=None if slanted else baseline,
-                        size=float(span["size"]),
+                        size=float(span["size"]) * height,
                         color=fitz.sRGB_to_pdf(int(span.get("color", 0))),
                         font=font,
                         bold=bold,

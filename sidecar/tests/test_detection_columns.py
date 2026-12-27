@@ -22,6 +22,8 @@ from presidio_sidecar.deterministic_recognizers import (
     BirthDateRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
+    RegionalPhoneRecognizer,
+    StreetAddressRecognizer,
     create_deterministic_recognizers,
 )
 from presidio_sidecar.extraction import ExtractedDocument, extract_bytes
@@ -32,6 +34,8 @@ FIELDS = (
     CaseNumberRecognizer().column_field(),
     AtTaxNumberRecognizer().column_field(),
     BirthDateRecognizer({"mai": 5}).column_field(),
+    RegionalPhoneRecognizer(supported_language="de").column_field(),
+    StreetAddressRecognizer().column_field(),
 )
 
 
@@ -358,6 +362,44 @@ def test_birth_dates_below_a_column_heading() -> None:
         ("BIRTH_DATE", "1984-05-12T00:00:00"),
         ("BIRTH_DATE", "3. Mai 1990"),
     ]
+
+
+def test_a_form_asks_for_the_parts_of_an_address_one_by_one() -> None:
+    document = _pdf(
+        [
+            (50, 100, "Ausgeübter Beruf"),
+            (400, 100, "Geburtsdatum"),
+            (50, 114, "Datenpflege"),
+            (400, 114, "0 1.0.5.1997"),
+            (50, 160, "Straße"),
+            (50, 174, "Beispielstraße"),
+            (50, 200, "Hausnummer"),
+            (150, 200, "Hausnummerzusatz"),
+            (50, 214, "8"),
+            (50, 260, "Vorwahl national"),
+            (250, 260, "Rufnummer"),
+            (50, 274, "0157"),
+            (250, 274, "5550 1234"),
+        ]
+    )
+    assert _found(document) == [
+        ("BIRTH_DATE", "0 1.0.5.1997"),
+        ("PHONE_NUMBER", "5550 1234"),
+        ("STREET_ADDRESS", "Beispielstraße"),
+    ]
+
+
+def test_an_empty_form_has_no_values() -> None:
+    document = _pdf(
+        [
+            (50, 100, "Straße"),
+            (400, 100, "Rufnummer"),
+            (50, 114, "Hausnummer"),
+            (150, 114, "Platz"),
+            (400, 114, "01.02.2026"),
+        ]
+    )
+    assert _found(document) == []
 
 
 def test_a_birth_date_is_recognized_again_without_its_label() -> None:

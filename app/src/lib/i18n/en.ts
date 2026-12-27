@@ -121,7 +121,7 @@ export const en: Record<MessageKey, Message> = {
 	'history.status.saved': 'Saved',
 	'history.status.copied': 'Copied',
 	'history.format.scan': '{format} scan',
-	'history.format.more': { one: '+one more', other: '+{n} more' },
+	'history.format.more': { one: '+ one more', other: '+ {n} more' },
 	'history.pages': { one: 'one page', other: '{n} pages' },
 	'history.extent.empty': 'No files',
 	'history.reference': 'Reference',
@@ -156,6 +156,8 @@ export const en: Record<MessageKey, Message> = {
 	'history.info.storage': 'Storage',
 	'history.info.storageUnknown': 'Storage use not known right now',
 	'history.openFolder': 'Open folder for {title} #{reference}',
+	'history.restore': 'Translate a reply back for {title} #{reference}',
+	'history.restore.irreversible': 'Anonymised, cannot be translated back: {title} #{reference}',
 	'history.rename.action': 'Rename {title} #{reference}',
 	'history.rename.title': 'Rename entry',
 	'history.rename.description':
@@ -217,6 +219,9 @@ export const en: Record<MessageKey, Message> = {
 		other: '{n} uncertain spots masked as a precaution'
 	},
 	'text.restore': 'Translate a reply back',
+	'text.restore.error': 'Translating back could not be opened. Please try again.',
+	'text.codes.error':
+		'The text is copied, but its codes could not be stored. Please try again with “Copy”.',
 	'text.copied': 'Copied. {count}. Please check it before you share it.',
 	'text.copy.error': 'Copying did not work. Please try again.',
 	'text.clipboard.error': 'The text could not be put on the clipboard. Please copy again.',
@@ -261,8 +266,6 @@ export const en: Record<MessageKey, Message> = {
 	'rejection.tooManyPages.tip': 'Split it into several files.',
 	'rejection.embedded': 'The Word file contains embedded content such as charts or tables.',
 	'rejection.embedded.tip': 'Remove it in Word, or save the file as a PDF.',
-	'rejection.chartsAndPictures': 'The Excel file contains charts or pictures.',
-	'rejection.chartsAndPictures.tip': 'Remove them in Excel and save a copy.',
 	'rejection.footnotes': 'The Word file contains footnotes or endnotes.',
 	'rejection.footnotes.tip': 'Save the file as a PDF in Word.',
 	'rejection.formFields': 'The Word file contains form fields.',
@@ -289,9 +292,9 @@ export const en: Record<MessageKey, Message> = {
 	// Restore translation (Board “5 · AI answer restored”)
 	'restore.navigation': 'Navigation',
 	'restore.overview': 'Overview',
-	'restore.title': 'Reply translated back',
+	'restore.title': 'Translate a reply back',
 	'restore.text':
-		'The codes were replaced using the shared translation table – including codes from earlier entries.',
+		'Paste the reply from the AI. The codes are replaced using the shared translation table – including codes from earlier entries.',
 	'restore.input': 'Reply from the AI',
 	'restore.kind': 'Type of input',
 	'restore.kind.text': 'Text',
@@ -631,6 +634,11 @@ export const en: Record<MessageKey, Message> = {
 		other:
 			'This Word file contains {n} pictures. unname cannot check them and leaves them out of the copy. If they should stay visible, save the file as a PDF in Word.'
 	},
+	'review.removedPictures.workbook': {
+		one: 'This Excel file contains a picture, a chart or a text box. unname cannot check it and leaves it out of the copy.',
+		other:
+			'This Excel file contains {n} pictures, charts or text boxes. unname cannot check them and leaves them out of the copy.'
+	},
 	'review.pictures': {
 		one: 'One picture was not checked. A logo or photo can show whom the document is about.',
 		other: '{n} pictures were not checked. Logos and photos can show whom the document is about.'
@@ -861,8 +869,12 @@ export const en: Record<MessageKey, Message> = {
 	'saved.fallback': 'Saved as text – code in the image not reliably readable',
 	'saved.asText': 'Saved as text – not safely possible in the original format',
 	'saved.scanTextLayer': 'Scan painted over, with text layer',
-	'saved.picturePages': { one: 'One page saved as an image', other: '{n} pages saved as images' },
+	'saved.picturePages': { one: 'one page saved as an image', other: '{n} pages saved as images' },
 	'saved.removedPictures': { one: 'one picture removed', other: '{n} pictures removed' },
+	'saved.removedPictures.workbook': {
+		one: 'one picture or chart removed',
+		other: '{n} pictures and charts removed'
+	},
 	'saved.openPictures': { one: 'one picture not checked', other: '{n} pictures not checked' },
 	'saved.blackenedCodes': {
 		one: 'one unreadable code redacted',

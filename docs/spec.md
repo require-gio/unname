@@ -559,14 +559,17 @@ table shows an error. In Word, page numbers and other fields are fixed texts, an
 protection is gone.
 
 The review of a Word file shows the whole text of its paragraphs, also in fields and
-formulas. The import refuses a file with content that the review cannot show, such as
-text boxes or comments, and says what to do about it. Pictures of a Word file are not in
-the copy, because nobody could check them. The review and the saved view say how many there
-were.
+formulas. The import refuses a Word file with content that the review cannot show, such as
+text boxes or comments, and says what to do about it. Pictures of a Word file and pictures,
+charts and text boxes of an Excel file are not in the copy, because nobody could check them.
+The review and the saved view say how many there were. An AI answer in Excel format with
+such content is refused, because leaving something out would go unnoticed there.
 
-A value can go over several paragraphs of a letter or cells of a table, such as an
+A value can go over several paragraphs of a letter or cells of a Word table, such as an
 address with a line for each part. The replacement then stands in the first of them,
-and the others lose their part of the value – in the review as in the file.
+and the others lose their part of the value – in the review as in the file. In Excel and
+CSV files every cell has a replacement of its own, so street, postcode and town stay in
+their columns, also after translating back.
 
 ### 7.2 Categories
 
@@ -665,11 +668,12 @@ Consequently:
   entry, and the same name gets the same code everywhere.
 
 **Saving is the commit.** Apply is a dry run: codes are computed (HMAC,
-deterministic) but not written to the table. Only "Save" (documents) or "Copy"
-(text) writes the mappings – together with export and audit, per code with the
-entries it was saved in and its last use. Anyone who toggles ten times and then
-discards leaves nothing in the table. A retention period (6/12 months/never)
-deletes unused mappings.
+deterministic) but not written to the table. Only "Save" (documents) or taking the
+masked text out of the window (text) writes the mappings – together with export and audit,
+per code with the entries it was saved in and its last use. For text that is "Copy",
+copying with the keyboard or the context menu, and "Restore answer". Anyone who toggles ten
+times and then discards leaves nothing in the table. A retention period (6/12
+months/never) deletes unused mappings.
 
 ### 7.6 Code format
 
@@ -803,6 +807,8 @@ if every page count is known; "Text" for text entries), created (today/yesterday
 or a date) and state, plus "Details" (used space and deletion date) and
 "Rename". Saved documents with a known output folder also offer "Open folder"
 next to "Rename". It opens the latest export folder in the file manager.
+Every completed entry, text or document, has an icon that leads straight to
+restoring an answer; for an irreversible entry it is disabled and says why.
 Search runs locally over title, reference (with or without "#"),
 format and date – never over file names, paths, document text or findings; all
 words must match, case and accents do not count, an exactly matching reference
@@ -835,8 +841,13 @@ The **start page** ("New") offers "Documents | Text":
   ("Invoice.pdf → Invoice_protected.pdf") that follows the choice, and "Adjust
   masking".
 - **Text:** type or paste on the left, the result live on the right. Live
-  masking saves nothing. Only **"Copy"** writes the mappings and creates a
-  text entry marked "Copied". The text itself is never saved.
+  masking saves nothing. **"Copy"** writes the mappings and creates a
+  text entry marked "Copied". **"Restore answer"** is there as soon as the result has
+  codes, and does the same if nothing was copied before (7.5). The text itself is never
+  saved.
+
+Files that arrive while others are still being read in go into the same entry. macOS hands
+over a selection with several file types one type at a time.
 
 ### 9.2 Choosing the masking
 

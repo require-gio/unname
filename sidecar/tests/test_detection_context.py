@@ -174,6 +174,7 @@ def test_date_with_identifier_remains_after_street_word() -> None:
         ("DBU\t2.4388733333333334\tCOMPUTE", "4388733333333334", "CREDIT_CARD"),
         ("Betrag 1.234,0301234567", "0301234567", "PHONE_NUMBER"),
         ("AWS\t2026-03-27 20:00:00\t2026-03-27", "2026-03-27 20", "AT_SVNR"),
+        ("384 HOCHSCH.MIT L 646,98 646,98", "MIT L 646", "DE_KFZ"),
     ],
 )
 def test_part_of_decimal_or_time_not_number(text: str, value: str, entity_type: str) -> None:
@@ -194,6 +195,12 @@ def test_punctuation_after_number_not_decimal_part(text: str) -> None:
     finding = _finding(text, "0301234567", "PHONE_NUMBER", 0.4)
 
     assert apply_rule_context(text, finding, PHONE_CONTEXT) is not None
+
+
+def test_license_plate_at_the_end_of_a_sentence_remains() -> None:
+    finding = _finding("Es steht ein KS-AB 123, rot.", "KS-AB 123", "DE_KFZ", 0.6)
+
+    assert apply_rule_context("Es steht ein KS-AB 123, rot.", finding, ()) is not None
 
 
 def test_time_remains_date() -> None:

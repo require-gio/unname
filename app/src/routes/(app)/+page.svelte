@@ -51,8 +51,8 @@
 	const busy = $derived(
 		dropzone.busy
 			? t('dropzone.accept')
-			: dropzone.queued
-				? t('dropzone.queued', { n: dropzone.queued.names.length })
+			: dropzone.queued.length > 0
+				? t('dropzone.queued', { n: dropzone.queued.flatMap((item) => item.names).length })
 				: undefined
 	);
 

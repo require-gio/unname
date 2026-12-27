@@ -51,8 +51,9 @@ In the packages from the draft release of `release.yml`:
 - **Dock and system integration**: a document dropped on the Dock icon,
   "Open with", cold start through a document; the Dock progress bar and the
   notification when the window is covered.
-- **docx-preview in the real WebViews** (WKWebView and WebView2): the preview
-  iframe cannot be checked in Playwright.
+- **docx-preview in the real WebViews** (WKWebView and WebView2): the smoke tests run in
+  Chromium only. The Word view worked there while it was empty on the Mac, so look at a
+  Word file in the app after every change to the viewer.
 
 In the running app:
 

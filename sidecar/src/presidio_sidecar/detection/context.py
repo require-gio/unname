@@ -110,10 +110,14 @@ def is_number_fragment(text: str, finding: Finding) -> bool:
     From “0.0308708” we get the phone number “0308708”, from
     “2.4388733333333334” a credit-card number, and from
     “2026-03-27 20:00:00” the SV number “2026-03-27 20” (regression in billing export).
+    A license plate ends with a number as well: "MIT", "L" and "646,98" in the columns of a
+    payslip are none.
     """
 
     value = text[finding.start : finding.end]
-    if finding.entity_type in _NUMBER_FRAGMENT_EXEMPT or any(c.isalpha() for c in value):
+    if finding.entity_type in _NUMBER_FRAGMENT_EXEMPT or (
+        finding.entity_type != "DE_KFZ" and any(c.isalpha() for c in value)
+    ):
         return False
     before = text[max(0, finding.start - 2) : finding.start]
     after = text[finding.end : finding.end + 2]
@@ -170,8 +174,27 @@ _CLEAR_DATE = re.compile(
 )
 
 
+#: Tax numbers of different kinds stand below the same headings: small businesses enter
+#: their tax number where a form asks for the VAT ID.
+_TAX_HEADINGS = ("steuernummer", "steuer-nr", "st-nr", "ust-id", "ust-idnr", "uid", "vat", "tax")
+
+
+def names_type(heading: str, entity_type: str, context: Iterable[str]) -> bool:
+    """Whether a column heading contains a context word of this type."""
+
+    tokens = tuple(normalize_term(token) for token in _TOKEN.findall(heading))
+    words = (*context, *(_TAX_HEADINGS if "_TAX_" in entity_type else ()))
+    return any(_matches_anywhere(tokens, word) for word in _context_words(words))
+
+
+#: "3975.31" is an amount. The area code of a phone number starts with a zero.
+_AMOUNT = re.compile(r"[1-9]\d*[.,]\d{1,2}")
+
+
 def _contradicted_without_context(text: str, finding: Finding, label_tokens: Sequence[str]) -> bool:
     if finding.entity_type == "PHONE_NUMBER":
+        if _AMOUNT.fullmatch(text, finding.start, finding.end):
+            return True
         # Part of a longer code like “04960008/02”: an article number.
         following = text[finding.end : finding.end + 2]
         preceding = text[finding.start - 1 : finding.start] if finding.start else ""

@@ -200,8 +200,15 @@ Rules that keep the view honest:
 - The preview copy of a DOCX is built from the same file the export writes, so
   every replacement sits in the same unit and run in both. A unit that cannot be
   mapped is shown simplified and named.
+- The Word viewer draws into an iframe of the same origin, so that the app can place its
+  markers. A Content Security Policy in the iframe blocks every script of the document. The
+  sandbox cannot do that: without `allow-scripts`, WebKit does not call the listeners of the
+  app in there either, and the view stays empty.
 - For PDFs the result view must match the rendering of the saved file (acceptance
   criterion A-26).
+- Type 3 fonts, common in payslips and bank statements, claim boxes as high as the font
+  size, although the letters are much lower. `pdf_text.py` fits the boxes to the letters.
+  Otherwise a replacement would be too large and take parts of the next line with it.
 - Text can run in any direction, and a page can be stored sideways. Every word box
   therefore carries its `turn`: how far its line is turned clockwise on the
   unrotated page. Whatever works along a line (joining words, finding space for the

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
@@ -86,11 +87,16 @@ def resolve_overlaps(findings: Iterable[Finding]) -> tuple[Finding, ...]:
             finding.entity_type,
         ),
     )
+    # In text order. The selected ones do not overlap, so only the neighbours can touch a
+    # candidate; a long table has thousands of them.
     selected: list[Finding] = []
     for candidate in ranked:
-        if not any(spans_overlap(candidate, accepted) for accepted in selected):
-            selected.append(candidate)
-    return tuple(sorted(selected, key=lambda finding: (finding.start, finding.end)))
+        index = bisect_left(selected, candidate.start, key=lambda finding: finding.start)
+        if not any(
+            spans_overlap(candidate, near) for near in selected[max(index - 1, 0) : index + 1]
+        ):
+            selected.insert(index, candidate)
+    return tuple(selected)
 
 
 @dataclass(frozen=True, slots=True)

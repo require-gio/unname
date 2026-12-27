@@ -409,8 +409,14 @@ describe('entry report', () => {
 		expect(outputNotices(output({ saved_as_text: true, readback_failed: true }), t)).toEqual([
 			'Als Text gespeichert – Code im Bild nicht sicher lesbar'
 		]);
+		expect(outputNotices(output({ name: 'brief.docx', removed_pictures: 2 }), t)).toEqual([
+			'2 Bilder entfernt'
+		]);
+		expect(outputNotices(output({ name: 'kunden.xlsx', removed_pictures: 1 }), t)).toEqual([
+			'ein Bild oder Diagramm entfernt'
+		]);
 		expect(outputNotices(output({ picture_pages: 1 }), t)).toEqual([
-			'Eine Seite als Bild gespeichert'
+			'eine Seite als Bild gespeichert'
 		]);
 		expect(outputNotices(output({ picture_pages: 3, blackened_codes: 2 }), t)).toEqual([
 			'3 Seiten als Bild gespeichert',

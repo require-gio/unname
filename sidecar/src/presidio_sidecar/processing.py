@@ -25,7 +25,7 @@ from .detection import (
     SpanReplacement,
     replace_back_to_front,
 )
-from .detection.models import ALWAYS_MASKED_DETECTORS
+from .detection.models import ALWAYS_MASKED_DETECTORS, ONLY_HERE_DETECTOR
 from .detection.pipeline import (
     DUPLICATE_DETECTORS,
     DUPLICATE_REST_DETECTOR,
@@ -922,6 +922,7 @@ class TextProcessor:
                         text[finding.start : finding.end],
                         entity_type,
                         rest=finding.detector == DUPLICATE_REST_DETECTOR,
+                        only_here=finding.detector == ONLY_HERE_DETECTOR,
                     ),
                 )
             )

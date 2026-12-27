@@ -3,7 +3,8 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Popover from '#lib/ui/Popover.svelte';
 	import type { HistoryRow } from '#lib/history/history.js';
-	import { entryHref } from '#lib/history/links.js';
+	import { entryRestore } from '#lib/history/entry-meta.js';
+	import { entryHref, restoreHref } from '#lib/history/links.js';
 	import { lastFolder, partlySaved } from '#lib/saved/saved.js';
 	import { openSavedFolder } from '#lib/features/saved/open-folder.js';
 	import type { StorageResponse } from '#lib/sidecar/api.gen.js';
@@ -57,6 +58,7 @@
 				{@const notice = entryNotice(storage, row.id, t)}
 				{@const folder =
 					row.status === 'saved' && row.entry.kind === 'documents' ? lastFolder(row.entry) : null}
+				{@const restore = entryRestore(row.entry)}
 				<tr
 					data-entry={row.id}
 					class={[
@@ -138,6 +140,27 @@
 									size="sm"
 									iconSize={16}
 									onclick={() => openSavedFolder(folder)}
+								/>
+							{/if}
+							{#if restore === 'restore'}
+								<IconButton
+									href={restoreHref(row.entry)}
+									label={t('history.restore', { title: row.title, reference: row.reference })}
+									icon="restoreReply"
+									size="sm"
+									iconSize={16}
+									onclick={() => onopen(row)}
+								/>
+							{:else if restore === 'irreversible'}
+								<IconButton
+									label={t('history.restore.irreversible', {
+										title: row.title,
+										reference: row.reference
+									})}
+									icon="restoreReply"
+									size="sm"
+									iconSize={16}
+									disabled
 								/>
 							{/if}
 							<IconButton

@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from ..languages import DEFAULT_DOCUMENT_LANGUAGE
+from ..surrogates import likely_type
 from .models import Finding, FindingSource
 from .wordlists import (
     load_business_terms,
@@ -55,6 +56,11 @@ _LEGAL_FORMS = frozenset(
 #: Word endings for banks and savings institutions ("Volksbank", "Sparkasse",
 #: "Krankenkasse").
 _ORGANIZATION_ENDINGS = ("bank", "kasse", "versicherung")
+#: Word endings that announce a town ("Firmensitz Wien", "Gerichtsstand Hannover").
+_PLACE_ENDINGS = (
+    *("sitz", "ort", "gerichtsstand", "filiale", "niederlassung", "zweigstelle"),
+    *("geschäftsstelle", "bezirk", "landkreis", "flughafen", "hauptbahnhof"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +100,19 @@ def _is_uppercase_attribute(run: list[_Word], words: tuple[_Word, ...], text: st
         word.is_uppercase and line_start <= word.start and word.end <= line_end
         for word in words
         if word.end <= run[0].start or word.start >= run[-1].end
+    )
+
+
+def _names_place(run: list[_Word]) -> bool:
+    """Whether a run is a kind of place and a known town.
+
+    Small models miss the town, and the two words would then be asked about as a name.
+    """
+
+    return (
+        len(run) == 2
+        and normalize_term(run[0].text).endswith(_PLACE_ENDINGS)
+        and likely_type(run[1].text) == "LOCATION"
     )
 
 
@@ -187,11 +206,14 @@ def find_name_suspicions(
             continue
         if _is_uppercase_attribute(candidate_run, words, text):
             continue
+        entity_type = "ORGANIZATION" if _names_organization(candidate_run) else "PERSON"
+        if _names_place(candidate_run):
+            entity_type, candidate_run = "LOCATION", candidate_run[-1:]
         start = candidate_run[0].start
         end = candidate_run[-1].end
         suspicious.append(
             Finding(
-                entity_type="ORGANIZATION" if _names_organization(candidate_run) else "PERSON",
+                entity_type=entity_type,
                 start=start,
                 end=end,
                 score=score,

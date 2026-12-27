@@ -64,7 +64,7 @@
 	</div>
 	{#if mode === 'text'}
 		<div
-			class="h-110 overflow-auto px-5.5 py-4.5 font-doc text-doc leading-[1.65] text-doc-ink"
+			class="restore-column overflow-auto px-5.5 py-4.5 font-doc text-doc leading-[1.65] text-doc-ink"
 			aria-live="polite"
 			aria-busy={running}
 		>
@@ -82,7 +82,7 @@
 			{/if}
 		</div>
 	{:else}
-		<div class="flex h-110 flex-col gap-3 overflow-auto p-4.5">
+		<div class="flex restore-column flex-col gap-3 overflow-auto p-4.5">
 			{#if file?.output}
 				<ul aria-label={t('restore.output')}>
 					<FileRow variant="kompakt" tone="tint" name={file.output.name}>

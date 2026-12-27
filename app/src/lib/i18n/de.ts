@@ -131,7 +131,7 @@ export const de = {
 	'history.status.saved': 'Gespeichert',
 	'history.status.copied': 'Kopiert',
 	'history.format.scan': '{format}-Scan',
-	'history.format.more': { one: '+ein weiteres', other: '+{n} weitere' },
+	'history.format.more': { one: '+ ein weiteres', other: '+ {n} weitere' },
 	'history.pages': { one: 'eine Seite', other: '{n} Seiten' },
 	'history.extent.empty': 'Keine Dateien',
 	'history.reference': 'Referenz',
@@ -169,6 +169,9 @@ export const de = {
 	'history.info.storage': 'Speicherung',
 	'history.info.storageUnknown': 'Speicherplatz gerade nicht bekannt',
 	'history.openFolder': 'Ordner öffnen für {title} #{reference}',
+	'history.restore': 'Antwort zurückübersetzen für {title} #{reference}',
+	'history.restore.irreversible':
+		'Anonymisiert, lässt sich nicht zurückübersetzen: {title} #{reference}',
 	'history.rename.action': 'Umbenennen: {title} #{reference}',
 	'history.rename.title': 'Eintrag umbenennen',
 	'history.rename.description':
@@ -231,6 +234,9 @@ export const de = {
 		other: '{n} unsichere Stellen vorsichtshalber maskiert'
 	},
 	'text.restore': 'Antwort zurückübersetzen',
+	'text.restore.error': 'Die Rückübersetzung ließ sich nicht öffnen. Bitte noch einmal versuchen.',
+	'text.codes.error':
+		'Der Text ist kopiert, aber die Codes darin ließen sich nicht sichern. Bitte noch einmal über »Kopieren« versuchen.',
 	'text.copied': 'Kopiert. {count}. Bitte vor dem Weitergeben prüfen.',
 	'text.copy.error': 'Kopieren hat nicht geklappt. Bitte noch einmal versuchen.',
 	'text.clipboard.error':
@@ -284,8 +290,6 @@ export const de = {
 	'rejection.tooManyPages.tip': 'Teilen Sie sie in mehrere Dateien.',
 	'rejection.embedded': 'Die Word-Datei enthält eingebettete Inhalte wie Diagramme oder Tabellen.',
 	'rejection.embedded.tip': 'Entfernen Sie diese in Word oder speichern Sie die Datei als PDF.',
-	'rejection.chartsAndPictures': 'Die Excel-Datei enthält Diagramme oder Bilder.',
-	'rejection.chartsAndPictures.tip': 'Entfernen Sie diese in Excel und speichern Sie eine Kopie.',
 	'rejection.footnotes': 'Die Word-Datei enthält Fußnoten oder Endnoten.',
 	'rejection.footnotes.tip': 'Speichern Sie die Datei in Word als PDF.',
 	'rejection.formFields': 'Die Word-Datei enthält Formularfelder.',
@@ -314,9 +318,9 @@ export const de = {
 	// Restore (AI answer restored)
 	'restore.navigation': 'Navigation',
 	'restore.overview': 'Übersicht',
-	'restore.title': 'Antwort zurückübersetzt',
+	'restore.title': 'Antwort zurückübersetzen',
 	'restore.text':
-		'Die Codes wurden über die gemeinsame Übersetzungstabelle ersetzt – auch Codes aus früheren Einträgen.',
+		'Fügen Sie die Antwort der KI ein. Die Codes werden über die gemeinsame Übersetzungstabelle ersetzt – auch Codes aus früheren Einträgen.',
 	'restore.input': 'Antwort der KI',
 	'restore.kind': 'Art der Eingabe',
 	'restore.kind.text': 'Text',
@@ -663,6 +667,11 @@ export const de = {
 		other:
 			'Diese Word-Datei enthält {n} Bilder. unname kann sie nicht prüfen und lässt sie in der Kopie weg. Sollen sie sichtbar bleiben, speichern Sie die Datei in Word als PDF.'
 	},
+	'review.removedPictures.workbook': {
+		one: 'Diese Excel-Datei enthält ein Bild, ein Diagramm oder ein Textfeld. unname kann es nicht prüfen und lässt es in der Kopie weg.',
+		other:
+			'Diese Excel-Datei enthält {n} Bilder, Diagramme oder Textfelder. unname kann sie nicht prüfen und lässt sie in der Kopie weg.'
+	},
 	'review.pictures': {
 		one: 'Ein Bild wurde nicht geprüft. Ein Logo oder Foto kann zeigen, um wen es geht.',
 		other: '{n} Bilder wurden nicht geprüft. Logos und Fotos können zeigen, um wen es geht.'
@@ -912,10 +921,14 @@ export const de = {
 	'saved.asText': 'Als Text gespeichert – im Originalformat nicht sicher möglich',
 	'saved.scanTextLayer': 'Scan übermalt, mit Textebene',
 	'saved.picturePages': {
-		one: 'Eine Seite als Bild gespeichert',
+		one: 'eine Seite als Bild gespeichert',
 		other: '{n} Seiten als Bild gespeichert'
 	},
 	'saved.removedPictures': { one: 'ein Bild entfernt', other: '{n} Bilder entfernt' },
+	'saved.removedPictures.workbook': {
+		one: 'ein Bild oder Diagramm entfernt',
+		other: '{n} Bilder und Diagramme entfernt'
+	},
 	'saved.openPictures': { one: 'ein Bild nicht geprüft', other: '{n} Bilder nicht geprüft' },
 	'saved.blackenedCodes': {
 		one: 'ein nicht lesbarer Code geschwärzt',

@@ -21,7 +21,7 @@ import { missingFonts, fontRules } from './word-fonts.js';
 
 /**
  * A Word island: the preview copy rendered by docx-preview into an
- * `<iframe sandbox="allow-same-origin" srcdoc>` without scripts.
+ * `<iframe sandbox={ISLAND_SANDBOX} srcdoc>` that runs no scripts of its own.
  * Tailwind preflight does not affect Word formatting, and the app does not
  * alter document styles. The app manipulates the DOM from the outside:
  * it replaces each unit (`flow-anchor.ts`), attaches its events, and reads
@@ -84,12 +84,12 @@ const TOKENS = [
  * Fonts are installed, otherwise metric equivalents are bundled (`word-fonts.ts`).
  */
 const ISLAND_STYLE = `
-html, body { margin: 0; background: transparent; overflow: hidden; }
+html, body { margin: 0; background: transparent; color-scheme: light; overflow: hidden; }
 .docx-wrapper { background: transparent !important; padding: 0 !important; }
 .docx-wrapper > section.docx { box-shadow: var(--shadow-page) !important; margin: 0 0 16px !important; background: var(--paper) !important; }
 a { color: inherit; text-decoration: inherit; pointer-events: none; }
 #document .unn-seg { border-radius: 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-#document button.unn-seg { font: inherit; color: inherit; border: 0; margin: 0; display: inline; text-align: left; vertical-align: baseline; cursor: pointer; position: relative; }
+#document button.unn-seg { appearance: none; background: none; font: inherit; color: inherit; border: 0; margin: 0; display: inline; text-align: left; vertical-align: baseline; cursor: pointer; position: relative; }
 #document button.unn-seg:hover { box-shadow: 0 0 0 1.5px var(--tint-line); }
 #document button.unn-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #document .unn-seg[data-active], #document .unn-seg[data-active]:hover { box-shadow: 0 0 0 2px var(--segment-active); }
@@ -112,7 +112,37 @@ a { color: inherit; text-decoration: inherit; pointer-events: none; }
 `;
 
 /** Empty document for the island; docx-preview renders into `#document`. */
-export const ISLAND_SRCDOC = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${ISLAND_STYLE}${fontRules()}</style><style id="tokens"></style></head><body><div id="stile"></div><div id="document"></div></body></html>`;
+export const ISLAND_SRCDOC = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'"><style>${ISLAND_STYLE}${fontRules()}</style><style id="tokens"></style></head><body><div id="stile"></div><div id="document"></div></body></html>`;
+
+/**
+ * WebKit on macOS does not even call the app's own listeners and promise callbacks in a
+ * sandbox without `allow-scripts`: the page stayed empty and codes could not be clicked.
+ * The policy in `ISLAND_SRCDOC` keeps scripts, event attributes, and `javascript:` links of
+ * the document from running.
+ */
+export const ISLAND_SANDBOX = 'allow-same-origin allow-scripts';
+
+/** The page appears after this time at the latest, even if a font is still missing. */
+const FONT_WAIT_MS = 3000;
+
+/**
+ * Waits for the fonts that the document uses. `document.fonts.ready` is no help: WebKit
+ * leaves it pending in an island without height, and the island gets its height only
+ * after the fonts.
+ */
+async function fontsSettled(document: Document): Promise<void> {
+	const end = performance.now() + FONT_WAIT_MS;
+	for (let left = FONT_WAIT_MS; left > 0; left = end - performance.now()) {
+		// Only layout finds out which fonts are needed, also as a replacement for a failed one.
+		void document.body.offsetHeight;
+		const loading = [...(document.fonts ?? [])].filter((font) => font.status === 'loading');
+		if (loading.length === 0) return;
+		await Promise.race([
+			Promise.allSettled(loading.map((font) => font.loaded)),
+			new Promise((done) => setTimeout(done, left))
+		]);
+	}
+}
 
 function tokenStyle(): string {
 	const values = getComputedStyle(document.documentElement);
@@ -178,8 +208,7 @@ export class FlowIsland {
 		this.#setTokens();
 		await renderAsync(data, wurzel, stile, RENDER_OPTIONS);
 		// Measure only after fonts load—they determine line metrics.
-		void wurzel.offsetHeight;
-		await document.fonts?.ready;
+		await fontsSettled(document);
 		this.nachgebrochen = umbrechen(wurzel);
 		this.fehlend = missingFonts(wurzel);
 
@@ -209,7 +238,7 @@ export class FlowIsland {
 			attributes: true,
 			attributeFilter: ['class', 'data-theme', 'style']
 		});
-		void document.fonts?.ready.then(() => this.#o.onsize?.());
+		void fontsSettled(document).then(() => this.#o.onsize?.());
 	}
 
 	#loaded(): Promise<Document> {

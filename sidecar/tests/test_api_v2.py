@@ -249,6 +249,26 @@ def test_titles_never_contain_a_name_from_the_filename() -> None:
     )
 
 
+def test_an_unknown_file_is_named_after_its_type() -> None:
+    assert documents_title([TitleSource("Hofer_2026.xlsx")]) == "Tabelle"
+    assert documents_title([TitleSource("Hofer.CSV")], language="en") == "Spreadsheet"
+    assert documents_title([TitleSource("Hofer.jpg", ocr_used=True)]) == "Bild"
+    assert documents_title([TitleSource("Hofer.pdf", ocr_used=True)]) == "Dokument (Scan)"
+    # The document type tells more than the file type.
+    assert documents_title([TitleSource("Rechnung_Hofer.xlsx")]) == "Rechnung"
+    assert documents_title([TitleSource("a.xlsx"), TitleSource("b.pdf")]) == "2 Dokumente"
+    assert documents_title([TitleSource("a.xlsx"), TitleSource("Angebot.pdf")]) == (
+        "Angebot + ein weiteres Dokument"
+    )
+
+
+def test_a_statement_is_no_invoice() -> None:
+    assert documents_title([TitleSource("Abrechnung_Hofer.pdf")]) == "Abrechnung"
+    assert documents_title([TitleSource("Kreditkartenabrechnung_Hofer.pdf")]) == (
+        "Kreditkartenabrechnung"
+    )
+
+
 def test_text_title_detects_email_draft() -> None:
     assert text_title("Sehr geehrte Frau Hofer,\n\nanbei …\n\nMit freundlichen Grüßen\nAnna") == (
         "E-Mail-Entwurf"

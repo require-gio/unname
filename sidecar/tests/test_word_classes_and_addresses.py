@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from presidio_sidecar.detection import DetectionPipeline, Finding, FindingSource
+from presidio_sidecar.detection.context import LABEL_SCORE
 from presidio_sidecar.detection.pipeline import EXACT_DUPLICATE_DETECTOR
 from presidio_sidecar.detection.second_opinion import LABELS
 from presidio_sidecar.detection.suspicion import NAME_SUSPICION_DETECTOR
@@ -74,6 +75,22 @@ def test_street_without_postal_code_remains_a_question() -> None:
     assert _addresses("Lieferung an Linzer Str. 3") == [
         ("Linzer Str. 3", StreetAddressRecognizer.STREET_ONLY)
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "street"),
+    [
+        ("Straße: Beispielweg\nHausnummer: 5", "Beispielweg"),
+        ("Straße: Wiener Straße", "Wiener Straße"),
+        ("Straße:\tMusterallee 7a", "Musterallee 7a"),
+    ],
+)
+def test_behind_its_label_a_street_needs_no_house_number(text: str, street: str) -> None:
+    assert _addresses(text) == [(street, LABEL_SCORE)]
+
+
+def test_an_empty_street_field_is_no_address() -> None:
+    assert _addresses("Straße: Platz: Hausnummer: Ort:") == []
 
 
 @pytest.mark.parametrize(

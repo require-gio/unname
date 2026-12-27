@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { FILE, entry, harness, open } from './harness.js';
+import { FILE, JOB, entry, harness, open } from './harness.js';
 
 /**
  * Sidebar and history view: navigation with counters, three most recent entries,
@@ -72,7 +72,9 @@ test('20 identical titles: three in sidebar, all 20 in full view', async ({ cont
 	);
 
 	// Entries with same title have distinct names.
-	await expect(table(page).getByRole('link', { name: `Dokument #${ref(5)}` })).toBeVisible();
+	await expect(
+		table(page).getByRole('link', { name: `Dokument #${ref(5)}`, exact: true })
+	).toBeVisible();
 	await expect(
 		table(page).getByRole('button', { name: `Umbenennen: Dokument #${ref(5)}` })
 	).toBeVisible();
@@ -134,6 +136,49 @@ test('completed documents open the latest export folder directly from history', 
 		.poll(() => capture.commands.filter((c) => c.command === 'reveal_export').map((c) => c.args))
 		.toEqual([{ path: latest }, { path: legacy }]);
 	await expect(page).toHaveURL(/\/history\?view=completed$/);
+});
+
+test('every completed entry leads straight to translating a reply back', async ({
+	context,
+	page
+}) => {
+	const list = [
+		entry({ id: 'document', display_ref: ref(0), status: 'saved' }),
+		entry({ id: 'text', display_ref: ref(1), kind: 'text', status: 'copied' }),
+		entry({
+			id: 'final',
+			display_ref: ref(2),
+			kind: 'text',
+			status: 'copied',
+			masking: { ...JOB, method: 'irreversible', style: 'placeholder' }
+		}),
+		entry({ id: 'open', display_ref: ref(3), status: 'review' })
+	];
+	await harness(context, {
+		entries: () => list,
+		sidecar: (method, path) =>
+			method === 'GET' ? list.find((item) => path === `/entries/${item.id}`) : undefined
+	});
+	await open(page, '/history?view=all');
+	const restore = (i: number) =>
+		table(page).getByRole('link', {
+			name: `Antwort zurückübersetzen für Angebot #${ref(i)}`
+		});
+	await expect(table(page).getByRole('link', { name: /^Antwort zurückübersetzen/ })).toHaveCount(2);
+	// Anonymised for good: the icon stays in its place and says why.
+	await expect(
+		table(page).getByRole('button', {
+			name: `Anonymisiert, lässt sich nicht zurückübersetzen: Angebot #${ref(2)}`
+		})
+	).toBeDisabled();
+
+	for (const [i, id] of ['document', 'text'].entries()) {
+		await restore(i).click();
+		await expect(page).toHaveURL(new RegExp(`/entry/${id}/restore$`));
+		await expect(page.getByRole('textbox', { name: 'Antwort der KI' })).toBeVisible();
+		await page.getByRole('link', { name: 'Zurück zum Verlauf' }).click();
+		await expect(page).toHaveURL(/\/history\?view=all$/);
+	}
 });
 
 test('entry details separate the reference, extent, storage and deletion date', async ({

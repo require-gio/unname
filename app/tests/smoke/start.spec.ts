@@ -215,17 +215,12 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 	const mask = capture.requests.find((a) => a.path === '/text/mask');
 	expect(mask?.body).toEqual({ text, masking: JOB, review: { unresolved: 'mask' } });
 	expect(capture.requests.some((a) => a.path === '/text/commit')).toBe(false);
-	// Before copying, the codes are not shown in the table: nothing to restore.
-	await expect(outputCard.getByRole('link', { name: 'Antwort zurückübersetzen' })).toHaveCount(0);
+	// Restoring is offered as soon as there are codes, not only after “Kopieren”.
+	await expect(outputCard.getByRole('button', { name: 'Antwort zurückübersetzen' })).toBeEnabled();
 
 	await page.getByRole('button', { name: 'Kopieren' }).click();
 	await expect(page.getByText(/^Kopiert/)).toBeVisible();
 	expect(lastCopy(capture)).toEqual({ text: output, kind: 'masked' });
-	// Afterwards, “restore answer” creates a new entry.
-	await expect(outputCard.getByRole('link', { name: 'Antwort zurückübersetzen' })).toHaveAttribute(
-		'href',
-		'/entry/t-1/restore'
-	);
 	await expect(page.getByRole('region', { name: 'Zuletzt erstellt' })).toContainText(
 		'E-Mail-Entwurf'
 	);
@@ -234,6 +229,99 @@ test('Live masking in text mode, copy writes and creates an entry', async ({ con
 	// Board “1 · New” in text mode, light and dark variants.
 	await page.getByText(/^Kopiert/).waitFor({ state: 'hidden' });
 	await board(page, '1-new-text');
+
+	// The codes are already in the table: restoring opens the same entry.
+	await outputCard.getByRole('button', { name: 'Antwort zurückübersetzen' }).click();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/t-1/restore`);
+	expect(capture.requests.filter((a) => a.path === '/text/commit')).toHaveLength(1);
+});
+
+test('Restoring a text works without the copy button, also after copying by hand', async ({
+	context,
+	page
+}) => {
+	const code = '<<PERSON_51c2e8d4>>';
+	/** One name at the start of the text is replaced; everything else stays. */
+	const masked = (text: string) => ({
+		offset_encoding: 'utf-16',
+		text: text.replace('Hofer', code),
+		masking: JOB,
+		labels: {
+			label: 'reversible',
+			contains_surrogates: false,
+			anonymous_blockers: ['not_requested'],
+			protection_level: 2,
+			kept_here_count: 0,
+			masked_without_decision: 0
+		},
+		applied_findings: text.includes('Hofer')
+			? [
+					{
+						finding_id: 'f0',
+						kind: 'confirmed',
+						entity_type: 'PERSON',
+						category: 'names',
+						source: 'ner',
+						mode: 'token_deterministic',
+						reversibility: 'vault',
+						original_start: text.indexOf('Hofer'),
+						original_end: text.indexOf('Hofer') + 5,
+						output_start: text.indexOf('Hofer'),
+						output_end: text.indexOf('Hofer') + code.length
+					}
+				]
+			: [],
+		applied_by_category: {},
+		residual_risk: { status: 'not_run', heuristic: true, threshold: 2, classes: [], counts: {} },
+		facts: {},
+		report: {}
+	});
+	const list: ReturnType<typeof entry>[] = [];
+	const { capture } = await harness(context, {
+		entries: () => list,
+		sidecar: (method, path, body) => {
+			const text = (body as { text?: string } | undefined)?.text ?? '';
+			if (path === '/text/mask') return { findings: [], counts: {}, result: masked(text) };
+			if (path === '/text/commit') {
+				const fresh = entry({ id: `t-${list.length + 1}`, kind: 'text', status: 'copied' });
+				list.unshift(fresh);
+				return { entry: fresh, result: masked(text), committed_mappings: 1 };
+			}
+			const found = list.find((item) => path === `/entries/${item.id}`);
+			return method === 'GET' ? found : undefined;
+		}
+	});
+	const commits = () => capture.requests.filter((a) => a.path === '/text/commit');
+	const restore = page.getByRole('button', { name: 'Antwort zurückübersetzen' });
+	await open(page);
+	await page.getByRole('radio', { name: 'Text' }).click();
+
+	// Without a code there is nothing to translate back.
+	const field = page.getByLabel('Ihr Text');
+	await field.fill('Guten Tag');
+	await expect(page.getByText(/^Keine Stelle maskiert/)).toBeVisible();
+	await expect(restore).toHaveCount(0);
+
+	// Straight from the output: the codes are written on the way.
+	await field.fill('Hofer ruft an');
+	await expect(restore).toBeEnabled();
+	expect(commits()).toHaveLength(0);
+	await restore.click();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/t-1/restore`);
+	expect(commits().map((a) => a.body)).toEqual([
+		{ text: 'Hofer ruft an', masking: JOB, review: { unresolved: 'mask' } }
+	]);
+
+	// Copied by hand: the codes are in the table before anyone asks for a reply.
+	await page.goBack();
+	await field.fill('Hofer schreibt');
+	await expect(restore).toBeEnabled();
+	await page.getByText(code).dblclick();
+	await page.keyboard.press('ControlOrMeta+c');
+	await expect.poll(() => commits().length).toBe(2);
+	await restore.click();
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/t-2/restore`);
+	expect(commits()).toHaveLength(2);
 });
 
 test('Board “1 · New”: accessible and like the reference, light and dark', async ({
@@ -403,6 +491,44 @@ test('While detection starts, a dropzone is marked and then submitted', async ({
 		entryId: 'e-1',
 		selection: 'ablage-7'
 	});
+});
+
+test('Documents that arrive one after the other end up in the same entry', async ({
+	context,
+	page
+}) => {
+	const { capture } = await harness(context, {
+		sidecar: (method, path) => {
+			if (path === '/entries' && method === 'POST') return entry({});
+			if (path === '/entries/e-1')
+				return entry({ status: 'review', files: [{ ...FILE, status: 'review' }] });
+			return undefined;
+		}
+	});
+	await open(page);
+	await expect(page.getByRole('button', { name: 'Dateien auswählen' })).toBeEnabled();
+
+	// macOS reports a workbook and a PDF opened together separately; the second one
+	// comes while the first is still being handed over.
+	await page.evaluate(() => {
+		const runtime = window as unknown as Record<string, (...args: unknown[]) => unknown>;
+		const submit = runtime.__submit__;
+		runtime.__submit__ = () => new Promise((done) => setTimeout(() => done(submit()), 200));
+		for (const [id, name] of [
+			['ablage-1', 'Kunden.xlsx'],
+			['ablage-2', 'Angebot.pdf']
+		])
+			runtime.__EMIT__('inputs://dropped', { id, names: [name], skipped: 0, truncated: false });
+	});
+
+	await expect(page).toHaveURL(`${APP_ORIGIN}/entry/e-1/review`);
+	expect(capture.commands.filter((b) => b.command === 'submit_inputs').map((b) => b.args)).toEqual([
+		{ entryId: 'e-1', selection: 'ablage-1' },
+		{ entryId: 'e-1', selection: 'ablage-2' }
+	]);
+	expect(capture.requests.filter((r) => r.method === 'POST' && r.path === '/entries')).toHaveLength(
+		1
+	);
 });
 
 test('State AS3.5: low free space triggers warning without blocking', async ({ context, page }) => {

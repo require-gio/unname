@@ -55,13 +55,22 @@ _ADDRESS_REACH: Final = 100
 
 
 def repetition_rule(
-    value: str, entity_type: str, *, marked: bool = False, rest: bool = False
+    value: str,
+    entity_type: str,
+    *,
+    marked: bool = False,
+    rest: bool = False,
+    only_here: bool = False,
 ) -> Repetition:
     """How a value of this type is looked for elsewhere in the document.
 
     ``marked``: the user selected it, so even a single character counts.
     ``rest``: only the remainder of a value whose other part was already found.
+    ``only_here``: part of a value that says nothing on its own.
     """
+
+    if only_here:
+        return Repetition.NOWHERE
 
     characters = [char for char in unicodedata.normalize("NFKC", value) if char.isalnum()]
     if len(characters) < (1 if marked else 2) or (rest and _is_fragment(value)):

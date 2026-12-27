@@ -16,7 +16,7 @@ recomputes without detecting again.
 | Stage | What | Code |
 |---|---|---|
 | 0 | **Master data match.** Exact match against the customer, client and supplier lists of the user, as a `PatternRecognizer` with a deny list and score 1.0. Persons and organizations are separate lists. | `registry.py`, `vocabulary.py`, [master-data/README.md](../master-data/README.md) |
-| 1 | **Deterministic recognizers.** Regex, context and checksums: IBAN, email, phone (national formats for DE, AT and US; any country with a country code), tax and ID numbers, `DE_PLZ`, and so on. Customer numbers, case numbers and BIC codes need their field label; in forms and tables the value may also stand below the label, which word positions (PDF, OCR) and table cells (Word, Excel, CSV) show. | `deterministic_recognizers.py`, `detection/columns.py`, `detection/pipeline.py` |
+| 1 | **Deterministic recognizers.** Regex, context and checksums: IBAN, email, phone (national formats for DE, AT and US; any country with a country code), tax and ID numbers, `DE_PLZ`, and so on. Customer numbers, case numbers and BIC codes need their field label; in forms and tables the value may also stand below the label, which word positions (PDF, OCR) and table cells (Word, Excel, CSV) show. Below its label, a street needs no house number, a phone number no area code, and a birth date may have gaps between its digits as in the boxes of a form. | `deterministic_recognizers.py`, `detection/columns.py`, `detection/tables.py`, `detection/pipeline.py` |
 | 2 | **Semantic detection.** NER with GLiNER (ONNX, CPU) or spaCy as a fallback, recall-oriented, followed by a stopword filter for business terms that are misclassified as names. | `detection/ner.py`, `detection/gliner_onnx.py`, `detection/word_classes.py`, [stopwords/README.md](../stopwords/README.md) |
 | 3 | **Suspicion check.** Two consecutive capitalized words that no entity covers become a question, minus sentence-initial words and [field labels](#field-labels). Further places of a recognized value become questions as well ([repetitions](#repetitions)). | `detection/suspicion.py`, `detection/pipeline.py`, `value_matching.py`, [stopwords/README.md](../stopwords/README.md) |
 | 4 | **Human review.** Questions are numbered; the user masks or keeps. Open questions are masked on save. | UI: `app/src/lib/features/review` |
@@ -160,6 +160,19 @@ of the page runs comes first. Lines in another direction, such as a note in the
 margin, follow after it instead of tearing its rows apart, and slanted lines, such
 as a watermark, come last (`extraction/reading_order.py`). A page that is stored
 sideways therefore gives the same text as an upright one.
+
+## Tables
+
+The text of a workbook or CSV file has one line per row, so neighboring cells look like one
+sentence to the rules and the models. `detection/tables.py` reads them by row and column:
+
+- A finding ends at its cell. One that only arises because two cells stand next to each
+  other, such as a name followed by an amount, is dropped.
+- A heading that leaves no doubt, such as "Straße", decides about its column if most cells
+  look like it. A street like "Neue Welt 3" has no form that a rule could recognize.
+- A heading confirms what the rules found below it, so a column of tax numbers or phone
+  numbers is not asked about cell by cell.
+- In a column of names, a cell without any finding becomes a question.
 
 ## Text recognition
 

@@ -39,6 +39,10 @@ ALWAYS_MASKED_DETECTORS = frozenset(
     }
 )
 
+#: Part of a value that says nothing on its own, such as the postcode of an address in a
+#: table. It is masked at its place, but not looked for elsewhere in the document.
+ONLY_HERE_DETECTOR = "only_here"
+
 
 @dataclass(frozen=True, slots=True)
 class Finding:

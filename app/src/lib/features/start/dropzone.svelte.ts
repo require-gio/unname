@@ -30,8 +30,8 @@ export interface DropzoneMessage {
  * then navigate to the entry. If no file is accepted, delete the empty entry so the history
  * stays clean.
  *
- * While processing is still starting, do not block; just note the pending selection.
- * The shell holds the selection briefly and will submit it once ready. This avoids a
+ * While processing is still starting, do not block; just note the pending selections.
+ * The shell holds a selection briefly and will submit it once ready. This avoids a
  * double wait for users who drop files immediately after opening.
  */
 export class Dropzone {
@@ -39,8 +39,12 @@ export class Dropzone {
 	zieht = $state(false);
 	busy = $state(false);
 	message = $state<DropzoneMessage | null>(null);
-	/** Dropped while processing was still starting; will be released with the gate. */
-	queued = $state<Selection | null>(null);
+	/**
+	 * Selections that arrived while processing was still starting or while another one was
+	 * being handed over. macOS reports documents of different kinds that are opened together
+	 * one kind after the other, so a second selection follows within moments.
+	 */
+	queued = $state<Selection[]>([]);
 
 	/** Temporary block while processing is starting. */
 	get starts(): boolean {
@@ -70,14 +74,18 @@ export class Dropzone {
 	}
 
 	async accept(selection: Selection): Promise<void> {
-		if (this.busy) return;
+		if (this.busy) {
+			// The shell has handed the selection out; without this its files would be lost.
+			if (selection.names.length > 0) this.queued.push(selection);
+			return;
+		}
 		const connection = sidecarGate.connection;
 		if (!connection || !sidecarGate.mayUpload) {
 			// Blocked: the drop area already shows the reason; a drop during the block
 			// is ignored by the shell. Only the start can be waited for.
 			if (this.starts && selection.names.length > 0) {
 				this.message = null;
-				this.queued = selection;
+				this.queued.push(selection);
 			}
 			return;
 		}
@@ -98,24 +106,29 @@ export class Dropzone {
 				kind: 'documents',
 				masking: start.presetLoaded ? start.masking.asRequest() : null
 			});
-			const result = await submitSelection(entry.id, selection.id);
-			if (result.accepted.length === 0) {
+			let accepted = 0;
+			let skipped = 0;
+			let shortened = false;
+			const rejected: RejectedFile[] = [];
+			// What arrives in the meantime belongs to the same entry.
+			for (let next: Selection | undefined = selection; next; next = this.queued.shift()) {
+				const result = await submitSelection(entry.id, next.id);
+				accepted += result.accepted.length;
+				rejected.push(...result.rejected);
+				skipped += next.skipped;
+				shortened ||= next.truncated;
+			}
+			if (accepted === 0) {
 				await discard(connection, entry.id);
 				this.message = {
-					text: t('dropzone.allRejected', { n: result.rejected.length }),
-					rejected: result.rejected
+					text: t('dropzone.allRejected', { n: rejected.length }),
+					rejected
 				};
 				return;
 			}
 			void history.update();
 			await goto(resolve('/(app)/entry/[id]', { id: entry.id }), {
-				state: {
-					inputs: {
-						rejected: result.rejected,
-						skipped: selection.skipped,
-						shortened: selection.truncated
-					}
-				}
+				state: { inputs: { rejected, skipped, shortened } }
 			});
 		} catch {
 			if (entry) await discard(connection, entry.id);
@@ -123,22 +136,24 @@ export class Dropzone {
 		} finally {
 			this.busy = false;
 		}
+		// Came while the entry was already opening: it gets an entry of its own.
+		const late = this.queued.shift();
+		if (late) await this.accept(late);
 	}
 
 	/**
-	 * Submit the pending selection once the gate releases. If the start fails or
-	 * resets, discard it with a message; otherwise a stale promise would remain.
+	 * Submit the pending selections once the gate releases. If the start fails or
+	 * resets, discard them with a message; otherwise a stale promise would remain.
 	 *
 	 * Reads the gate state; called from a `$effect`.
 	 */
 	nachholen(): void {
-		const selection = this.queued;
-		if (!selection) return;
+		if (this.busy || this.queued.length === 0) return;
 		if (sidecarGate.mayUpload && sidecarGate.connection) {
-			this.queued = null;
-			void this.accept(selection);
+			const selection = this.queued.shift();
+			if (selection) void this.accept(selection);
 		} else if (!this.starts) {
-			this.queued = null;
+			this.queued = [];
 			this.message = { text: t('dropzone.queued.expire'), rejected: [] };
 		}
 	}

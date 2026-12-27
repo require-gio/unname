@@ -76,10 +76,10 @@
 			eingebettet
 			spellcheck={false}
 			placeholder={t('restore.placeholder')}
-			class="h-110 bg-field"
+			class="restore-column bg-field"
 		/>
 	{:else}
-		<div class="flex h-110 flex-col gap-3 bg-field p-4.5">
+		<div class="flex restore-column flex-col gap-3 bg-field p-4.5">
 			<DropZone
 				variant="kompakt"
 				title={t('restore.file.drop')}

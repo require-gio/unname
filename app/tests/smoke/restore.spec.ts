@@ -176,9 +176,9 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 		`/entry/${HERE}`
 	);
 	await expect(navigation).toContainText('Rechnung & Angebot');
-	await expect(navigation.locator('[aria-current="page"]')).toHaveText('Antwort zurückübersetzt');
+	await expect(navigation.locator('[aria-current="page"]')).toHaveText('Antwort zurückübersetzen');
 	await expect(
-		page.getByRole('heading', { name: 'Antwort zurückübersetzt', level: 1 })
+		page.getByRole('heading', { name: 'Antwort zurückübersetzen', level: 1 })
 	).toBeVisible();
 
 	await page.getByRole('textbox', { name: 'Antwort der KI' }).fill(ANSWER);
@@ -193,6 +193,9 @@ test('Milestone G: AI answer with codes from two entries, unknown code, nothing 
 	await expect(count).toContainText(
 		'Ein Code unbekannt – nicht in der Übersetzungstabelle: anderes Gerät oder älterer Schlüssel'
 	);
+	// Also with a notice, everything stays in a window of the default size.
+	for (const name of ['Als Datei speichern', 'Kopieren'])
+		await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
 	// Show board for restore step 5.
 	await board(page, '5-restore');
 
