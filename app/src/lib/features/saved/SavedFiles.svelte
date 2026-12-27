@@ -8,7 +8,7 @@
 		type Saving,
 		type SavedLine
 	} from '#lib/saved/saved.js';
-	import { downloadMaskedFiles, openMaskedFile } from '#lib/sidecar/save.js';
+	import { copyMaskedText, downloadMaskedFiles, openMaskedFile } from '#lib/sidecar/save.js';
 	import type { Entry } from '#lib/sidecar/api.gen.js';
 	import { sidecarGate } from '#lib/sidecar/gate.svelte.js';
 	import { t } from '#lib/state/i18n.svelte.js';
@@ -57,16 +57,25 @@
 		if (!codes || saving.files.some((file) => file.output.redacted_areas)) return total;
 		return t('saved.codes', { n: copies.reduce((sum, line) => sum + line.masked, 0) });
 	});
-	let pending = $state<{ action: 'open' | 'download'; id: string | null } | null>(null);
+	type Action = 'open' | 'copy' | 'download';
+	const errors = {
+		open: 'saved.openError',
+		copy: 'saved.copyError',
+		download: 'saved.downloadError'
+	} as const;
+	let pending = $state<{ action: Action; id: string | null } | null>(null);
 	const locked = $derived(!sidecarGate.mayRead || pending !== null);
 	const downloadLocked = $derived(locked || !sidecarGate.mayExport);
 
-	async function access(action: 'open' | 'download', id: string | null) {
+	async function access(action: Action, id: string | null) {
 		if (action === 'download' ? downloadLocked : locked) return;
 		pending = { action, id };
 		try {
 			if (action === 'open' && id) {
 				await openMaskedFile(entry.id, saving.id, id);
+			} else if (action === 'copy' && id) {
+				await copyMaskedText(entry.id, saving.id, id);
+				toast(t('saved.textCopied'));
 			} else if (action === 'download') {
 				const name = await downloadMaskedFiles(entry.id, saving.id, id, t('save.tag'));
 				toast(t('saved.downloaded', { name }));
@@ -75,7 +84,7 @@
 			if (error === 'changed') toast.error(t('saved.fileChanged'));
 			else if (error === 'cloud') toast(t('restore.file.error.cloud'));
 			else if (error === 'unavailable') toast.error(t('saved.unavailable'));
-			else toast.error(t(action === 'open' ? 'saved.openError' : 'saved.downloadError'));
+			else toast.error(t(errors[action]));
 		} finally {
 			pending = null;
 		}
@@ -192,6 +201,17 @@
 				{/if}
 				{#if pending?.action === 'open' && pending.id === line.id}
 					<Spinner size={18} />
+				{/if}
+				{#if line.canAccess && !/\.(png|jpe?g)$/i.test(line.name)}
+					<Button
+						icon="copy"
+						class="size-9 px-0 text-ink-2 hover:text-link"
+						disabled={locked}
+						busy={pending?.action === 'copy' && pending.id === line.id}
+						aria-label={t('saved.copyText', { name: line.name })}
+						title={t('saved.copyText', { name: line.name })}
+						onclick={() => access('copy', line.id)}
+					/>
 				{/if}
 				{#if batch && line.canAccess}
 					<Button

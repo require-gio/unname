@@ -1325,6 +1325,15 @@ test('reversible save to another folder, then restore a KI answer', async ({ con
 	await expect
 		.poll(() => capture.commands.find((c) => c.command === 'open_saved_file')?.args)
 		.toEqual({ entryId: 'e-1', exportId: null, fileId: 'j-2' });
+	// A picture has no text to copy.
+	await expect(list.getByRole('button', { name: /als Text kopieren$/ })).toHaveCount(2);
+	await list.getByRole('button', { name: /^„Rechnung.*als Text kopieren$/ }).click();
+	await expect(page.getByText('Der maskierte Text ist in der Zwischenablage.')).toBeVisible();
+	expect(capture.commands.find((c) => c.command === 'copy_saved_text')?.args).toEqual({
+		entryId: 'e-1',
+		exportId: null,
+		fileId: 'j-1'
+	});
 	await list.getByRole('button', { name: /^„Rechnung.*herunterladen/ }).click();
 	await expect(
 		page.getByText(/„Rechnung_geschützt.pdf“ im Downloads-Ordner gespeichert/)

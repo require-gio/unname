@@ -15,12 +15,21 @@ from starlette.status import (
 
 from .. import workflow
 from ..api_common import parse_model, read_json_object
-from ..api_models import TextCommitRequest, TextCommitResponse, TextMaskRequest, TextMaskResponse
+from ..api_models import (
+    TextCommitRequest,
+    TextCommitResponse,
+    TextFromFileResponse,
+    TextMaskRequest,
+    TextMaskResponse,
+)
+from ..base_profile import base_profile
 from ..config import Settings
 from ..entries import EntryError
+from ..extraction import ExtractionError
 from ..processing import ProcessingError, ProcessingValidationError
 from ..services import PhaseOneServices
 from ..vault import VaultCollisionError, VaultError
+from .restore import read_single_upload
 
 
 def build_router(services: PhaseOneServices, settings: Settings) -> APIRouter:
@@ -47,6 +56,25 @@ def build_router(services: PhaseOneServices, settings: Settings) -> APIRouter:
         body = parse_model(TextCommitRequest, await read_json_object(request, max_bytes=max_bytes))
         result = await _run(workflow.text_commit, services, body)
         return TextCommitResponse.model_validate(result).model_dump(mode="json")
+
+    @router.post("/text/from-file")
+    async def text_from_file(request: Request) -> Any:
+        """The text of a saved copy in reading order, for the clipboard.
+
+        The shell reads the copy and compares it with the export before it sends the bytes.
+        """
+
+        upload = await read_single_upload(request, max_bytes=base_profile().max_file_bytes)
+        try:
+            document = await run_in_threadpool(
+                services.extractor().extract_bytes, upload.content, filename=upload.name
+            )
+        except ExtractionError as error:
+            raise HTTPException(
+                status_code=HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+        return TextFromFileResponse(text=document.text).model_dump(mode="json")
 
     return router
 

@@ -814,6 +814,9 @@ export const en: Record<MessageKey, Message> = {
 	'saved.downloadZip': 'Save all masked copies to Downloads as a ZIP',
 	'saved.downloaded': 'Saved “{name}” to Downloads.',
 	'saved.downloadError': 'Could not save to Downloads. Check permissions and available space.',
+	'saved.copyText': 'Copy “{name}” as text',
+	'saved.textCopied': 'The masked text is in the clipboard.',
+	'saved.copyError': 'Could not copy the text of the copy.',
 	'saved.openError': 'Could not open the file in the default viewer.',
 	'saved.unavailable':
 		'The saved copy is unavailable. Check its location or save the review again.',

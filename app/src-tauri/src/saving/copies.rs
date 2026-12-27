@@ -15,8 +15,9 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 use super::{
     numbered, persist_unique, plain_file_name, read_response, validate_tag, MAX_DUPLICATES,
 };
+use crate::clipboard::{self, CopyKind};
 use crate::finder;
-use crate::inputs::validate_entry_id;
+use crate::inputs::{self, validate_entry_id, Part};
 use crate::platform_security::SecurityScopedBookmarks;
 use crate::sidecar::{SidecarConnection, SidecarState};
 
@@ -28,9 +29,10 @@ pub enum CopyError {
     Cloud,
     Open,
     Download,
+    Copy,
 }
 
-use CopyError::*;
+use CopyError::{Changed, Cloud, Download, Open, Unavailable};
 
 struct Copy {
     name: String,
@@ -289,6 +291,49 @@ pub async fn open_saved_file(
     })
     .await
     .map_err(|_| Open)?
+}
+
+/// The text goes from the sidecar to the clipboard without passing the webview.
+#[tauri::command]
+pub async fn copy_saved_text(
+    app: AppHandle,
+    entry_id: String,
+    export_id: Option<String>,
+    file_id: String,
+) -> Result<(), CopyError> {
+    let connection = app
+        .state::<SidecarState>()
+        .upload_connection()
+        .ok_or(Unavailable)?;
+    let selection = Selection::load(
+        Some(connection.clone()),
+        &entry_id,
+        export_id.as_deref(),
+        Some(&file_id),
+    )
+    .await?;
+    let handle = app.clone();
+    let part = tauri::async_runtime::spawn_blocking(move || {
+        with_folder(&handle, &selection.folder, |folder| {
+            let file = &selection.files[0];
+            let mut content = Vec::new();
+            file.transfer(&folder.join(&file.name), &mut content)?;
+            Ok(Part {
+                name: file.name.clone(),
+                content,
+                path: None,
+            })
+        })
+    })
+    .await
+    .map_err(|_| Unavailable)??;
+    let url = format!("{}/text/from-file", connection.base_url);
+    let response = inputs::post_parts(&connection.client(), &connection, &url, &[part])
+        .await
+        .map_err(|_| CopyError::Copy)?;
+    let text = response["text"].as_str().ok_or(CopyError::Copy)?;
+    clipboard::copy(&app, text, CopyKind::Masked).map_err(|_| CopyError::Copy)?;
+    Ok(())
 }
 
 #[tauri::command]

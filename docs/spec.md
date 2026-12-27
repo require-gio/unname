@@ -967,6 +967,9 @@ text layer", "One page saved as an image" or "Saved as text – code in the imag
 reliably readable") and the checksum – never original values, replacements or text
 excerpts.
 
+The text of a saved copy can also be copied, in reading order. The shell first compares the
+file with the export, and the text goes straight from the sidecar to the clipboard.
+
 ### 9.5 Restoring
 
 Paste an AI answer or drop it as a file (DOCX, XLSX, Markdown, text); the codes

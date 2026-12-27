@@ -862,6 +862,9 @@ export const de = {
 	'saved.downloaded': '„{name}“ im Downloads-Ordner gespeichert.',
 	'saved.downloadError':
 		'Speichern im Downloads-Ordner fehlgeschlagen. Prüfen Sie die Zugriffsrechte und den freien Speicherplatz.',
+	'saved.copyText': '„{name}“ als Text kopieren',
+	'saved.textCopied': 'Der maskierte Text ist in der Zwischenablage.',
+	'saved.copyError': 'Der Text der Kopie ließ sich nicht kopieren.',
 	'saved.openError': 'Die Datei ließ sich nicht im Standardprogramm öffnen.',
 	'saved.unavailable':
 		'Die gespeicherte Kopie ist nicht verfügbar. Prüfen Sie den Speicherort oder speichern Sie erneut.',

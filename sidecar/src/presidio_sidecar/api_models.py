@@ -703,6 +703,12 @@ class TextCommitResponse(_Response):
     committed_mappings: int
 
 
+class TextFromFileResponse(_Response):
+    """Only for the shell, which puts the text into the clipboard."""
+
+    text: str
+
+
 # -- Restore ------------------------------------------------------
 
 

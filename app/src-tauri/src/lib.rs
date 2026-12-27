@@ -488,6 +488,7 @@ pub fn run() {
             copy_text,
             reveal_export,
             saving::copies::open_saved_file,
+            saving::copies::copy_saved_text,
             saving::copies::download_saved_files,
             set_app_menu,
             set_job_progress,

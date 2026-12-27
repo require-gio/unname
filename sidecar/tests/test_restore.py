@@ -552,3 +552,14 @@ def test_names_of_other_entries_do_not_mark_usual_words(api: Harness, invented_n
         assert _restore_invented(api, other, text) == text
     text = "Der schneider in der Schneiderei"
     assert _restore_invented(api, invented_names, text) == text
+
+
+def test_text_of_a_saved_copy_can_be_read_for_the_clipboard(api: Harness) -> None:
+    files = {"file": ("Brief_geschützt.txt", b"An [Name A]\nLinz")}
+    result = api.client.post("/text/from-file", headers=AUTH, files=files)
+    assert result.json() == {"text": "An [Name A]\nLinz"}
+
+    broken = {"file": ("Brief.pdf", b"%PDF-1.7 broken")}
+    result = api.client.post("/text/from-file", headers=AUTH, files=broken)
+    assert result.status_code == 422
+    assert result.json()["detail"]["code"]

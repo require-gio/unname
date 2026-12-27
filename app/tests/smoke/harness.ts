@@ -305,6 +305,7 @@ export async function harness(
 						case 'download_saved_files':
 							if (copyError) return Promise.reject(copyError);
 							return args.fileId ? 'Rechnung_geschützt.pdf' : 'unname 2026-12-24.zip';
+						case 'copy_saved_text':
 						case 'open_saved_file':
 						case 'open_restored_file':
 							return null;

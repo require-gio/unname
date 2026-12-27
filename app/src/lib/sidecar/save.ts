@@ -110,6 +110,15 @@ export function openMaskedFile(
 	return invoke('open_saved_file', { entryId, exportId, fileId });
 }
 
+/** Copies the text of a masked copy in reading order. It does not pass the webview. */
+export function copyMaskedText(
+	entryId: string,
+	exportId: string | null,
+	fileId: string
+): Promise<void> {
+	return invoke('copy_saved_text', { entryId, exportId, fileId });
+}
+
 /** A null file ID selects all masked copies. Returns the actual, collision-free name. */
 export function downloadMaskedFiles(
 	entryId: string,
