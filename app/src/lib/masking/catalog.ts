@@ -72,7 +72,14 @@ export const CATALOG: readonly Category[] = [
 			'PASSWORD'
 		]
 	},
-	{ id: 'names', level: 2, standard: true, locked: false, circumstances: false, types: ['PERSON'] },
+	{
+		id: 'names',
+		level: 2,
+		standard: true,
+		locked: false,
+		circumstances: false,
+		types: ['PERSON', 'BIRTH_DATE']
+	},
 	{
 		id: 'addresses',
 		level: 2,

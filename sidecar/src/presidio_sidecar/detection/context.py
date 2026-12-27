@@ -97,7 +97,7 @@ _STREET_SUFFIXES = (*GERMAN_STREET_SUFFIXES, "street", "road", "avenue", "lane")
 _CODE_CONTINUATION = re.compile(r"[/\-.]\d")
 
 #: Types whose patterns may themselves be decimal or time forms.
-_NUMBER_FRAGMENT_EXEMPT = frozenset({"DATE_TIME", "IP_ADDRESS"})
+_NUMBER_FRAGMENT_EXEMPT = frozenset({"DATE_TIME", "BIRTH_DATE", "IP_ADDRESS"})
 #: Decimal fraction with leading zero (“0.2817504”): after the leading 0 of a phone number
 #: the area code always follows, never a separator.
 _LEADING_ZERO_DECIMAL = re.compile(r"0[.,]\d+")

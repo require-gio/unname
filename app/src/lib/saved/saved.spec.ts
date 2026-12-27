@@ -373,9 +373,11 @@ describe('entry report', () => {
 		expect(text).toContain('Prüfbericht – Rechnung');
 		expect(text).toContain('Methode: Anonymisierung');
 		expect(text).toContain('Ersatz-Stil: Platzhalter');
-		expect(text).toContain('Kategorien: Konto-, Ausweis- & Zugangsdaten, Namen, Orte');
+		expect(text).toContain(
+			'Kategorien: Konto-, Ausweis- & Zugangsdaten, Namen & Geburtsdaten, Orte'
+		);
 		expect(text).toContain('Maskierte Stellen: 4');
-		expect(text).toContain('  Namen: 3');
+		expect(text).toContain('  Namen & Geburtsdaten: 3');
 		expect(text).toContain('Beim Speichern ohne Entscheidung maskiert: 1');
 		expect(text).toContain(
 			'Dauerhaft maskiert (Schwärzung – noch nicht anonym), 4 Stellen maskiert, PDF-Prüfung: 2 Seiten gerendert'

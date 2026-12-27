@@ -442,7 +442,7 @@ export const de = {
 
 	// Categories — chip, singular in menu title, plural in “Keep all …”
 	'detection.single.finance_ids': 'Eine Konto-, Ausweis- oder Zugangsangabe',
-	'detection.single.names': 'Ein Name',
+	'detection.single.names': 'Ein Name oder Geburtsdatum',
 	'detection.single.addresses': 'Eine Anschrift',
 	'detection.single.contact': 'Ein Kontakt',
 	'detection.single.numbers': 'Eine Kunden- oder Aktennummer',
@@ -452,7 +452,7 @@ export const de = {
 	'detection.single.dates': 'Ein Datum',
 	'detection.single.other_indirect': 'Ein weiteres Merkmal',
 	'category.finance_ids': 'Konto-, Ausweis- & Zugangsdaten',
-	'category.names': 'Namen',
+	'category.names': 'Namen & Geburtsdaten',
 	'category.addresses': 'Anschriften',
 	'category.contact': 'Telefon & E-Mail',
 	'category.numbers': 'Kunden- & Aktennummern',
@@ -463,6 +463,7 @@ export const de = {
 	'category.other_indirect': 'Weitere Merkmale',
 	'category.finance_ids.one': 'Konto- oder Ausweisdaten',
 	'category.names.one': 'Name',
+	'category.birthDate.one': 'Geburtsdatum',
 	'category.addresses.one': 'Anschrift',
 	'category.contact.one': 'Kontakt',
 	'category.numbers.one': 'Nummer',
@@ -472,7 +473,7 @@ export const de = {
 	'category.dates.one': 'Datum',
 	'category.other_indirect.one': 'Merkmal',
 	'category.finance_ids.plural': 'Konto-, Ausweis- & Zugangsdaten',
-	'category.names.plural': 'Namen',
+	'category.names.plural': 'Namen & Geburtsdaten',
 	'category.addresses.plural': 'Anschriften',
 	'category.contact.plural': 'Telefonnummern & E-Mails',
 	'category.numbers.plural': 'Kunden- & Aktennummern',
@@ -484,6 +485,7 @@ export const de = {
 
 	// Questions and decisions
 	'question.suspicion.names': 'Möglicher Name',
+	'question.suspicion.birthDate': 'Mögliches Geburtsdatum',
 	'question.suspicion.phone': 'Mögliche Telefonnummer',
 	'question.suspicion.email': 'Mögliche E-Mail-Adresse',
 	'question.suspicion.contact': 'Mögliche Kontaktangabe',
@@ -496,6 +498,7 @@ export const de = {
 	'question.suspicion.dates': 'Mögliches Datum',
 	'question.suspicion.other_indirect': 'Mögliches Merkmal',
 	'question.uncertain.names': 'Name prüfen',
+	'question.uncertain.birthDate': 'Geburtsdatum prüfen',
 	'question.uncertain.phone': 'Telefonnummer prüfen',
 	'question.uncertain.email': 'E-Mail-Adresse prüfen',
 	'question.uncertain.contact': 'Kontaktangabe prüfen',

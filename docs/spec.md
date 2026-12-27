@@ -286,6 +286,10 @@ structured data, always active:
   numbers without a country code. A valid number with a country code counts from
   any country. Written as digits only (`0041446681800`) it could be an article
   number, so for other countries it becomes a question.
+- `BIRTH_DATE`: a date that its surroundings name as a birth date ("geb.",
+  "Geburtsdatum", "date of birth"), also below a column heading. The same date
+  elsewhere in the document counts as well. Unlike other dates, it is masked by
+  default, because it points to one person.
 - Customer numbers, case numbers and BIC codes count only with their field
   label. In forms and tables the value may stand below the label instead of
   after it; word positions and table cells link the two, so a neighbouring
@@ -565,7 +569,7 @@ to the classified types (`ENTITY_MINIMUM_LEVEL`).
 | Category | Types | Former level | Default |
 |---|---|---|---|
 | Account, ID & access data | `IBAN_CODE`, `BIC`, `CREDIT_CARD`, `CRYPTO`, `DE_TAX_ID`, `DE_TAX_NUMBER`, `DE_VAT_ID`, `AT_UID`, `AT_TAX_NUMBER`, `DE_SOCIAL_SECURITY`, `AT_SVNR`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_HEALTH_INSURANCE`, `US_SSN`, `US_ITIN`, `US_EIN`, `US_TIN`, `US_BANK_NUMBER`, `ABA_ROUTING_NUMBER`, `US_PASSPORT`, `US_DRIVER_LICENSE`, `SECRET`, `API_KEY`, `ACCESS_TOKEN`, `PASSWORD` | 1 | **always** (cannot be switched off) |
-| Names | `PERSON` | 2 | on |
+| Names & birth dates | `PERSON`, `BIRTH_DATE` | 2 | on |
 | Addresses | `ADDRESS`, `STREET_ADDRESS` | 2 | on |
 | Phone & email | `PHONE_NUMBER`, `EMAIL_ADDRESS`, `IP_ADDRESS` | 2 | on |
 | Customer & case numbers | `CUSTOMER_NUMBER`, `CASE_NUMBER`, `DE_KFZ`, custom patterns | 2 | on |
@@ -582,8 +586,8 @@ how much of the text is masked, and the residual-risk check (7.4) says what is
 left.
 
 **Exceptions instead of overrides per type.** "Keep only here" leaves exactly
-one occurrence in place; "Keep all names" takes the category out for the whole
-entry; locked categories can only be kept per occurrence. Both appear in the
+one occurrence in place; "Keep all names & birth dates" takes the category out
+for the whole entry; locked categories can only be kept per occurrence. Both appear in the
 review report.
 
 ### 7.3 Labels: when may "Anonymous" appear on screen?

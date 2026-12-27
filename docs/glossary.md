@@ -77,6 +77,7 @@ When the sidecar HTTP API already uses a term (routes, fields, enum values in
 | Bankleitzahl | routing number | `ABA_ROUTING_NUMBER` in the US |
 | Steuernummer | tax ID | US tax fields include EIN, ITIN and TIN |
 | Sozialversicherungsnummer | Social Security number | SSN in the US |
+| Geburtsdatum | date of birth | `BIRTH_DATE`; in the category names & birth dates |
 | Reisepassnummer | passport number | |
 | Führerscheinnummer | driver's license number | |
 | Ausgabe | output | |

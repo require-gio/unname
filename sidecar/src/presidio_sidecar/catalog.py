@@ -96,8 +96,8 @@ CATEGORIES: Final[tuple[Category, ...]] = (
     ),
     Category(
         id="names",
-        labels=_labels("Namen", "Names"),
-        entity_types=("PERSON",),
+        labels=_labels("Namen & Geburtsdaten", "Names & birth dates"),
+        entity_types=("PERSON", "BIRTH_DATE"),
         level=2,
         default=True,
         locked=False,
@@ -253,6 +253,7 @@ PLACEHOLDERS: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "LOCATION": _labels("Ort", "Place"),
         "DE_PLZ": _labels("PLZ", "Postcode"),
         "DATE_TIME": _labels("Datum", "Date"),
+        "BIRTH_DATE": _labels("Geburtsdatum", "Date of birth"),
         "NRP": _labels("Herkunft", "Origin"),
         "JOB_TITLE": _labels("Beruf", "Occupation"),
         "PROFESSION": _labels("Beruf", "Occupation"),

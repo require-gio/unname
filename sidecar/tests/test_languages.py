@@ -276,6 +276,42 @@ def test_other_numbers_are_no_austrian_tax_number(text: str) -> None:
     assert "AT_TAX_NUMBER" not in {kind for kind, _ in _hits(text, countries=("AT",))}
 
 
+@pytest.mark.parametrize(
+    ("text", "date"),
+    [
+        ("Geburtsdatum: 12.05.1984", "12.05.1984"),
+        ("Geburtsdatum\n12.05.1984", "12.05.1984"),
+        ("Geburtsdatum des Kindes: 3. März 2015", "3. März 2015"),
+        ("Maria Muster, geb. 12.05.1984, Wien", "12.05.1984"),
+        ("geb. am 1.5.84", "1.5.84"),
+        ("geboren in Linz am 12. Mai 1984", "12. Mai 1984"),
+        ("Die am 12.05.1984 in Wien geborene Klägerin", "12.05.1984"),
+        ("geb. 1984", "1984"),
+        ("Geburtsdatum\t1984-05-12T00:00:00", "1984-05-12T00:00:00"),
+        ("Date of birth: May 12, 1984", "May 12, 1984"),
+        ("DOB 05/22/1984", "05/22/1984"),
+        ("born on 12 May 1984", "12 May 1984"),
+    ],
+)
+def test_birth_date_after_its_label(text: str, date: str) -> None:
+    assert ("BIRTH_DATE", date) in _hits(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Rechnungsdatum: 12.05.2024",
+        "Maria Muster geb. Beispiel, Vertrag vom 12.05.2024",
+        "Geburtsdatum;Eintritt;01.03.2020",
+        "Geburtsdatum unbekannt. Termin am 12.05.2024",
+        "Geburtstag 2 / 1984",
+        "born 1984.50 EUR",
+    ],
+)
+def test_other_dates_are_no_birth_date(text: str) -> None:
+    assert "BIRTH_DATE" not in {kind for kind, _ in _hits(text)}
+
+
 def test_us_phones_in_mixed_documents() -> None:
     text = "Tel: +49 30 123456\nCell: 212-555-0142\nFax: +1 415 555 0199\nTel: 0511 2024567"
     expected = {"212-555-0142", "+1 415 555 0199", "+49 30 123456"}

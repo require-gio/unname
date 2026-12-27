@@ -414,7 +414,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// categories — chip, singular in menu title, plural in “Keep all …”
 	'detection.single.finance_ids': 'One account, ID or access detail',
-	'detection.single.names': 'One name',
+	'detection.single.names': 'One name or birth date',
 	'detection.single.addresses': 'One address',
 	'detection.single.contact': 'One contact',
 	'detection.single.numbers': 'One customer or file number',
@@ -424,7 +424,7 @@ export const en: Record<MessageKey, Message> = {
 	'detection.single.dates': 'One date',
 	'detection.single.other_indirect': 'One other characteristic',
 	'category.finance_ids': 'Account, ID & access data',
-	'category.names': 'Names',
+	'category.names': 'Names & birth dates',
 	'category.addresses': 'Addresses',
 	'category.contact': 'Phone & email',
 	'category.numbers': 'Customer & file numbers',
@@ -435,6 +435,7 @@ export const en: Record<MessageKey, Message> = {
 	'category.other_indirect': 'Other characteristics',
 	'category.finance_ids.one': 'Account or ID data',
 	'category.names.one': 'Name',
+	'category.birthDate.one': 'Date of birth',
 	'category.addresses.one': 'Address',
 	'category.contact.one': 'Contact',
 	'category.numbers.one': 'Number',
@@ -444,7 +445,7 @@ export const en: Record<MessageKey, Message> = {
 	'category.dates.one': 'Date',
 	'category.other_indirect.one': 'Characteristic',
 	'category.finance_ids.plural': 'account, ID & access data',
-	'category.names.plural': 'names',
+	'category.names.plural': 'names & birth dates',
 	'category.addresses.plural': 'addresses',
 	'category.contact.plural': 'phone numbers & emails',
 	'category.numbers.plural': 'customer & file numbers',
@@ -456,6 +457,7 @@ export const en: Record<MessageKey, Message> = {
 
 	// questions and decisions (Board “Components”)
 	'question.suspicion.names': 'Possible name',
+	'question.suspicion.birthDate': 'Possible date of birth',
 	'question.suspicion.phone': 'Phone number?',
 	'question.suspicion.email': 'Possible email',
 	'question.suspicion.contact': 'Contact details?',
@@ -468,6 +470,7 @@ export const en: Record<MessageKey, Message> = {
 	'question.suspicion.dates': 'Possible date',
 	'question.suspicion.other_indirect': 'Personal detail?',
 	'question.uncertain.names': 'Check name',
+	'question.uncertain.birthDate': 'Check date of birth',
 	'question.uncertain.phone': 'Check phone',
 	'question.uncertain.email': 'Check email',
 	'question.uncertain.contact': 'Check contact',

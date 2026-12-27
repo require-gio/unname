@@ -6,6 +6,7 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import replace
 from time import monotonic
 
 import regex
@@ -215,7 +216,9 @@ class DetectionPipeline:
                 language_at=language_lookup(languages, self.language),
                 term_check=term_check,
             )
-        resolved = resolve_overlaps((*base_findings, *ner_findings))
+        resolved = _with_repeated_birth_dates(
+            text, resolve_overlaps((*base_findings, *ner_findings))
+        )
         if on_resolved is not None:
             on_resolved(resolved)
         if progress is not None:
@@ -277,6 +280,28 @@ class DetectionPipeline:
             field_labels=tuple(field_labels),
         )
         return DetectionResult(confirmed=resolved, suspicious=suspicious, languages=languages)
+
+
+def _with_repeated_birth_dates(text: str, findings: tuple[Finding, ...]) -> tuple[Finding, ...]:
+    """Treat a date as a birth date if the document names it as one elsewhere.
+
+    Without its label, the same day would stay readable as an ordinary date.
+    """
+
+    births = {
+        compact_value(text[finding.start : finding.end])
+        for finding in findings
+        if finding.entity_type == "BIRTH_DATE"
+    }
+    if not births:
+        return findings
+    return tuple(
+        replace(finding, entity_type="BIRTH_DATE")
+        if finding.entity_type == "DATE_TIME"
+        and compact_value(text[finding.start : finding.end]) in births
+        else finding
+        for finding in findings
+    )
 
 
 def _language_at(segments: tuple[LanguageSegment, ...], offset: int) -> str | None:

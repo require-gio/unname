@@ -36,6 +36,9 @@ _CREDENTIALS: Final = frozenset({"SECRET", "API_KEY", "ACCESS_TOKEN", "PASSWORD"
 #: Words, not numbers, even when they contain digits.
 _WORDS: Final = frozenset({"NRP", "JOB_TITLE", "PROFESSION"})
 
+#: Both get an invented date, which can look like a real one elsewhere.
+DATE_TYPES: Final = frozenset({"DATE_TIME", "BIRTH_DATE"})
+
 #: Groups are kept: they name the country or register, not the person. A pattern must
 #: match the number format, so that a manually marked name never stays readable.
 _KEPT_PARTS: Final = {

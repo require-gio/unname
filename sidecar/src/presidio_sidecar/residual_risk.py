@@ -176,6 +176,7 @@ _RARE_TERM_PATTERNS = (
 
 _ENTITY_CLASS = {
     "DATE_TIME": ResidualRiskClass.DATE_TIME,
+    "BIRTH_DATE": ResidualRiskClass.DATE_TIME,
     "LOCATION": ResidualRiskClass.LOCATION_REGION,
     "DE_PLZ": ResidualRiskClass.LOCATION_REGION,
     "US_ZIP": ResidualRiskClass.LOCATION_REGION,

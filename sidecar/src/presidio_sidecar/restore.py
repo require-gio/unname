@@ -40,6 +40,7 @@ from .catalog import CATEGORY_BY_ENTITY
 from .entries import EntryNotFoundError
 from .restored_files import RestoredFile
 from .saving import _split_name
+from .surrogates import DATE_TYPES
 from .vault import TokenRecord, TokenVault
 from .workflow import Upload, WorkflowError
 
@@ -344,7 +345,7 @@ class Restorer:
                 continue
             origin, entry_id = self._origin(record)
             # An invented date from another document can be a real date here.
-            if record.entity_type == "DATE_TIME" and (
+            if record.entity_type in DATE_TYPES and (
                 origin != "here" or _part_of_longer_date(text, match)
             ):
                 continue

@@ -41,7 +41,7 @@ from faker import Faker
 from . import vault_backup
 from .busy_files import retry_while_busy
 from .languages import PACKS, US_LOCALE
-from .surrogates import invented_date, invented_number
+from .surrogates import DATE_TYPES, invented_date, invented_number
 from .us_recognizers import uses_us_format
 
 SECRET_SIZE: Final = 32
@@ -604,7 +604,7 @@ class TokenVault:
             hmac.new(self._secret, seed_material, hashlib.sha256).digest()[:8],
             "big",
         )
-        if entity_type == "DATE_TIME":
+        if entity_type in DATE_TYPES:
             return invented_date(value, Random(seed), attempt=attempt, language=language)
         locale = PACKS.get(language, PACKS["de"]).faker_locale
         if uses_us_format(entity_type, value):

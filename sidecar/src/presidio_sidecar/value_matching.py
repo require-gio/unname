@@ -34,6 +34,8 @@ class Repetition(IntEnum):
 #: Up to this many letters or digits, ordinary words contain a value by chance:
 #: "Jan" in "Januar", "LG" in "erfolgreich".
 _SHORT: Final = 3
+#: A birth date of only a year is also the year of anything else in the document.
+_YEAR: Final = 4
 #: Values of these types are words. All others are numbers or codes, which must
 #: also be found where a space got lost.
 _NAME_TYPES: Final = frozenset({"PERSON", "ORGANIZATION", "LOCATION"})
@@ -63,6 +65,8 @@ def repetition_rule(
 
     characters = [char for char in unicodedata.normalize("NFKC", value) if char.isalnum()]
     if len(characters) < (1 if marked else 2) or (rest and _is_fragment(value)):
+        return Repetition.NOWHERE
+    if entity_type == "BIRTH_DATE" and len(characters) <= _YEAR:
         return Repetition.NOWHERE
     if len(characters) <= _SHORT:
         return Repetition.WORD

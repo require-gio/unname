@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from io import BytesIO
 
 import fitz
@@ -16,6 +17,7 @@ from presidio_sidecar.detection.columns import column_findings
 from presidio_sidecar.deterministic_recognizers import (
     AtTaxNumberRecognizer,
     BicRecognizer,
+    BirthDateRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
     create_deterministic_recognizers,
@@ -27,6 +29,7 @@ FIELDS = (
     BicRecognizer().column_field(),
     CaseNumberRecognizer().column_field(),
     AtTaxNumberRecognizer().column_field(),
+    BirthDateRecognizer({"mai": 5}).column_field(),
 )
 
 
@@ -335,3 +338,36 @@ def test_austrian_tax_number_below_its_label() -> None:
         ]
     )
     assert _found(document) == [("AT_TAX_NUMBER", "12 345/6789")]
+
+
+def test_birth_dates_below_a_column_heading() -> None:
+    workbook = Workbook()
+    sheet = workbook.active
+    for row in (
+        ("Name", "Geburtsdatum", "Eintritt"),
+        ("Maria Muster", datetime(1984, 5, 12), datetime(2020, 3, 1)),
+        ("Max Muster", "3. Mai 1990", "01.04.2021"),
+    ):
+        sheet.append(row)
+    output = BytesIO()
+    workbook.save(output)
+    document = extract_bytes(output.getvalue(), filename="personal.xlsx", ocr="never")
+    assert _found(document) == [
+        ("BIRTH_DATE", "1984-05-12T00:00:00"),
+        ("BIRTH_DATE", "3. Mai 1990"),
+    ]
+
+
+def test_a_birth_date_is_recognized_again_without_its_label() -> None:
+    text = "Geburtsdatum: 12.05.1984\nRechnung vom 01.02.2026\nPatient 12.05.1984 erschienen"
+    result = PlainTextAnalyzer(
+        _NoMasterData(),  # type: ignore[arg-type]
+        deterministic_recognizers=create_deterministic_recognizers(),
+        semantic_pipeline=DetectionPipeline(ner=_NoNer()),
+    ).analyze(text, progress=lambda _phase: None)
+    found = [(f.entity_type, text[f.start : f.end]) for f in result.confirmed]
+    assert found == [
+        ("BIRTH_DATE", "12.05.1984"),
+        ("DATE_TIME", "01.02.2026"),
+        ("BIRTH_DATE", "12.05.1984"),
+    ]

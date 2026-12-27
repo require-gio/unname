@@ -41,6 +41,7 @@ from .residual_risk import (
     ResidualRiskResult,
     ResidualRiskStatus,
 )
+from .surrogates import DATE_TYPES
 from .value_matching import Repetition, is_repetition, marked_rule, repetition_rule
 from .vault import (
     PendingMapping,
@@ -160,6 +161,7 @@ ENTITY_MINIMUM_LEVEL: Final[Mapping[str, ProtectionLevel]] = MappingProxyType(
         "PASSWORD": ProtectionLevel.CRITICAL,
         # Level 2: direct identifiers
         "PERSON": ProtectionLevel.DIRECT,
+        "BIRTH_DATE": ProtectionLevel.DIRECT,
         "EMAIL_ADDRESS": ProtectionLevel.DIRECT,
         "PHONE_NUMBER": ProtectionLevel.DIRECT,
         "ADDRESS": ProtectionLevel.DIRECT,
@@ -791,7 +793,7 @@ class _Staging:
         # one. Both would look the same here, so the code takes its place. The same goes
         # for a name that an earlier version stored although it contains the original.
         if shows_original(surrogate, pending.canonical) or (
-            pending.entity_type == "DATE_TIME" and self._originals.appear_in(surrogate)
+            pending.entity_type in DATE_TYPES and self._originals.appear_in(surrogate)
         ):
             return token
         return surrogate
@@ -980,7 +982,7 @@ class TextProcessor:
             ]
         _validate_selected(selected, request)
         # Dates that stay readable count as well: an invented one must not look like them.
-        dates = (entry for entry in catalog.values() if entry.entity_type == "DATE_TIME")
+        dates = (entry for entry in catalog.values() if entry.entity_type in DATE_TYPES)
         staging = (
             None
             if commit

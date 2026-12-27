@@ -662,9 +662,16 @@ describe('Menu at a single location', () => {
 			title: 'Name (3 Stellen)',
 			entries: [
 				{ label: 'Nur hier behalten', action: 'onlyHere' },
-				{ label: 'Alle Namen behalten', action: 'categoryFrom' }
+				{ label: 'Alle Namen & Geburtsdaten behalten', action: 'categoryFrom' }
 			]
 		});
+	});
+
+	it('names a birth date as such', () => {
+		const segment = { kind: 'code', text: '<<X>>', category: 'names' } as const;
+		expect(codeMenu(segment, { ...context, places: 1, birthDate: true }, t)?.title).toBe(
+			'Geburtsdatum (eine Stelle)'
+		);
 	});
 
 	it('never shows locked categories as whole (E3)', () => {
@@ -729,7 +736,7 @@ describe('Detection runs', () => {
 	it('counts "Bisher gefunden" in catalog order without zeros', () => {
 		expect(previousFound({ names: 12, finance_ids: 3, addresses: 1, dates: 0 }, t)).toEqual([
 			{ num: 3, label: 'Konto-, Ausweis- & Zugangsdaten' },
-			{ num: 12, label: 'Namen' },
+			{ num: 12, label: 'Namen & Geburtsdaten' },
 			{ num: 1, label: 'Eine Anschrift' }
 		]);
 	});

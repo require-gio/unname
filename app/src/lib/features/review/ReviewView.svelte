@@ -735,6 +735,7 @@
 		const id = segment.id ?? '';
 		const category = segment.category ?? 'numbers';
 		const finding = findings.findings.find((kandidat) => kandidat.id === id);
+		const birthDate = finding?.type === 'BIRTH_DATE';
 		const handId = segment.hand ?? id;
 		const hand = currentFile.status.manual.find((entryHand) => entryHand.id === handId);
 		return codeMenu(
@@ -743,9 +744,11 @@
 				question: finding?.question != null,
 				decision: currentFile.status.decisions[id],
 				locked: CATALOG.find((k) => k.id === category)?.locked ?? false,
-				places:
-					findings.counts.by_category[category] ??
-					findings.findings.filter((f) => f.category === category).length,
+				places: birthDate
+					? findings.findings.filter((f) => f.type === 'BIRTH_DATE').length
+					: (findings.counts.by_category[category] ??
+						findings.findings.filter((f) => f.category === category).length),
+				birthDate,
 				correction: hand?.corrected !== undefined
 			},
 			t

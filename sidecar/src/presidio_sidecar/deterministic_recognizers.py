@@ -116,6 +116,7 @@ CUSTOM_ENTITY_TYPES = frozenset(
         "US_PASSPORT",
         "US_DRIVER_LICENSE",
         "US_ZIP",
+        "BIRTH_DATE",
         "AT_UID",
         "AT_TAX_NUMBER",
         "AT_SVNR",
@@ -1127,6 +1128,90 @@ class StreetAddressRecognizer(LocalRecognizer):
 SUPPORTED_COUNTRIES = COUNTRIES
 
 
+_BIRTH_NOUN = (
+    r"(?:geburts(?:datum|dat\.?|tag|jahr)|geb\.?[ -]?(?:datum|dat\.?|tag)"
+    r"|(?:date|year)[ ]of[ ]birth|birth[ -]?(?:date|day|year)|d\.?o\.?b\.?)"
+)
+_BIRTH_VERB = r"(?:geboren(?:e[rsnm]?)?|geb\.|born)"
+_BIRTH_LABEL = f"(?:{_BIRTH_NOUN}|{_BIRTH_VERB})"
+#: Words between label and date: "geboren in Wien am", "Geburtsdatum des Kindes:".
+#: A tab, semicolon or line break starts another field. A comma may stand in a label
+#: ("Geburtsdatum, Geburtsort:"), but after "geb. Beispiel" it ends the maiden name.
+_BIRTH_BEFORE = (
+    rf"(?:{_BIRTH_NOUN}(?!\w)\s*(?:[^\d\t\n\r;.]{{0,40}}?[ :(])?"
+    rf"|{_BIRTH_VERB}(?!\w)\s*(?:[^\d\t\n\r;.,]{{0,40}}?[ :(])?)"
+)
+
+
+class BirthDateRecognizer(_CaptureGroupRecognizer):
+    """Dates of birth, recognized by the words around them.
+
+    Together with a name or a postcode, a birth date points to one person. It is
+    therefore masked by default, unlike the other dates of a document.
+    """
+
+    def __init__(
+        self,
+        months: Mapping[str, int],
+        supported_language: str = "de",
+    ) -> None:
+        if not months:
+            raise ValueError("months darf nicht leer sein.")
+        names = sorted(months, key=len, reverse=True)
+        month = "(?:" + "|".join(re.escape(name) for name in names) + r")\.?"
+        day = r"(?:0?[1-9]|[12]\d|3[01])"
+        number = r"(?:0?[1-9]|1[0-2])"
+        year = r"(?:19|20)\d{2}"
+        date = (
+            rf"(?:{year}-{number}-{day}(?:T\d{{2}}:\d{{2}}(?::\d{{2}})?)?"
+            rf"|{day}(?P<%s>[./-])[ ]?{number}(?P=%s)[ ]?(?:{year}|\d{{2}})"
+            rf"|{number}(?P<%sm>[/-]){day}(?P=%sm)(?:{year}|\d{{2}})"
+            rf"|{day}(?:\.|st|nd|rd|th)?[ -]?(?:of[ ])?{month},?[ -]?(?:{year}|\d{{2}})"
+            rf"|{month}[ ]{day}(?:st|nd|rd|th)?,?[ ]{year})"
+        ).replace("%s", "sep")
+        value = rf"(?<![\w./-])(?P<value>{date})(?![\w/-]|\.\d)"
+        self._date = re.compile(rf"(?<![\w./-]){date}(?![\w/-]|\.\d)", re.IGNORECASE)
+        self.CAPTURE_PATTERNS = (
+            _CapturePattern(
+                "Geburtsdatum nach Feldbezeichner",
+                re.compile(rf"(?<!\w){_BIRTH_BEFORE}\s*{value}", re.IGNORECASE),
+                1.0,
+            ),
+            _CapturePattern(
+                "Geburtsjahr nach Feldbezeichner",
+                re.compile(
+                    rf"(?<!\w){_BIRTH_LABEL}(?!\w)[ \t]*:?[ \t]*(?:in[ ])?"
+                    rf"(?P<value>{year})(?![\w/-]|[.,]\d)",
+                    re.IGNORECASE,
+                ),
+                1.0,
+            ),
+            _CapturePattern(
+                "Datum vor „geboren“",
+                re.compile(
+                    rf"{value}(?:[ ]in[ ][^\W\d_][\w.-]*(?:[ ][\w.-]+)?)?[ ]geboren", re.IGNORECASE
+                ),
+                1.0,
+            ),
+        )
+        super().__init__(
+            supported_entities=["BIRTH_DATE"],
+            supported_language=supported_language,
+            context=["geburtsdatum", "geboren", "geb", "date of birth", "born", "dob"],
+        )
+
+    def column_field(self) -> ColumnField:
+        """The same labels and dates for a value that stands below its label."""
+
+        return ColumnField(
+            entity_type="BIRTH_DATE",
+            label=re.compile(rf"(?<!\w){_BIRTH_LABEL}(?!\w)", re.IGNORECASE),
+            accepts=lambda value: self._date.fullmatch(value) is not None,
+            detector=self.name,
+            phrase=self._date,
+        )
+
+
 def create_deterministic_recognizers(
     *,
     enable_de_plz: bool = False,
@@ -1208,6 +1293,7 @@ def create_deterministic_recognizers(
             ],
         ),
         MonthNameDateRecognizer(months),
+        BirthDateRecognizer(months),
         BicRecognizer(),
         CaseNumberRecognizer(
             labels=[label for item in language_packs for label in item.case_labels]
