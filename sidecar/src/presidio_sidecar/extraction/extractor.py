@@ -424,11 +424,17 @@ class DocumentExtractor:
 
         import fitz
 
-        for image in page.get_image_info(xrefs=True):
+        try:
+            images = page.get_image_info(xrefs=True)
+        except Exception:
+            # Looking up the xrefs loads every picture of the page, and one damaged picture
+            # makes that fail. Without them, blank pictures are reported as well.
+            images = page.get_image_info()
+        for image in images:
             rect = fitz.Rect(image["bbox"]) & page.rect * page.derotation_matrix
             if rect.is_empty or min(rect.width, rect.height) < _MIN_PICTURE_SIDE:
                 continue
-            xref = int(image["xref"])
+            xref = int(image.get("xref", 0))
             if xref:
                 if xref not in ink_ratios:
                     ink_ratios[xref] = _image_ink_ratio(
