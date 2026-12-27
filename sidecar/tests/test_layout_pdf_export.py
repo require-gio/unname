@@ -19,6 +19,7 @@ the Playwright test (``layout.spec.ts``), because only there the view is drawn.
 from __future__ import annotations
 
 import io
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -117,12 +118,14 @@ def _plan_and_export(
 
 
 def _code_spans(page: fitz.Page) -> list[dict[str, Any]]:
+    """Each code by itself, also if it continues a text in the same font."""
+
     return [
-        span
-        for block in page.get_text("dict")["blocks"]
+        {**span, "text": match.group(), "origin": span["chars"][match.start()]["origin"]}
+        for block in page.get_text("rawdict")["blocks"]
         for line in block.get("lines", ())
         for span in line["spans"]
-        if "<<PERSON_" in span["text"]
+        for match in re.finditer(r"<<PERSON_\d+>>", "".join(char["c"] for char in span["chars"]))
     ]
 
 

@@ -105,8 +105,10 @@ def _spans(textpage: fitz.TextPage) -> dict[tuple[int, int], list[dict[str, Any]
     }
 
 
-def page_characters(page: fitz.Page, *, annotations: bool = True) -> list[Character]:
-    """The characters of a page except spaces, in the order of its content.
+def page_characters(
+    page: fitz.Page, *, annotations: bool = True, spaces: bool = False
+) -> list[Character]:
+    """The characters of a page, in the order of its content; ``spaces`` adds those as well.
 
     Without ``annotations``, those of form fields and notes are left out.
     """
@@ -120,7 +122,7 @@ def page_characters(page: fitz.Page, *, annotations: bool = True) -> list[Charac
             number += 1
             direction = line["dir"]
             for char in (char for span in line["spans"] for char in span["chars"]):
-                if char["c"].strip():
+                if char["c"].strip() or (spaces and not char.get("synthetic", True)):
                     origin = char["origin"]
                     box = fitting_box(char["bbox"], origin, direction)
                     characters.append(Character(char["c"], origin, box, number, direction))

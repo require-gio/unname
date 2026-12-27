@@ -69,6 +69,7 @@ from .pdf_hidden import (
     shown_bookmarks,
     write_bookmarks,
 )
+from .pdf_order import Drawing, missing, neighbours, put_in_order
 from .pdf_picture import (
     delete_annotations,
     emptied,
@@ -716,6 +717,7 @@ def export_redacted_pdf(
                             areas=page_areas,
                             scan_codes=codes,
                             tolerance=_word_tolerance(way),
+                            in_order=True,
                         )
             failed.raise_first()
             requested = tuple(placed.get(item, item) for item in requested)
@@ -865,6 +867,7 @@ def redact_pdf_page(
     scan_codes: list[_PendingText] | None = None,
     areas: Sequence[fitz.Rect] = (),
     tolerance: float = _PDF_WORD_TOLERANCE_PT,
+    in_order: bool = False,
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Edit a page in memory: remove content, then draw areas and replacements.
 
@@ -876,6 +879,8 @@ def redact_pdf_page(
     With ``scan_codes``, OCR location codes are not drawn but
     collected there; the export merges them with the text layer
     (same position, same font). ``tolerance`` is how far another word may move.
+    ``in_order`` puts the replacements between the texts in the content of the page.
+    It looks the same, so the control image does not need it.
     """
 
     _validate_pdf_redaction_sources(page, redactions)
@@ -888,6 +893,7 @@ def redact_pdf_page(
     protected, letters = _protected_pdf_text(page, redactions, areas)
     slanted = [fitz.Rect(word.box) for word in words if slant(word.direction) > SLANTED]
     pictures = [fitz.Rect(info["bbox"]) for info in page.get_image_info()]
+    characters = page_characters(page, annotations=False, spaces=True) if in_order and plans else []
     # Unlike line-based masks, remove the entire area, including vector art and pixels.
     removal = list(areas)
     crossed: list[fitz.Rect] = []
@@ -912,7 +918,9 @@ def redact_pdf_page(
     _remove_remaining_characters(page, [item.rect for item in redactions])
     _remove_from_pdf_page(page, pixels, text=False, line_art=False)
     _remove_from_pdf_page(page, crossed, text=False)
-    placed = _draw_pdf_replacements(page, redactions, plans, scan_codes=scan_codes)
+    placed = _draw_pdf_replacements(
+        page, redactions, plans, scan_codes=scan_codes, characters=characters
+    )
     for area in areas:
         page.draw_rect(area, color=None, fill=(0, 0, 0), width=0, overlay=True)
     _verify_protected_pdf_words(page, protected, letters=letters, tolerance=tolerance)
@@ -1205,12 +1213,14 @@ def _draw_pdf_replacements(
     *,
     scan_codes: list[_PendingText] | None = None,
     all_codes: bool = False,
+    characters: Sequence[Character] = (),
 ) -> dict[PdfRedaction, PdfRedaction]:
     """Draws areas and replacement texts after removal.
 
     Returns for each redaction the version to be validated: with the
     actually described box, or without replacement text if it found no space.
     ``scan_codes`` gets the codes of OCR places, or ``all_codes`` of the page.
+    With the ``characters`` before the removal, the drawings go where the originals were.
     """
 
     rotation = page.rotation
@@ -1218,7 +1228,14 @@ def _draw_pdf_replacements(
         page.set_rotation(0)
     try:
         result: dict[PdfRedaction, PdfRedaction] = {}
+        drawings: list[tuple[int, Drawing]] = []
+        if characters:
+            page.wrap_contents()
+        before = page.get_contents()
+        left = page_characters(page, annotations=False, spaces=True) if characters else []
+        removed = missing(characters, left)
         for plan in plans:
+            known = len(page.get_contents())
             item = redactions[plan.index]
             cover = plan.cover
             verified = item
@@ -1262,6 +1279,14 @@ def _draw_pdf_replacements(
                     rotate=-plan.turn % 360,
                 )
             result[item] = verified
+            if characters:
+                found = neighbours(characters, removed, item.rect)
+                start, following = found or ((0.0, 0.0), None)
+                streams = tuple(page.get_contents()[known:])
+                drawings.append((item.order, Drawing(tuple(cover), streams, start, following)))
+        if drawings:
+            drawings.sort(key=lambda pair: pair[0])
+            put_in_order(page, before, [drawing for _order, drawing in drawings])
         return result
     finally:
         if rotation:
