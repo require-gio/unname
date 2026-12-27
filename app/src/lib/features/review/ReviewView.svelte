@@ -9,7 +9,7 @@
 	import { cn } from '#lib/utils.js';
 	import { canRetry, rejectionText } from '#lib/inputs/rejection.js';
 	import { flowMap, gridMap, pagesMap } from '#lib/layout/map.js';
-	import { CATALOG, type CategoryId } from '#lib/masking/catalog.js';
+	import { CATALOG, categoryForType, type CategoryId } from '#lib/masking/catalog.js';
 	import { sourceSection } from '#lib/review/selection.js';
 	import { anchorFrom, rectReference, schweben, type Reference } from '#lib/review/dom.js';
 	import {
@@ -78,7 +78,7 @@
 	import PageFaithfulViewer from './layout/PageFaithfulViewer.svelte';
 	import TableViewer from './layout/TableViewer.svelte';
 	import ReviewPanel from './ReviewPanel.svelte';
-	import SelectionMenu, { TYPE_FOR_KIND, type InfoKind } from './SelectionMenu.svelte';
+	import SelectionMenu, { kindForType, TYPE_FOR_KIND, type InfoKind } from './SelectionMenu.svelte';
 	import SideBySide from './SideBySide.svelte';
 	import OcrNotice from './OcrNotice.svelte';
 	import UploaderOverlay from './UploaderOverlay.svelte';
@@ -535,9 +535,16 @@
 		maskedPlaces(currentFile?.result ?? null, questionsList) +
 			(currentFile?.status.redactions.length ?? 0)
 	);
-	const count = $derived(
-		(findings?.counts.by_category ?? {}) as Partial<Record<CategoryId, number>>
-	);
+	const count = $derived.by(() => {
+		const counts = { ...findings?.counts.by_category } as Partial<Record<CategoryId, number>>;
+		for (const entry of currentFile?.status.manual ?? []) {
+			// A corrected place is counted with the detected ones already.
+			if (entry.corrected !== undefined) continue;
+			const category = categoryForType(entry.type);
+			counts[category] = (counts[category] ?? 0) + 1;
+		}
+		return counts;
+	});
 	const filesCount = $derived(entryView.files.length);
 	const saveableCount = $derived(entryView.files.filter((file) => file.ready).length);
 	/** Everything that was chosen, including what was never accepted. */
@@ -879,6 +886,9 @@
 			.then((answer) => {
 				if (abort.signal.aborted || !selection) return;
 				selection.occurrence = answer;
+				const suggested = kindForType(answer.suggested_type);
+				// Only as a preselection: a kind that was chosen meanwhile stays.
+				if (suggested && selection.kind === 'name') selection.kind = suggested;
 				selection.loads = false;
 				if (selection.mode === 'search') {
 					selection.notice = answer.count === 0 ? t('selection.noOccurrence') : undefined;
@@ -1820,6 +1830,7 @@
 			bind:kind={selection.kind}
 			mode={selection.mode}
 			occurrence={selection.occurrence?.count ?? 0}
+			covered={selection.occurrence?.matches.filter((match) => match.covered).length ?? 0}
 			files={selection.occurrence?.file_count ?? 1}
 			loads={selection.loads}
 			notice={selection.notice}

@@ -1235,7 +1235,8 @@
 				"offset_encoding": { "const": "utf-16", "default": "utf-16", "type": "string" },
 				"matches": { "items": { "$ref": "#/$defs/Occurrence" }, "type": "array" },
 				"count": { "type": "integer" },
-				"file_count": { "type": "integer" }
+				"file_count": { "type": "integer" },
+				"suggested_type": { "anyOf": [{ "type": "string" }, { "type": "null" }], "default": null }
 			},
 			"required": ["entry_id", "matches", "count", "file_count"],
 			"type": "object",

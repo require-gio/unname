@@ -598,6 +598,10 @@ export const de = {
 		other: 'Wird an allen {n} Stellen maskiert.'
 	},
 	'selection.everywhere.files': 'Wird an allen {n} Stellen in {files} Dateien maskiert.',
+	'selection.covered': {
+		one: 'Eine davon ist schon erkannt.',
+		other: '{n} davon sind schon erkannt.'
+	},
 	'selection.mask': 'Maskieren',
 	'selection.expand.title': '»{text}« als eine Stelle maskieren',
 	'selection.expand': 'Stelle erweitern',

@@ -567,6 +567,10 @@ export const en: Record<MessageKey, Message> = {
 		other: 'Will be masked in all {n} spots.'
 	},
 	'selection.everywhere.files': 'Will be masked in all {n} spots across {files} files.',
+	'selection.covered': {
+		one: 'One of them is already detected.',
+		other: '{n} of them are already detected.'
+	},
 	'selection.mask': 'Mask',
 	'selection.expand.title': 'Mask »{text}« as one spot',
 	'selection.expand': 'Extend spot',

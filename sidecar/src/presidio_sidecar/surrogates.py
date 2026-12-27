@@ -326,6 +326,19 @@ _AT_CITIES = frozenset(city.casefold() for city in (*AustrianPlaces.cities, "Wie
 _DE_CITIES = frozenset(city.casefold() for city in (*GermanPlaces.cities, "Munich", "Cologne"))
 
 
+def likely_type(value: str) -> str | None:
+    """What a marked text most likely is, as long as its form alone shows it."""
+
+    words = value.casefold().strip()
+    if words in _AT_CITIES or words in _DE_CITIES:
+        return "LOCATION"
+    letters_and_digits = [character for character in value if character.isalnum()]
+    digits = sum(character.isdigit() for character in letters_and_digits)
+    if digits and digits * 2 >= len(letters_and_digits):
+        return "CUSTOMER_NUMBER"
+    return None
+
+
 def _phone_locale(value: str) -> str | None:
     locales = {"AT": AT_LOCALE, "DE": PACKS["de"].faker_locale, "GB": PACKS["en"].faker_locale}
 

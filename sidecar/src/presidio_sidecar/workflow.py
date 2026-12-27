@@ -82,6 +82,7 @@ from .processing import (
 from .profiles import ProfileRuleViolation, runtime_entity_type
 from .redactions import NO_REDACTIONS, RedactionPlan, plan_redactions
 from .services import PhaseOneServices
+from .surrogates import likely_type
 from .titles import TitleSource, documents_title, text_title
 
 
@@ -1310,6 +1311,7 @@ def occurrences(
         re.IGNORECASE if ignore_case else 0,
     )
     matches: list[dict[str, Any]] = []
+    detected_types: Counter[str] = Counter()
     files_with_matches: set[str] = set()
     for item in entry.files:
         try:
@@ -1322,8 +1324,13 @@ def occurrences(
             (finding.start, finding.end)
             for finding in (*detection.confirmed, *detection.suspicious)
         ]
+        types = {
+            (finding.start, finding.end): finding.entity_type for finding in detection.confirmed
+        }
         for match in pattern.finditer(text):
             start, end = match.span()
+            if match.span() in types:
+                detected_types[types[match.span()]] += 1
             matches.append(
                 {
                     "file_id": item.id,
@@ -1341,6 +1348,9 @@ def occurrences(
         "matches": matches,
         "count": len(matches),
         "file_count": len(files_with_matches),
+        "suggested_type": (
+            detected_types.most_common(1)[0][0] if detected_types else likely_type(needle)
+        ),
     }
 
 

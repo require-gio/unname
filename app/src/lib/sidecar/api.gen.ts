@@ -490,6 +490,7 @@ export interface OccurrencesResponse {
 	matches: Occurrence[];
 	count: number;
 	file_count: number;
+	suggested_type?: string | null;
 }
 /**
  * This interface was referenced by `UnnameApiV2`'s JSON-Schema

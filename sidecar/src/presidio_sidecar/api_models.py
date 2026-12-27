@@ -205,6 +205,8 @@ class OccurrencesResponse(_Response):
     matches: list[Occurrence]
     count: int
     file_count: int
+    #: Entity type of the same text elsewhere, or what its form shows; ``None`` if unknown.
+    suggested_type: str | None = None
 
 
 # -- Findings ----------------------------------------------------------------

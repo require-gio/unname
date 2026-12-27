@@ -702,6 +702,22 @@ def test_occurrences_in_all_files_of_entry(api: Harness) -> None:
     assert ignore_case["count"] == 3
 
 
+def test_marked_text_suggests_its_kind(api: Harness) -> None:
+    entry_id, _ = _entry_with_files(api, {"a.txt": "Termin in Wien, Zeichen 4711-B, Thema Falke."})
+    _wait_ready(api, entry_id)
+
+    def suggestion(text: str) -> str | None:
+        response = api.client.post(
+            f"/entries/{entry_id}/occurrences", headers=AUTH, json={"text": text}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["suggested_type"]
+
+    assert suggestion("Wien") == "LOCATION"
+    assert suggestion("4711-B") == "CUSTOMER_NUMBER"
+    assert suggestion("Falke") is None
+
+
 def test_running_file_can_be_aborted(api: Harness) -> None:
     api.analyzer.release.clear()
     entry_id, (slow, fast) = _entry_with_files(
