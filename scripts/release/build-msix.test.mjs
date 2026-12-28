@@ -35,6 +35,11 @@ test("the package holds the app, its notices and every icon the manifest names",
     const manifest = readFileSync(join(target, "AppxManifest.xml"), "utf8");
     const icons = [...manifest.matchAll(/Assets\\[\w.]+/g)].map(([path]) => path);
     assert.equal(icons.length, 3);
+    // Windows picks these by name: the icon without a tile, for dark and light surroundings.
+    for (const size of [16, 24, 32, 48, 256]) {
+      const name = `Assets\\Square44x44Logo.targetsize-${size}`;
+      icons.push(`${name}.png`, `${name}_altform-unplated.png`, `${name}_altform-lightunplated.png`);
+    }
     for (const file of [...icons, "unname.exe", "LICENSE.txt", "THIRD_PARTY_NOTICES\\pdf.md"]) {
       assert.ok(existsSync(join(target, ...file.split("\\"))), file);
     }

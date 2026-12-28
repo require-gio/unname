@@ -42,14 +42,41 @@ export function stage(appDir, version, target) {
   writeFileSync(join(target, "AppxManifest.xml"), manifest);
 }
 
-function makeappx() {
+/** Newest version of a tool from the Windows SDK. */
+function sdkTool(tool) {
   const kits = join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Windows Kits", "10", "bin");
   const newest = readdirSync(kits)
-    .filter((name) => existsSync(join(kits, name, "x64", "makeappx.exe")))
+    .filter((name) => existsSync(join(kits, name, "x64", tool)))
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
     .at(-1);
-  if (!newest) throw new Error(`No makeappx.exe under ${kits}; install the Windows SDK.`);
-  return join(kits, newest, "x64", "makeappx.exe");
+  if (!newest) throw new Error(`No ${tool} under ${kits}; install the Windows SDK.`);
+  return join(kits, newest, "x64", tool);
+}
+
+function run(tool, args) {
+  const result = spawnSync(sdkTool(tool), args, { stdio: "inherit" });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${tool} failed with exit code ${result.status}.`);
+}
+
+/**
+ * Index the icons in resources.pri. Without it Windows uses only the files the
+ * manifest names and never finds the sizes and the variants without a tile.
+ */
+export function indexIcons(folder) {
+  const work = mkdtempSync(join(tmpdir(), "unname-pri-"));
+  try {
+    // Only the icons: makepri would list every other file of the app as well.
+    cpSync(join(folder, "Assets"), join(work, "root", "Assets"), { recursive: true });
+    const config = join(work, "priconfig.xml");
+    run("makepri.exe", ["createconfig", "/cf", config, "/dq", "de-DE", "/o"]);
+    run("makepri.exe", [
+      "new", "/pr", join(work, "root"), "/cf", config,
+      "/mn", join(folder, "AppxManifest.xml"), "/of", join(folder, "resources.pri"), "/o",
+    ]);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
 function main() {
@@ -62,12 +89,9 @@ function main() {
   const folder = mkdtempSync(join(tmpdir(), "unname-msix-"));
   try {
     stage(resolve(values["app-dir"]), values.version, folder);
+    indexIcons(folder);
     // makeappx also validates the manifest against its schema.
-    const result = spawnSync(makeappx(), ["pack", "/o", "/d", folder, "/p", resolve(values.out)], {
-      stdio: "inherit",
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`makeappx failed with exit code ${result.status}.`);
+    run("makeappx.exe", ["pack", "/o", "/d", folder, "/p", resolve(values.out)]);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
