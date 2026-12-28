@@ -16,7 +16,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::window::{ProgressBarState, ProgressBarStatus};
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::busy_files::retry_while_busy;
@@ -70,6 +70,41 @@ impl WindowPreferences {
             .lock()
             .unwrap_or_else(|poison| poison.into_inner()) = settings;
         Ok(())
+    }
+}
+
+/// Creates the window from `tauri.conf.json`. It has `create: false` there, because
+/// the old form history can only be deleted while no WebView has it open.
+pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == MAIN_WINDOW)
+        .ok_or(tauri::Error::WindowNotFound)?;
+    #[cfg(windows)]
+    forget_form_history(&app.path().app_local_data_dir()?);
+    WebviewWindowBuilder::from_config(app, config)?.build()?;
+    Ok(())
+}
+
+/// Deletes what WebView2 remembered from text fields.
+///
+/// Up to version 1.0.0 its form history was on: everything typed or pasted,
+/// including whole letters, stayed readable in the database `Web Data`, even in
+/// fields with `autocomplete="off"`. `generalAutofillEnabled: false` stops that
+/// but keeps the old entries. The WebView creates the file again without them.
+#[cfg(any(windows, test))]
+fn forget_form_history(webview_data: &Path) {
+    let profile = webview_data.join("EBWebView").join("Default");
+    for name in ["Web Data", "Web Data-journal"] {
+        match retry_while_busy(|| fs::remove_file(profile.join(name))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                log::warn!("Formularverlauf ließ sich nicht löschen: {error}");
+            }
+            _ => {}
+        }
     }
 }
 
@@ -163,6 +198,36 @@ mod tests {
         assert!(!valid_text(""));
         assert!(!valid_text("a\nb"));
         assert!(!valid_text(&"x".repeat(121)));
+    }
+
+    #[test]
+    fn form_history_is_deleted_and_the_rest_of_the_profile_stays() {
+        let directory = tempfile::tempdir().unwrap();
+        forget_form_history(directory.path());
+
+        let profile = directory.path().join("EBWebView").join("Default");
+        fs::create_dir_all(profile.join("Local Storage")).unwrap();
+        for name in ["Web Data", "Web Data-journal", "Preferences"] {
+            fs::write(profile.join(name), "Erika Mustermann").unwrap();
+        }
+        forget_form_history(directory.path());
+
+        assert!(!profile.join("Web Data").exists());
+        assert!(!profile.join("Web Data-journal").exists());
+        assert!(profile.join("Preferences").exists());
+        assert!(profile.join("Local Storage").is_dir());
+    }
+
+    /// Without `create: false` Tauri would open the window before the history is
+    /// deleted, and the WebView would hold the file open.
+    #[test]
+    fn the_window_is_ours_to_open_and_remembers_no_input() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for window in config["app"]["windows"].as_array().unwrap() {
+            assert_eq!(window["create"], false);
+            assert_eq!(window["generalAutofillEnabled"], false);
+        }
     }
 
     #[test]

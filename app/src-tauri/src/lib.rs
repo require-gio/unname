@@ -520,13 +520,15 @@ pub fn run() {
             let model_store = ModelStore::open(directories.models().to_path_buf(), manifest)
                 .map_err(std::io::Error::other)?;
             let window_preferences = WindowPreferences::open(&app_data);
-            if let Err(error) = app_window::apply(app.handle(), &window_preferences.get()) {
-                log::warn!("Fenstereinstellungen nicht angewandt: {error}");
-            }
+            let window_settings = window_preferences.get();
             app.manage(window_preferences);
             app.manage(bookmarks);
             app.manage(directories);
             app.manage(model_store);
+            app_window::open(app.handle())?;
+            if let Err(error) = app_window::apply(app.handle(), &window_settings) {
+                log::warn!("Fenstereinstellungen nicht angewandt: {error}");
+            }
             sidecar::supervise(app.handle().clone());
             Ok(())
         })
