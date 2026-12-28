@@ -20,6 +20,8 @@ use tauri::{AppHandle, Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::busy_files::retry_while_busy;
+#[cfg(windows)]
+use crate::microsoft_store;
 
 const SETTINGS_FILE: &str = "window.json";
 const MAIN_WINDOW: &str = "main";
@@ -83,9 +85,23 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .iter()
         .find(|window| window.label == MAIN_WINDOW)
         .ok_or(tauri::Error::WindowNotFound)?;
+    let window = WebviewWindowBuilder::from_config(app, config)?;
     #[cfg(windows)]
-    forget_form_history(&app.path().app_local_data_dir()?);
-    WebviewWindowBuilder::from_config(app, config)?.build()?;
+    let window = {
+        let data = microsoft_store::local_data(app)?;
+        let shared = app.path().app_local_data_dir()?;
+        forget_form_history(&shared);
+        if data != shared {
+            forget_form_history(&data);
+            // Version 1.0.0 from the Store kept its profile outside of the package.
+            // Without an installer version nobody uses it any more.
+            if microsoft_store::installer_version().is_none() {
+                remove_profile(&shared);
+            }
+        }
+        window.data_directory(data)
+    };
+    window.build()?;
     Ok(())
 }
 
@@ -105,6 +121,16 @@ fn forget_form_history(webview_data: &Path) {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(windows)]
+fn remove_profile(webview_data: &Path) {
+    match fs::remove_dir_all(webview_data.join("EBWebView")) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            log::warn!("Altes WebView-Profil ließ sich nicht löschen: {error}");
+        }
+        _ => {}
     }
 }
 

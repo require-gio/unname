@@ -510,7 +510,11 @@ pub fn run() {
                 )?;
             }
             let app_data = app.path().app_data_dir()?;
-            let app_cache = app.path().app_cache_dir()?;
+            let app_cache = if cfg!(windows) {
+                microsoft_store::local_data(app.handle())?
+            } else {
+                app.path().app_cache_dir()?
+            };
             updates::clean_cache(&app_cache);
             let bookmarks =
                 SecurityScopedBookmarks::new(&app_data).map_err(std::io::Error::other)?;
