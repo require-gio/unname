@@ -402,6 +402,7 @@ test('An address that is not applied yet blocks the download', async ({ context,
 	await expect(page.getByText('Diese Adresse gilt noch nicht.')).toBeVisible();
 
 	await page.getByRole('button', { name: 'Übernehmen' }).click();
+	await expect(page.getByText('Adresse übernommen.')).toBeVisible();
 	await expect(start).toBeEnabled();
 	await expect(page.getByText('Diese Adresse gilt noch nicht.')).toHaveCount(0);
 

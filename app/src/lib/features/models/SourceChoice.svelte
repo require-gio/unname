@@ -56,6 +56,8 @@
 			ownOpen = false;
 			// The shell may have normalized the address.
 			if (saved !== null) address = saved;
+			// The form looks the same as before, so say that it worked.
+			if (source === 'custom') toast(t('models.source.applied'));
 		} catch (error) {
 			toast.error(t(errorKey(istModelError(error) ? error.code : undefined)));
 		}

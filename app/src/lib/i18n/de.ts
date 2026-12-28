@@ -1390,6 +1390,7 @@ export const de = {
 	'models.source.file': 'Lokale Datei',
 	'models.source.address': 'Adresse des eigenen Servers',
 	'models.source.accept': 'Übernehmen',
+	'models.source.applied': 'Adresse übernommen. Modelle werden ab jetzt von dort geladen.',
 	'models.source.pending':
 		'Diese Adresse gilt noch nicht. Übernehmen Sie sie, bevor Sie etwas laden.',
 	'models.source.bundle': 'mitgeliefert',

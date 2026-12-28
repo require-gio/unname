@@ -1334,6 +1334,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.source.file': 'File only, no internet',
 	'models.source.address': 'Address of your own server',
 	'models.source.accept': 'Apply',
+	'models.source.applied': 'Address applied. Models will be downloaded from there from now on.',
 	'models.source.pending': 'This address is not in use yet. Apply it before you download anything.',
 	'models.source.bundle': 'included',
 	'models.source.local': 'development environment',
