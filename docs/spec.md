@@ -277,7 +277,8 @@ structured data, always active:
 
 - Global: `IBAN_CODE` (with checksum), `EMAIL_ADDRESS`, `PHONE_NUMBER`,
   `IP_ADDRESS`, `URL`, `CREDIT_CARD`
-- Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum),
+- Germany (present in Presidio and verified): `DE_TAX_ID` (ISO 7064 checksum,
+  also grouped as `86 095 742 719`),
   `DE_TAX_NUMBER`, `DE_PASSPORT`, `DE_ID_CARD`, `DE_SOCIAL_SECURITY`,
   `DE_HEALTH_INSURANCE`, `DE_KFZ`, `DE_HANDELSREGISTER`, `DE_PLZ`
 - Austria: `AT_UID`, `AT_SVNR` and `AT_FIRMENBUCH` (each with its check digit),

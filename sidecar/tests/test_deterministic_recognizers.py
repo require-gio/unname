@@ -25,6 +25,7 @@ from presidio_sidecar.deterministic_recognizers import (
     BicRecognizer,
     CaseNumberRecognizer,
     CustomerNumberRecognizer,
+    GroupedDeTaxIdRecognizer,
     OfflineEmailRecognizer,
     SecretRecognizer,
     create_deterministic_recognizers,
@@ -329,6 +330,41 @@ def test_custom_patterns_respect_boundaries_and_context(
     text: str,
 ) -> None:
     assert _matched_texts(recognizer, text) == []
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "86095742719",
+        "86 095 742 719",
+        "86\u00a0095\u00a0742\u00a0719",
+        "86\u202f095\u202f742\u202f719",
+    ],
+)
+def test_german_tax_id_is_found_with_and_without_groups(number: str) -> None:
+    recognizer = _recognizer_for(create_deterministic_recognizers(), "DE_TAX_ID")
+    assert isinstance(recognizer, GroupedDeTaxIdRecognizer)
+
+    assert _matched_texts(recognizer, f"Steuer-ID: {number}, Berlin") == [number]
+    assert _matched_texts(recognizer, f"{number} 01.12.2026") == [number]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Steuer-ID: 86 095 742 718",  # Wrong check digit.
+        "Artikel 186 095 742 719",
+        "Artikel 86 095 742 7190",
+        "Artikel X86 095 742 719",
+        "86 095\n742 719",
+        # The same digits as a phone number.
+        "Tel. +49 86 095 742 719",
+        "Tel. 0049 86 095 742 719",
+        "Tel. +49 (0)86 095 742 719",
+    ],
+)
+def test_german_tax_id_ignores_other_numbers(text: str) -> None:
+    assert _matched_texts(GroupedDeTaxIdRecognizer(), text) == []
 
 
 def test_customer_number_returns_only_value_without_field_name() -> None:

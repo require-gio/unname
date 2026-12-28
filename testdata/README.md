@@ -48,6 +48,16 @@ the running text of the other corpora hardly contains.
 every marked name keeps its own. The label word lists were extended with the help
 of these forms, so the share of recognized labels says nothing about new documents.
 
+## Demo documents
+
+[`demo/`](demo/) holds everyday paperwork for videos, screenshots and trying out the
+app: an invoice, bank statements in German and English, a staff record with German and
+Austrian ID numbers, a scan with a signature, a contract, a customer list and two texts.
+People and companies are invented. Real brands stay out of the text and the file names,
+because a screen recording shows both.
+
+Generated with `uv run --project sidecar python scripts/demo-documents.py`.
+
 ## Layout corpus
 
 [`layout/`](layout/) holds synthetic documents for the layout-faithful review

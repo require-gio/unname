@@ -1190,6 +1190,14 @@ export const de = {
 	'settings.about.responsibility':
 		'Prüfen Sie die fertige Kopie. Sie sind dafür verantwortlich, was Sie weitergeben.',
 	'settings.about.technical': 'Technische Details',
+	'settings.about.project': 'Projekt und Beratung',
+	'settings.about.project.text':
+		'unname ist kostenlos und Open Source. Wenn Ihnen die App hilft, unterstützen Sie das Projekt mit einem Stern auf GitHub.',
+	'settings.about.star': 'unname auf GitHub öffnen',
+	'settings.about.consulting.text':
+		'Giorgi Lomidze entwickelt unname und berät Kanzleien und kleine Unternehmen, die KI mit vertraulichen Dokumenten nutzen möchten.',
+	'settings.about.consulting': 'Beratung auf giolom.de',
+	'settings.about.openFailed': 'Die Seite konnte nicht geöffnet werden.',
 	'settings.about.license': 'Lizenz und Quellcode',
 	'settings.about.copyright': '© 2026 unname contributors',
 	'settings.about.license.terms':

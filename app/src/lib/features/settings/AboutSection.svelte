@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { invoke } from '@tauri-apps/api/core';
+	import { toast } from 'svelte-sonner';
 	import { t } from '#lib/state/i18n.svelte.js';
 	import { updates } from '#lib/state/updates.svelte.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -21,6 +23,14 @@
 		],
 		['irreversible', 'lock', 'settings.placeholder.PERSON', 'settings.placeholder.LOCATION']
 	] as const;
+
+	async function openPage(page: 'repository' | 'consulting') {
+		try {
+			await invoke('open_page', { page });
+		} catch {
+			toast.error(t('settings.about.openFailed'));
+		}
+	}
 </script>
 
 {#snippet example(name: string, place: string)}
@@ -112,6 +122,18 @@
 			{/each}
 		</dl>
 	</details>
+
+	<section class="space-y-2">
+		<h3>{t('settings.about.project')}</h3>
+		<p>{t('settings.about.project.text')}</p>
+		<Button variant="link" iconRight="extern" onclick={() => openPage('repository')}>
+			{t('settings.about.star')}
+		</Button>
+		<p>{t('settings.about.consulting.text')}</p>
+		<Button variant="link" iconRight="extern" onclick={() => openPage('consulting')}>
+			{t('settings.about.consulting')}
+		</Button>
+	</section>
 
 	<section class="space-y-2">
 		<h3>{t('settings.about.license')}</h3>

@@ -273,6 +273,8 @@ export async function harness(
 						case 'open_releases':
 						case 'open_store':
 							return (runtime.__update__ as (name: string) => Promise<unknown>)(command);
+						case 'open_page':
+							return null;
 						case 'sidecar_status':
 							return snapshot();
 						case 'sidecar_connection':

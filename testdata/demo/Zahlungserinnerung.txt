@@ -1,0 +1,6 @@
+Schreibe eine freundliche Zahlungserinnerung an Sabine Hofer.
+
+Sie hat die Rechnung 2026-0418 über 2.856,00 EUR noch nicht bezahlt. Die Rechnung
+war am 15.12.2026 fällig. Ihre E-Mail-Adresse ist sabine.hofer@example.com.
+Bitte erwähne, dass sie sich bei Fragen an Lukas Brandstetter wenden kann,
+Telefon +43 664 0172839.

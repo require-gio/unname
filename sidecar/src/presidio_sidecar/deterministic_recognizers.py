@@ -75,6 +75,7 @@ __all__ = [
     "CaseNumberRecognizer",
     "ContextualDePlzRecognizer",
     "CustomerNumberRecognizer",
+    "GroupedDeTaxIdRecognizer",
     "IdentifyingIpRecognizer",
     "MonthNameDateRecognizer",
     "OfflineEmailRecognizer",
@@ -476,6 +477,33 @@ class AtSocialSecurityRecognizer(PatternRecognizer):
             % 11
         )
         return remainder != 10 and digits[3] == remainder
+
+
+class GroupedDeTaxIdRecognizer(DeTaxIdRecognizer):
+    """Detects the German tax ID also when it is grouped ("86 095 742 719").
+
+    Presidio's pattern only knows eleven consecutive digits.
+    """
+
+    #: One blank as typed, or one that keeps the groups together in print.
+    _GAP: ClassVar[str] = r"[ \t\u00a0\u2009\u202f]"
+    #: The check digit fits every tenth phone number that is grouped the same way.
+    _NOT_AFTER_DIALLING_CODE: ClassVar[str] = rf"(?<!(?:\+|\b00)\d{{1,3}}{_GAP}?)(?<!\(0\){_GAP}?)"
+    PATTERNS: ClassVar[list[Pattern]] = [
+        *DeTaxIdRecognizer.PATTERNS,
+        Pattern(
+            "Steueridentifikationsnummer (gruppiert)",
+            (
+                rf"{_LEFT_WORD_BOUNDARY}{_NOT_AFTER_DIALLING_CODE}"
+                rf"[1-9]\d(?:{_GAP}\d{{3}}){{3}}{_RIGHT_WORD_BOUNDARY}"
+            ),
+            0.45,
+        ),
+    ]
+
+    def validate_result(self, pattern_text: str) -> bool | None:
+        """Apply Presidio's check digit test to the digits without the gaps."""
+        return super().validate_result(re.sub(self._GAP, "", pattern_text))
 
 
 class AtCompanyRegisterRecognizer(PatternRecognizer):
@@ -1370,7 +1398,7 @@ def create_deterministic_recognizers(
     if germany:
         recognizers.extend(
             (
-                DeTaxIdRecognizer(),
+                GroupedDeTaxIdRecognizer(),
                 DeTaxNumberRecognizer(),
                 DePassportRecognizer(),
                 DeIdCardRecognizer(),

@@ -16,6 +16,7 @@ mod download_service;
 mod entry_lifecycle;
 mod finder;
 mod inputs;
+mod links;
 mod menu;
 mod microsoft_store;
 mod models;
@@ -460,6 +461,7 @@ pub fn run() {
             updates::download_update,
             updates::install_update,
             updates::open_releases,
+            links::open_page,
             sidecar_status,
             sidecar_connection,
             restart_sidecar,

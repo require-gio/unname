@@ -10,6 +10,8 @@ Sie entscheiden, was Sie verbergen möchten. Aus `Bitte senden Sie die Rechnung 
 
 ![Ein Dokument in unname prüfen und eine maskierte Kopie speichern](unname-de.gif)
 
+Wenn Ihnen unname hilft, [geben Sie dem Projekt einen Stern auf GitHub](https://github.com/require-gio/unname). So finden es auch andere leichter.
+
 ## Unterstützte Dateiformate
 
 Sie können einzelne Dateien oder einen ganzen Ordner öffnen. Jede Datei darf bis zu 50 MB groß sein.
@@ -68,6 +70,12 @@ Unter **Einstellungen → Allgemein → App-Updates** können Sie **Beim Start n
 ## Für Entwicklerinnen und Entwickler
 
 Der [Schnellstart für die Entwicklung](developer-quick-start.md) erklärt, wie Sie unname aus dem Quellcode starten. Die [Dokumentation zur Erkennung personenbezogener Daten (PII)](detection.md) beschreibt, wie unname Microsoft Presidio, lokale Sprachmodelle und eigene Regeln kombiniert. Beide Anleitungen sind auf Englisch.
+
+Beiträge sind willkommen, auf Deutsch oder Englisch. In [CONTRIBUTING.md](../CONTRIBUTING.md) steht, wie Sie ein Problem melden oder eine Änderung einreichen. Für den Einstieg eignen sich die [Aufgaben für Neulinge](https://github.com/require-gio/unname/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
+
+## Entwickelt von Giorgi Lomidze
+
+Ich bin KI-Berater und Software Engineer in Wien. Ich berate Kanzleien und kleine Unternehmen zu lokaler KI und zum Einsatz von KI mit vertraulichen Dokumenten. Wenn Sie dabei Unterstützung möchten, schreiben Sie mir über [giolom.de](https://giolom.de).
 
 ## Lizenz
 

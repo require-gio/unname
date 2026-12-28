@@ -1133,6 +1133,14 @@ export const en: Record<MessageKey, Message> = {
 	'settings.about.responsibility':
 		'Review the finished copy. You are responsible for what you share.',
 	'settings.about.technical': 'Technical details',
+	'settings.about.project': 'Project and consulting',
+	'settings.about.project.text':
+		'unname is free and open source. If the app helps you, support the project with a star on GitHub.',
+	'settings.about.star': 'Open unname on GitHub',
+	'settings.about.consulting.text':
+		'Giorgi Lomidze develops unname and advises law firms and small businesses that want to use AI with confidential documents.',
+	'settings.about.consulting': 'Consulting at giolom.de',
+	'settings.about.openFailed': 'Could not open the page.',
 	'settings.about.license': 'License and source code',
 	'settings.about.copyright': '© 2026 unname contributors',
 	'settings.about.license.terms':
