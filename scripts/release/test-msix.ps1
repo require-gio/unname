@@ -1,6 +1,7 @@
 # Installs a test-signed copy of the Microsoft Store package and checks that the
-# app starts its sidecar from there. Needs an elevated Windows PowerShell and
-# trusts the throwaway certificate only until the end of the script.
+# app starts its sidecar from there and keeps its data inside the package folder.
+# Needs an elevated Windows PowerShell and trusts the throwaway certificate only
+# until the end of the script.
 param(
     [Parameter(Mandatory = $true)]
     [string]$Package
@@ -20,6 +21,13 @@ Copy-Item -LiteralPath $Package -Destination $copy
 $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1
 if (-not $signtool) { throw 'signtool.exe is missing; install the Windows SDK.' }
+
+# Windows deletes only the package folder on uninstall. A folder from an installer
+# version would hide a leak, so the check needs a PC without one.
+$identifier = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\app\src-tauri\tauri.conf.json') -Raw -Encoding UTF8 |
+    ConvertFrom-Json).identifier
+$outside = Join-Path $env:LOCALAPPDATA $identifier
+$checkOutside = -not (Test-Path -LiteralPath $outside)
 
 $certificate = $null
 $trusted = $null
@@ -64,6 +72,13 @@ try {
     if ($listener.LocalAddress -ne '127.0.0.1') { throw "The sidecar listens on $($listener.LocalAddress)." }
     Start-Sleep -Seconds 3
     if (-not (Get-Process -Name 'unname' -ErrorAction SilentlyContinue)) { throw 'The packaged app did not stay open.' }
+    $inside = Join-Path $env:LOCALAPPDATA "Packages\$($installed.PackageFamilyName)\LocalCache\Local\$identifier"
+    foreach ($folder in 'EBWebView', 'job-temp.noindex') {
+        if (-not (Test-Path -LiteralPath (Join-Path $inside $folder))) { throw "$folder is missing in the package folder." }
+    }
+    if ($checkOutside -and (Test-Path -LiteralPath $outside)) {
+        throw "The packaged app wrote outside of its folder: $((Get-ChildItem -LiteralPath $outside -Force).Name -join ', ')"
+    }
     Write-Host "The Microsoft Store package $($installed.PackageFullName) starts with its sidecar."
 }
 finally {
