@@ -103,6 +103,11 @@ fn version_among(programs: &winreg::RegKey) -> Option<String> {
     })
 }
 
+#[cfg(not(windows))]
+pub fn installer_version() -> Option<String> {
+    None
+}
+
 #[tauri::command]
 pub fn open_store(app: AppHandle) -> Result<(), &'static str> {
     app.opener()

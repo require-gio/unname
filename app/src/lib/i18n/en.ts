@@ -60,6 +60,8 @@ export const en: Record<MessageKey, Message> = {
 	'updates.store.text': 'The Microsoft Store installs updates for you.',
 	'updates.store.open': 'Open in Microsoft Store',
 	'updates.store.openFailed': 'Could not open the Microsoft Store.',
+	'updates.store.second':
+		'There is a second copy of unname on this PC: version {version} from an installer file. Both have the same name in the Start menu and in the Windows list of apps. In that list, the second copy has the publisher “unname contributors”.',
 	'updates.onLaunch': 'Check for updates on launch',
 	'updates.privacy':
 		'unname checks GitHub for the latest version. Your documents stay on this device. You choose when to download and install updates.',

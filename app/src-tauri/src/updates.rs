@@ -43,14 +43,18 @@ pub struct Info {
     version: &'static str,
     /// The Microsoft Store installs the updates; the app offers none itself.
     store: bool,
+    /// The Store version found a second copy of this version from an installer.
+    installer: Option<String>,
 }
 
 #[tauri::command]
 pub fn update_info() -> Option<Info> {
-    matches!(std::env::consts::OS, "macos" | "windows").then_some(Info {
+    let store = microsoft_store::packaged();
+    matches!(std::env::consts::OS, "macos" | "windows").then(|| Info {
         platform: std::env::consts::OS,
         version: CURRENT,
-        store: microsoft_store::packaged(),
+        store,
+        installer: store.then(microsoft_store::installer_version).flatten(),
     })
 }
 

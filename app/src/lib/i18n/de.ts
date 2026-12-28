@@ -69,6 +69,8 @@ export const de = {
 	'updates.store.text': 'Updates erhalten Sie über den Microsoft Store.',
 	'updates.store.open': 'Im Microsoft Store öffnen',
 	'updates.store.openFailed': 'Der Microsoft Store konnte nicht geöffnet werden.',
+	'updates.store.second':
+		'Auf diesem PC ist unname noch ein zweites Mal vorhanden: Version {version} aus einer Installationsdatei. Beide heißen im Startmenü und in der App-Liste von Windows gleich. In der App-Liste erkennen Sie die zweite am Herausgeber „unname contributors“.',
 	'updates.onLaunch': 'Beim Start nach Updates suchen',
 	'updates.privacy':
 		'unname fragt bei GitHub nach der neuesten Version. Ihre Dokumente bleiben auf diesem Gerät. Sie entscheiden, wann Sie das Update laden und installieren.',
