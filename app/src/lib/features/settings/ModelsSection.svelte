@@ -10,7 +10,7 @@
 	import Checksums from '#lib/features/models/Checksums.svelte';
 	import SourceChoice from '#lib/features/models/SourceChoice.svelte';
 	import { size } from '#lib/settings/dialog.js';
-	import { componentText, errorKey, running, needed, percent } from '#lib/models/setup.js';
+	import { componentText, errorKey, running, percent, stopsDetection } from '#lib/models/setup.js';
 	import { fetchModels } from '#lib/sidecar/api-v2.js';
 	import type { ModelsResponse } from '#lib/sidecar/api.gen.js';
 	import { istModelError, type ModelPart } from '#lib/sidecar/models.js';
@@ -34,6 +34,7 @@
 	const limited = $derived(limitedDetection(sidecarGate.health?.nlp_engine));
 	let checksums = $state(false);
 	let reviewRunning = $state(false);
+	let sourcePending = $state(false);
 	let removeQuestion = $state<ModelPart | null>(null);
 
 	/** Installed components – stable across progress events. */
@@ -123,7 +124,16 @@
 		try {
 			const report = await models.review();
 			if (report.damaged.length === 0) toast(t('models.review.ok'));
-			else toast.error(t('models.review.deviation', { n: report.damaged.length }));
+			else
+				toast.error(
+					t('models.review.deviation', {
+						n: report.damaged.length,
+						names: report.overview.components
+							.filter((part) => report.damaged.includes(part.id))
+							.map((part) => t(componentText(part).name))
+							.join(', ')
+					})
+				);
 		} catch (error) {
 			showError(error);
 		} finally {
@@ -257,7 +267,7 @@
 							<Button
 								variant="link"
 								size="sm"
-								disabled={models.running || overview.choice.source === 'file'}
+								disabled={models.running || sourcePending || overview.choice.source === 'file'}
 								onclick={() => load(part)}
 							>
 								{part.state === 'partial' ? t('models.continue') : t('models.load')}
@@ -284,7 +294,12 @@
 		</ul>
 
 		<div class="flex flex-col gap-2.5">
-			<SourceChoice id="models-source" label={t('models.source.lang')} withFile />
+			<SourceChoice
+				id="models-source"
+				label={t('models.source.lang')}
+				withFile
+				bind:pending={sourcePending}
+			/>
 			<p class="text-ui text-pretty text-muted">{t('models.network')}</p>
 		</div>
 		<div class="flex flex-wrap gap-2">
@@ -314,7 +329,7 @@
 		name: removeQuestion ? t(componentText(removeQuestion).name) : ''
 	})}
 	description={t('models.remove.text')}
-	sequences={removeQuestion && needed(removeQuestion, parts)
+	sequences={removeQuestion && stopsDetection(removeQuestion, installedOnes)
 		? [t('models.remove.sequence.setup'), t('models.remove.sequence.loadNew')]
 		: [t('models.remove.sequence.loadNew')]}
 	confirm={t('models.remove.ja')}

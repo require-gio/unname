@@ -30,6 +30,10 @@ class Models {
 	/** Error from the last completed task; `cancelled` is ignored. */
 	error = $state<ModelError | null>(null);
 	notAvailable = $state(false);
+	/** What the shell is working on, or worked on last. */
+	task = $state<'download' | 'package' | null>(null);
+	/** The last task ended because the user cancelled it. */
+	cancelled = $state(false);
 
 	private abmelden: UnlistenFn | null = null;
 	private user = 0;
@@ -73,14 +77,27 @@ class Models {
 	accept(event: ModelEvent): void {
 		if (this.overview) this.overview = applyEvent(this.overview, event);
 		if (event.component === null) {
+			this.cancelled = event.state === 'cancelled';
 			this.error = event.error && event.error.code !== 'cancelled' ? event.error : null;
 			void this.load();
 		}
 	}
 
 	async herunterladen(ids: readonly string[]): Promise<void> {
+		this.begin('download');
+		try {
+			await herunterladen(ids);
+		} catch (error) {
+			await this.load();
+			throw error;
+		}
+	}
+
+	/** Set before the shell is called: a task that fails at once reports its end first. */
+	private begin(task: 'download' | 'package'): void {
 		this.error = null;
-		await herunterladen(ids);
+		this.cancelled = false;
+		this.task = task;
 		if (this.overview) this.overview = { ...this.overview, busy: true };
 	}
 
@@ -94,8 +111,7 @@ class Models {
 
 	/** `true` if a package was installed; `false` means cancelled. */
 	async bundle(dialog: { title: string; filter: string }): Promise<boolean> {
-		this.error = null;
-		if (this.overview) this.overview = { ...this.overview, busy: true };
+		this.begin('package');
 		try {
 			const fresh = await installPackage(dialog);
 			if (fresh) this.overview = fresh;

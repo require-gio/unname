@@ -1259,6 +1259,7 @@ export const en: Record<MessageKey, Message> = {
 		'The recognition models are too large for the app download. They are downloaded once now. Nothing is uploaded – no documents, no usage data.',
 	'setup.list.selection': 'What should go on this device?',
 	'setup.list.load': 'Downloading',
+	'setup.list.install': 'Installing',
 	'setup.total': 'Total {size}',
 	'setup.done': '{done} of {total} done',
 	'setup.checksum': 'Every file is checked against its checksum – deviations are discarded.',
@@ -1272,6 +1273,9 @@ export const en: Record<MessageKey, Message> = {
 	'setup.loads': 'Downloading …',
 	'setup.loads.text':
 		'Detection starts once the selected detection models are installed. Cancelling keeps what has already been downloaded.',
+	'setup.installs': 'Installing model package …',
+	'setup.installs.text':
+		'Every file is checked first. If one does not match, nothing is installed.',
 	'setup.cancel': 'Cancel',
 	'setup.getStarted': 'Get started',
 	'setup.later': 'Set up later',
@@ -1307,6 +1311,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.line.skipped': 'not selected',
 	'models.line.reviewed': '{size} downloaded',
 	'models.line.percent': '{percent} % of {size}',
+	'models.line.verify': 'checking …',
 	'models.line.review': 'installing …',
 	'models.line.error': 'failed',
 	'models.line.waits': 'waiting ({size})',
@@ -1327,6 +1332,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.source.file': 'File only, no internet',
 	'models.source.address': 'Address of your own server',
 	'models.source.accept': 'Apply',
+	'models.source.pending': 'This address is not in use yet. Apply it before you download anything.',
 	'models.source.bundle': 'included',
 	'models.source.local': 'development environment',
 	'models.source.system': 'built into the system',
@@ -1347,8 +1353,8 @@ export const en: Record<MessageKey, Message> = {
 	'models.review': 'Check now',
 	'models.review.ok': 'All models match their checksums.',
 	'models.review.deviation': {
-		one: 'One model did not match its checksum and was removed.',
-		other: '{n} models did not match their checksums and were removed.'
+		one: 'One model did not match its checksum and was removed: {names}.',
+		other: '{n} models did not match their checksums and were removed: {names}.'
 	},
 	'models.load': 'Download',
 	'models.continue': 'Resume',
@@ -1369,7 +1375,7 @@ export const en: Record<MessageKey, Message> = {
 		'The server address is invalid. Only https:// without credentials is allowed.',
 	'models.error.host': 'The source redirected to a server that is not allowed. Nothing was loaded.',
 	'models.error.network':
-		'The connection to the source dropped. Trying again resumes where it stopped.',
+		'The source cannot be reached or the connection dropped. Trying again resumes where it stopped.',
 	'models.error.source': 'The source does not have this file. Try another source.',
 	'models.error.checksum':
 		'A file did not match its checksum and was discarded. None of it was installed.',

@@ -15,19 +15,25 @@
 	let {
 		id,
 		withFile = false,
-		label
+		label,
+		pending = $bindable(false)
 	}: {
 		id: string;
 		withFile?: boolean;
 		label: string;
+		/** The address shown is not saved yet; downloads would still use the previous source. */
+		pending?: boolean;
 	} = $props();
 
 	const choice = $derived(models.overview?.choice);
 	let address = $state('');
 	let ownOpen = $state(false);
 
+	/** Saved address as text, so a refreshed overview does not discard what is being typed. */
+	const saved = $derived(choice?.source === 'custom' ? (choice.custom_url ?? '') : null);
+
 	$effect(() => {
-		if (choice?.source === 'custom') address = choice.custom_url ?? '';
+		if (saved !== null) address = saved;
 	});
 
 	const options = $derived([
@@ -40,10 +46,16 @@
 		ownOpen ? 'custom' : ((choice?.source ?? 'huggingface') as ModelSource)
 	);
 
+	$effect(() => {
+		pending = selected === 'custom' && address.trim() !== saved;
+	});
+
 	async function set(source: ModelSource, url?: string): Promise<void> {
 		try {
 			await models.source({ source: source, custom_url: url ?? null });
 			ownOpen = false;
+			// The shell may have normalized the address.
+			if (saved !== null) address = saved;
 		} catch (error) {
 			toast.error(t(errorKey(istModelError(error) ? error.code : undefined)));
 		}
@@ -90,5 +102,8 @@
 		<Button size="sm" type="submit" disabled={!address.trim()}>
 			{t('models.source.accept')}
 		</Button>
+		{#if pending}
+			<p role="status" class="w-full text-label text-muted">{t('models.source.pending')}</p>
+		{/if}
 	</form>
 {/if}

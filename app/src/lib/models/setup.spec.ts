@@ -10,6 +10,7 @@ import {
 	percent,
 	restSize,
 	startSelection,
+	stopsDetection,
 	toggle,
 	loadTo
 } from './setup.js';
@@ -81,6 +82,17 @@ describe('Initial setup', () => {
 		const onlyEn = toggle(new Set(['ner', 'de', 'en']), de, two.components);
 		expect([...onlyEn]).toEqual(['ner', 'en']);
 		expect([...toggle(onlyEn, en, two.components)]).toEqual(['ner', 'en']);
+	});
+
+	it('removing the last language on the device stops detection', () => {
+		const ner = part('ner', 'ner', 1);
+		const de = part('de', 'language', 1);
+		const en = part('en', 'language', 1);
+		const ocr = part('ocr', 'ocr', 1);
+		expect(stopsDetection(ner, [ner, de])).toBe(true);
+		expect(stopsDetection(de, [ner, de, en])).toBe(false);
+		expect(stopsDetection(de, [ner, de, ocr])).toBe(true);
+		expect(stopsDetection(ocr, [ner, de, ocr])).toBe(false);
 	});
 
 	it('loads only missing and counts partial downloads with the rest', () => {

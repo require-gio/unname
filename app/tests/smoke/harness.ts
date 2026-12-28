@@ -332,7 +332,8 @@ export async function harness(
 						case 'models_cancel':
 							return null;
 						case 'models_import_package': {
-							const answer = runtime.__modelPackage__ as { error?: string } | null;
+							// A promise stands for the open file dialog and the import behind it.
+							const answer = (await runtime.__modelPackage__) as { error?: string } | null;
 							if (answer?.error) throw { code: answer.error, message: '' };
 							if (answer) runtime.__models__ = answer;
 							return answer;
