@@ -8,6 +8,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(any(windows, test))]
+use std::time::Duration;
 
 use tauri_plugin_shell::process::Command;
 
@@ -18,6 +20,15 @@ const JOB_TEMP_DIRECTORY: &str = "job-temp.noindex";
 /// Legacy without `.noindex`. It contains only TTL-based temp data and is
 /// deleted on startup.
 const LEGACY_JOB_TEMP_DIRECTORY: &str = "job-temp";
+/// PyInstaller's onefile launcher unpacks the sidecar into `_MEI<number>` here.
+#[cfg(any(windows, test))]
+const UNPACK_PREFIX: &str = "_MEI";
+#[cfg(any(windows, test))]
+const ABANDONED_SUFFIX: &str = ".old";
+/// Unpacking takes about a minute on a slow PC. A younger folder may belong to a
+/// second window of the app that is still starting and has no file open yet.
+#[cfg(windows)]
+const UNPACK_MIN_AGE: Duration = Duration::from_secs(5 * 60);
 /// Encrypted draft of entries: originals, extraction, detection. Stored in the
 /// app data folder, not the cache — macOS may empty caches when low on space.
 /// `.noindex` keeps Spotlight away, and it is excluded from backups: until the
@@ -91,6 +102,15 @@ impl SidecarRuntimeDirectories {
         })
     }
 
+    /// Removes what earlier sidecars unpacked and left behind after a crash or a
+    /// hard kill, about 200 MB each. In the background, because that can be
+    /// thousands of files.
+    #[cfg(windows)]
+    pub fn remove_unpack_folders(&self) {
+        let job_temp = self.job_temp.clone();
+        std::thread::spawn(move || remove_abandoned_unpack_folders(&job_temp, UNPACK_MIN_AGE));
+    }
+
     #[cfg(test)]
     fn drafts(&self) -> &Path {
         &self.drafts
@@ -136,6 +156,42 @@ fn remove_legacy_job_temp(app_cache_directory: &Path) {
     if is_directory {
         if let Err(error) = fs::remove_dir_all(&legacy) {
             log::warn!("Altes Job-Temp ließ sich nicht löschen: {error}");
+        }
+    }
+}
+
+/// A running sidecar has files open in its folder, and then Windows refuses to
+/// rename it. So a folder that can be renamed belongs to nobody. Deleting it right
+/// away would instead take the unopened files from a sidecar in use.
+#[cfg(any(windows, test))]
+fn remove_abandoned_unpack_folders(job_temp: &Path, min_age: Duration) {
+    let Ok(entries) = fs::read_dir(job_temp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // `metadata` of an entry does not follow links.
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !name.starts_with(UNPACK_PREFIX) || !metadata.is_dir() {
+            continue;
+        }
+        let mut path = entry.path();
+        if !name.ends_with(ABANDONED_SUFFIX) {
+            let old_enough = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age >= min_age);
+            let abandoned = job_temp.join(format!("{name}{ABANDONED_SUFFIX}"));
+            if !old_enough || fs::rename(&path, &abandoned).is_err() {
+                continue;
+            }
+            path = abandoned;
+        }
+        if let Err(error) = fs::remove_dir_all(&path) {
+            log::warn!("Entpackter Sidecar-Rest ließ sich nicht löschen: {error}");
         }
     }
 }
@@ -871,6 +927,47 @@ mod tests {
             .and_then(|name| name.to_str())
             .is_some_and(|name| name.ends_with(".noindex")));
         assert!(!legacy.exists());
+    }
+
+    #[test]
+    fn abandoned_unpack_folders_are_removed_and_job_data_stays() {
+        let root = tempfile::tempdir().expect("tempdir");
+        for name in ["_MEI123", "_MEI77.old", "presidio-jobs-1-abc"] {
+            fs::create_dir_all(root.path().join(name).join("numpy")).expect("folder");
+            fs::write(root.path().join(name).join("numpy/core.pyd"), b"x").expect("file");
+        }
+
+        // A second window may just be unpacking; only a finished rename is certain.
+        remove_abandoned_unpack_folders(root.path(), Duration::from_secs(3600));
+        assert!(root.path().join("_MEI123").is_dir());
+        assert!(!root.path().join("_MEI77.old").exists());
+
+        remove_abandoned_unpack_folders(root.path(), Duration::ZERO);
+        let left: Vec<_> = fs::read_dir(root.path())
+            .expect("read")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        assert_eq!(left, ["presidio-jobs-1-abc"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_unpack_folder_of_a_running_sidecar_stays_complete() {
+        use crate::busy_files::other_program::{opens, READ};
+
+        let root = tempfile::tempdir().expect("tempdir");
+        let folder = root.path().join("_MEI123");
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(folder.join("python312.dll"), b"x").expect("library");
+        fs::write(folder.join("base_library.zip"), b"x").expect("data");
+        let library = opens(&folder.join("python312.dll"), READ).expect("open");
+
+        remove_abandoned_unpack_folders(root.path(), Duration::ZERO);
+        assert!(folder.join("base_library.zip").exists());
+
+        drop(library);
+        remove_abandoned_unpack_folders(root.path(), Duration::ZERO);
+        assert!(!folder.exists());
     }
 
     #[cfg(unix)]

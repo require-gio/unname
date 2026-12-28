@@ -32,6 +32,18 @@ export function needed(part: ModelPart, all: readonly ModelPart[]): boolean {
 	return part.kind === 'language' && all.filter((item) => item.kind === 'language').length === 1;
 }
 
+/**
+ * Removing this component stops detection: name detection, or the last language
+ * on this device. `present` lists what is installed or bundled.
+ */
+export function stopsDetection(part: ModelPart, present: readonly ModelPart[]): boolean {
+	if (part.kind === 'ner') return true;
+	return (
+		part.kind === 'language' &&
+		!present.some((item) => item.kind === 'language' && item.id !== part.id)
+	);
+}
+
 /** Default selection: everything that is still missing (like board “0 · Initial setup”). */
 export function startSelection(overview: ModelOverview): Set<string> {
 	return new Set(

@@ -81,7 +81,8 @@ retains. Exported copies are ordinary documents that users can open and share.
 | Name lists, custom terms and patterns | registry in the sidecar state | encrypted |
 | Settings | settings store | no personal data |
 | Audit | SQLite | metadata only: no original values, no excerpts |
-| Job working folders | `job-temp.noindex` in the caches directory | cache only; may disappear at any time |
+| Job working folders | `job-temp.noindex` in the caches directory (in the package folder in the Microsoft Store version) | cache only; may disappear at any time. On Windows also the unpacked sidecar; a copy left by a crash is removed at a later start |
+| WebView profile on Windows | `EBWebView` next to `job-temp.noindex` | view preferences only; the form history is off and what version 1.0.0 stored is deleted at startup |
 | Exported copies | `Exports/unname YYYY-MM-DD/HH-MM-SS` in local app data (`%USERPROFILE%\unname` in the Microsoft Store version) or `unname YYYY-MM-DD HH-MM-SS` under a selected parent | One folder per save, independent of history retention |
 | Downloads from completed reviews | System Downloads folder | A verified masked file or a ZIP of the masked copies in one save |
 

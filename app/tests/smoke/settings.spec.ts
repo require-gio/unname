@@ -168,6 +168,15 @@ test('About explains both methods and fits the smallest app window in both langu
 		expect(capture.commands.findLast(({ command }) => command === 'open_releases')?.args).toEqual({
 			installed: true
 		});
+		for (const [name, target] of [
+			[german ? 'unname auf GitHub öffnen' : 'Open unname on GitHub', 'repository'],
+			[german ? 'Beratung auf giolom.de' : 'Consulting at giolom.de', 'consulting']
+		] as const) {
+			await article.getByRole('button', { name }).click();
+			await expect
+				.poll(() => capture.commands.findLast(({ command }) => command === 'open_page')?.args)
+				.toEqual({ page: target });
+		}
 		expect(
 			await article.evaluate(
 				(node) => node.parentElement!.scrollWidth <= node.parentElement!.clientWidth

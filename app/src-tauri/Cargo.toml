@@ -70,6 +70,10 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
 # Coordinated reads from iCloud Drive and file providers.
 block2 = "0.6"
 
+[target.'cfg(windows)'.dependencies]
+# The Microsoft Store version looks for a copy from an installer.
+winreg = "0.55"
+
 # Build scripts and proc‑macros are not shipped, so they are not stripped.
 # On macOS 27 stripping freshly built proc‑macro dylibs makes their Rust metadata unreadable;
 # the release build would then fail with “can't find crate for `zerocopy_derive`”.

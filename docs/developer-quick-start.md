@@ -45,4 +45,4 @@ The [development guide](development.md#checks) covers test layers, builds and pa
 | Behaviour and tests | [Test data](../testdata/), [acceptance evidence](../acceptance/) | [Specification](spec.md), [acceptance](acceptance.md) |
 | Builds and releases | [Scripts](../scripts/) | [Releasing](releasing.md), [roadmap](roadmap.md) |
 
-See the [glossary](glossary.md) and [contribution guidelines](../AGENTS.md) for naming, language and checks.
+See the [glossary](glossary.md) for naming and the [contribution guide](../CONTRIBUTING.md) for language, checks and pull requests.

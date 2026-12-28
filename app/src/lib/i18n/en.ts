@@ -60,6 +60,8 @@ export const en: Record<MessageKey, Message> = {
 	'updates.store.text': 'The Microsoft Store installs updates for you.',
 	'updates.store.open': 'Open in Microsoft Store',
 	'updates.store.openFailed': 'Could not open the Microsoft Store.',
+	'updates.store.second':
+		'There is a second copy of unname on this PC: version {version} from an installer file. Both have the same name in the Start menu and in the Windows list of apps. In that list, the second copy has the publisher “unname contributors”.',
 	'updates.onLaunch': 'Check for updates on launch',
 	'updates.privacy':
 		'unname checks GitHub for the latest version. Your documents stay on this device. You choose when to download and install updates.',
@@ -1133,6 +1135,14 @@ export const en: Record<MessageKey, Message> = {
 	'settings.about.responsibility':
 		'Review the finished copy. You are responsible for what you share.',
 	'settings.about.technical': 'Technical details',
+	'settings.about.project': 'Project and consulting',
+	'settings.about.project.text':
+		'unname is free and open source. If the app helps you, support the project with a star on GitHub.',
+	'settings.about.star': 'Open unname on GitHub',
+	'settings.about.consulting.text':
+		'Giorgi Lomidze develops unname and advises law firms and small businesses that want to use AI with confidential documents.',
+	'settings.about.consulting': 'Consulting at giolom.de',
+	'settings.about.openFailed': 'Could not open the page.',
 	'settings.about.license': 'License and source code',
 	'settings.about.copyright': '© 2026 unname contributors',
 	'settings.about.license.terms':
@@ -1251,6 +1261,7 @@ export const en: Record<MessageKey, Message> = {
 		'The recognition models are too large for the app download. They are downloaded once now. Nothing is uploaded – no documents, no usage data.',
 	'setup.list.selection': 'What should go on this device?',
 	'setup.list.load': 'Downloading',
+	'setup.list.install': 'Installing',
 	'setup.total': 'Total {size}',
 	'setup.done': '{done} of {total} done',
 	'setup.checksum': 'Every file is checked against its checksum – deviations are discarded.',
@@ -1264,6 +1275,9 @@ export const en: Record<MessageKey, Message> = {
 	'setup.loads': 'Downloading …',
 	'setup.loads.text':
 		'Detection starts once the selected detection models are installed. Cancelling keeps what has already been downloaded.',
+	'setup.installs': 'Installing model package …',
+	'setup.installs.text':
+		'Every file is checked first. If one does not match, nothing is installed.',
 	'setup.cancel': 'Cancel',
 	'setup.getStarted': 'Get started',
 	'setup.later': 'Set up later',
@@ -1299,6 +1313,7 @@ export const en: Record<MessageKey, Message> = {
 	'models.line.skipped': 'not selected',
 	'models.line.reviewed': '{size} downloaded',
 	'models.line.percent': '{percent} % of {size}',
+	'models.line.verify': 'checking …',
 	'models.line.review': 'installing …',
 	'models.line.error': 'failed',
 	'models.line.waits': 'waiting ({size})',
@@ -1319,6 +1334,8 @@ export const en: Record<MessageKey, Message> = {
 	'models.source.file': 'File only, no internet',
 	'models.source.address': 'Address of your own server',
 	'models.source.accept': 'Apply',
+	'models.source.applied': 'Address applied. Models will be downloaded from there from now on.',
+	'models.source.pending': 'This address is not in use yet. Apply it before you download anything.',
 	'models.source.bundle': 'included',
 	'models.source.local': 'development environment',
 	'models.source.system': 'built into the system',
@@ -1339,8 +1356,8 @@ export const en: Record<MessageKey, Message> = {
 	'models.review': 'Check now',
 	'models.review.ok': 'All models match their checksums.',
 	'models.review.deviation': {
-		one: 'One model did not match its checksum and was removed.',
-		other: '{n} models did not match their checksums and were removed.'
+		one: 'One model did not match its checksum and was removed: {names}.',
+		other: '{n} models did not match their checksums and were removed: {names}.'
 	},
 	'models.load': 'Download',
 	'models.continue': 'Resume',
@@ -1361,7 +1378,7 @@ export const en: Record<MessageKey, Message> = {
 		'The server address is invalid. Only https:// without credentials is allowed.',
 	'models.error.host': 'The source redirected to a server that is not allowed. Nothing was loaded.',
 	'models.error.network':
-		'The connection to the source dropped. Trying again resumes where it stopped.',
+		'The source cannot be reached or the connection dropped. Trying again resumes where it stopped.',
 	'models.error.source': 'The source does not have this file. Try another source.',
 	'models.error.checksum':
 		'A file did not match its checksum and was discarded. None of it was installed.',

@@ -107,6 +107,11 @@
 						{t('updates.store.open')}
 					</Button>
 				</SettingRow>
+				{#if updates.info.installer}
+					<p class="text-label text-pretty text-muted">
+						{t('updates.store.second', { version: updates.info.installer })}
+					</p>
+				{/if}
 			{:else}
 				<SettingRow
 					title={t('updates.version', { version: updates.info.version })}

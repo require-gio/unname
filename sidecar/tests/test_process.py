@@ -149,6 +149,14 @@ def test_sidecar_exits_when_the_shell_goes_away(sidecar: Sidecar) -> None:
     assert sidecar.process.wait(timeout=EXIT_TIMEOUT_S) == 0
 
 
+def test_sidecar_exits_when_the_shell_asks_for_it(sidecar: Sidecar) -> None:
+    """Killed, the packaged version would leave its unpack folder behind on Windows."""
+    assert sidecar.process.stdin is not None
+    sidecar.process.stdin.write("stop\n")
+    sidecar.process.stdin.flush()
+    assert sidecar.process.wait(timeout=EXIT_TIMEOUT_S) == 0
+
+
 def test_two_sidecars_get_different_ports_and_token(sidecar: Sidecar) -> None:
     second = subprocess.Popen(
         [sys.executable, "-m", "presidio_sidecar"],

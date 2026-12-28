@@ -58,12 +58,18 @@
 	$effect(() => {
 		if (!overview) return;
 		selection ??= startSelection(overview);
+		// Back to the selection once the shell has stopped; until then it still reports progress.
+		if (models.cancelled && !overview.busy) loaded = null;
 		// Already something running (view reopened), show progress.
-		if (loaded === null && overview.busy) {
+		if (loaded === null && overview.busy && models.task !== 'package') {
 			const laufend = overview.components.filter(running).map((part) => part.id);
 			if (laufend.length > 0) loaded = laufend;
 		}
 	});
+
+	let sourcePending = $state(false);
+	/** A package is being checked and installed; while its file dialog is open, nothing runs yet. */
+	const installing = $derived(models.task === 'package' && models.running && parts.some(running));
 
 	const ids = $derived(overview && selection ? loadTo(overview, selection) : []);
 	const rest = $derived(overview ? restSize(overview, ids) : 0);
@@ -91,10 +97,11 @@
 	async function start(): Promise<void> {
 		if (ids.length === 0) return;
 		const extent = [...ids];
+		loaded = extent;
 		try {
 			await models.herunterladen(extent);
-			loaded = extent;
 		} catch (error) {
+			loaded = null;
 			showError(error);
 		}
 	}
@@ -102,12 +109,18 @@
 	async function cancel(): Promise<void> {
 		try {
 			await models.cancel();
-		} finally {
-			loaded = null;
+		} catch (error) {
+			showError(error);
 		}
 	}
 
+	function toSelection(): void {
+		loaded = null;
+		models.error = null;
+	}
+
 	async function fromFile(): Promise<void> {
+		loaded = null;
 		try {
 			if (
 				await models.bundle({
@@ -127,6 +140,11 @@
 
 	function right(part: ModelPart): { text: string; tone: string } {
 		const sizeText = size(part.download_size, locale);
+		if (installing && running(part))
+			return {
+				text: t(part.state === 'verifying' ? 'models.line.verify' : 'models.line.review'),
+				tone: 'font-semibold text-link'
+			};
 		if (loaded === null) {
 			if (part.state === 'installed')
 				return { text: t('models.line.installed'), tone: 'text-green-ink' };
@@ -206,10 +224,16 @@
 		>
 			<div class="flex items-baseline justify-between gap-3 border-b border-line-soft px-5 py-4">
 				<h2 id="setup-parts" class="text-lead font-semibold">
-					{loaded ? t('setup.list.load') : t('setup.list.selection')}
+					{installing
+						? t('setup.list.install')
+						: loaded
+							? t('setup.list.load')
+							: t('setup.list.selection')}
 				</h2>
 				<span class="text-label text-muted">
-					{#if loaded}
+					{#if installing}
+						<!-- What a package contains is known only once it is checked. -->
+					{:else if loaded}
 						{t('setup.done', { done: status.done, total: status.total })}
 					{:else if overview}
 						{t('setup.total', { size: size(rest, locale) })}
@@ -234,7 +258,7 @@
 						<li
 							class="flex items-center gap-4 border-b border-line-soft px-5 py-3.5 last:border-b-0"
 						>
-							{#if loaded === null}
+							{#if loaded === null && !installing}
 								<button
 									type="button"
 									role="checkbox"
@@ -313,7 +337,12 @@
 				<span class="flex items-center gap-2 text-label text-muted">
 					<Icon name="badge" size={15} />{t('setup.checksum')}
 				</span>
-				<SourceChoice id="setup-source" label={t('models.source')} withFile />
+				<SourceChoice
+					id="setup-source"
+					label={t('models.source')}
+					withFile
+					bind:pending={sourcePending}
+				/>
 			</div>
 		</section>
 
@@ -325,7 +354,9 @@
 				<span class="flex items-center gap-2">
 					<Icon name="warning" size={16} />{t(errorKey(models.error.code))}
 				</span>
-				<Button size="sm" onclick={() => (loaded = null)}>{t('setup.toTheSelection')}</Button>
+				{#if loaded !== null}
+					<Button size="sm" onclick={toSelection}>{t('setup.toTheSelection')}</Button>
+				{/if}
 			</div>
 		{/if}
 
@@ -333,7 +364,7 @@
 			<GateBanner />
 		{/if}
 
-		{#if loaded === null || (!models.running && !neededPresent)}
+		{#if !installing && (loaded === null || (!models.running && !neededPresent))}
 			<div class="flex flex-wrap items-center justify-between gap-4">
 				<Button variant="link" icon="folder" disabled={models.running} onclick={fromFile}>
 					{t('setup.fromFile')}
@@ -343,7 +374,7 @@
 						variant={ready ? 'secondary' : 'primary'}
 						size="lg"
 						icon="herunterladen"
-						disabled={!overview || ids.length === 0 || onlyFile || models.running}
+						disabled={!overview || ids.length === 0 || onlyFile || sourcePending || models.running}
 						onclick={start}
 					>
 						{onlyFile ? t('setup.onlyFile') : t('setup.start', { size: size(rest, locale) })}
@@ -365,15 +396,21 @@
 		{:else if !needsRestart}
 			<div
 				role="status"
-				class="flex flex-wrap items-center justify-between gap-4 rounded-lg border-[1.5px] border-accent bg-tint-1 px-5 py-4 halo-accent"
+				class="sticky bottom-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border-[1.5px] border-accent bg-tint-1 px-5 py-4 halo-accent"
 			>
 				<span class="flex flex-col gap-0.5">
 					<span class="font-semibold">
-						{detectionInstalled ? t('setup.ready') : t('setup.loads')}
+						{installing
+							? t('setup.installs')
+							: detectionInstalled
+								? t('setup.ready')
+								: t('setup.loads')}
 					</span>
 					<span class="text-label text-muted">
 						<!-- Detection restarts with the new models; on a slow machine that takes a while. -->
-						{#if detectionInstalled && !ready}
+						{#if installing}
+							{t('setup.installs.text')}
+						{:else if detectionInstalled && !ready}
 							{t('setup.ready.starting')}
 						{:else if detectionInstalled && stillInBackground}
 							{t('setup.ready.background')}

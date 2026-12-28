@@ -6,7 +6,13 @@ import { entryViewModel } from './entry.svelte.js';
 import { history } from './history.svelte.js';
 import { t } from './i18n.svelte.js';
 
-type Info = { platform: 'macos' | 'windows'; version: string; store?: boolean };
+type Info = {
+	platform: 'macos' | 'windows';
+	version: string;
+	store?: boolean;
+	/** Version of a second copy from an installer, only reported by the Store version. */
+	installer?: string | null;
+};
 type Offer = { version: string; installable: boolean };
 type Phase = 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'installing';
 const STARTUP = 'unname.checkUpdatesOnLaunch';

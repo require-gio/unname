@@ -109,10 +109,8 @@ Whatever these checks find should be fixed and covered by a test.
 - **Windows below the minimum** (2026-12-12, release 0.1.0, i3-7020U with 2
   cores, 4 GB RAM, SATA SSD, 1920×1080 at 125 %): the sidecar takes 60 s from
   start to handshake, 57 s of it unpacking the 189 MB onefile binary into
-  469 MB; `/health` then answers in 0.4 s. It listens on `127.0.0.1` only. Ended
-  hard, it leaves its unpack folder in `job-temp.noindex` (three after the
-  first setup); closing its stdin ends it cleanly in about 6 s and removes the
-  folder. The smoke budgets miss there: opening the code menu with 1,000 codes
+  469 MB; `/health` then answers in 0.4 s. It listens on `127.0.0.1` only.
+  The smoke budgets miss there: opening the code menu with 1,000 codes
   takes 3.4 s (budget 1.5 s), and 118 of 120 frames while scrolling the
   10,000-row table exceed 50 ms (budget 3).
 - **CI VM baseline**: adopt the `ci-vm` baseline from the first CI run.

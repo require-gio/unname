@@ -10,6 +10,8 @@ You choose what to hide. For example, `Please send the invoice to Alex Morgan.` 
 
 ![Reviewing a document and saving a masked copy in unname](docs/unname-en.gif)
 
+If unname helps you, please [give it a star on GitHub](https://github.com/require-gio/unname). Stars help other people find the project.
+
 ## Supported file formats
 
 Open individual files or a whole folder. Each file can be up to 50 MB.
@@ -66,6 +68,12 @@ Under **Settings → General → App updates**, you can also turn on **Check for
 ## For developers
 
 See the [developer quick start](docs/developer-quick-start.md) to run unname from source. Read [how PII detection works](docs/detection.md) to learn how unname combines Microsoft Presidio, local language models and custom rules.
+
+Contributions are welcome, in German or English. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to report a problem or send a change, and [good first issues](https://github.com/require-gio/unname/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22) are a place to start.
+
+## Developed by Giorgi Lomidze
+
+I'm an AI consultant and software engineer in Vienna. I advise law firms and small businesses on local AI and on using AI with confidential documents. If you'd like support with that, get in touch at [giolom.de](https://giolom.de) (in German).
 
 ## License
 

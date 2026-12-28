@@ -103,15 +103,16 @@ def _remove_socket(path: Path) -> None:
 
 
 def watch_parent(server: uvicorn.Server) -> None:
-    """Terminates the service as soon as stdin closes.
+    """Terminates the service as soon as stdin closes or says ``stop``.
 
     If the Tauri harness disappears, a process with an open port and loaded
-    models would otherwise remain, controlled by no one.
+    models would otherwise remain, controlled by no one. With ``stop`` the
+    harness asks for a restart and can still kill a process that hangs.
     """
 
     def _wait() -> None:
         try:
-            while sys.stdin.readline():
+            while (line := sys.stdin.readline()) and line.strip() != "stop":
                 pass
         except (ValueError, OSError):
             pass

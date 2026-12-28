@@ -655,6 +655,13 @@ impl ModelsEvent {
             error: None,
         }
     }
+
+    fn in_progress(&self) -> bool {
+        matches!(
+            self.state.as_str(),
+            "queued" | "downloading" | "verifying" | "installing"
+        )
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -855,6 +862,12 @@ impl ModelStore {
         let task = Arc::new(Task {
             cancel: AtomicBool::new(false),
         });
+        // A cancelled batch leaves its waiting components as "queued"; the new task
+        // would show them as its own.
+        self.live
+            .lock()
+            .expect("Modell-Sperre vergiftet")
+            .retain(|_, event| !event.in_progress());
         *slot = Some(task.clone());
         Ok(TaskGuard {
             slot: self.task.clone(),
@@ -894,13 +907,7 @@ impl ModelStore {
                 let marker = self.marker(&component.id);
                 let partial = folder_size(&self.root.join(PARTIAL_DIR).join(&component.id));
                 let event = live.get(&component.id);
-                let running = busy
-                    && event.is_some_and(|event| {
-                        matches!(
-                            event.state.as_str(),
-                            "queued" | "downloading" | "verifying" | "installing"
-                        )
-                    });
+                let running = busy && event.is_some_and(ModelsEvent::in_progress);
                 let (state, received) = match (&marker, running, event) {
                     (_, true, Some(event)) => (event.state.clone(), event.received),
                     (Some(_), _, _) => ("installed".to_string(), component.download_size()),
@@ -1122,7 +1129,16 @@ impl ModelStore {
         Ok(())
     }
 
-    pub fn remove(&self, id: &str) -> Result<ComponentDef, ModelFailure> {
+    /// Removes a component as a task of its own. The overview is taken after the
+    /// task has ended: no event follows that would correct a `busy` in the UI.
+    pub fn remove_now(&self, id: &str) -> Result<(ComponentDef, ModelsOverview), ModelFailure> {
+        let guard = self.begin()?;
+        let component = self.remove(id)?;
+        drop(guard);
+        Ok((component, self.overview()))
+    }
+
+    fn remove(&self, id: &str) -> Result<ComponentDef, ModelFailure> {
         let component = self
             .manifest
             .component(id)
@@ -1789,12 +1805,11 @@ pub mod shell {
 
     pub fn remove(app: &AppHandle, id: &str) -> Result<ModelsOverview, ModelFailure> {
         let store = app.state::<ModelStore>();
-        let _guard = store.begin()?;
-        let component = store.remove(id)?;
+        let (component, overview) = store.remove_now(id)?;
         if component.needs_sidecar_restart() {
             app.state::<SidecarState>().request_restart();
         }
-        Ok(store.overview())
+        Ok(overview)
     }
 }
 
@@ -2346,6 +2361,28 @@ mod tests {
         let error = run_download(&store, &policy, &["ner"]).unwrap_err();
         assert_eq!(error.code, "host_not_allowed", "{error:?}");
         assert!(!store.installed("ner"));
+    }
+
+    #[test]
+    fn removing_reports_a_finished_task_and_forgets_waiting_components() {
+        let manifest = manifest_for("http://127.0.0.1:9", &[("model.int8.onnx", b"onnx")]);
+        let root = tempfile::tempdir().unwrap();
+        let store = ModelStore::open(root.path().join("models"), manifest).unwrap();
+        // A cancelled batch: "de" was still waiting for its turn.
+        let guard = store.begin().unwrap();
+        store.record(&ModelsEvent::new(Some("de"), "queued", 0, 1));
+        assert_eq!(store.overview().components[1].state, "queued");
+        drop(guard);
+
+        let guard = store.begin().unwrap();
+        let overview = store.overview();
+        assert!(overview.busy);
+        assert_eq!(overview.components[1].state, "missing");
+        drop(guard);
+
+        let (component, overview) = store.remove_now("ner").expect("Entfernen");
+        assert_eq!(component.id, "ner");
+        assert!(!overview.busy, "Aufgabe freigegeben");
     }
 
     #[test]

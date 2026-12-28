@@ -16,6 +16,7 @@ mod download_service;
 mod entry_lifecycle;
 mod finder;
 mod inputs;
+mod links;
 mod menu;
 mod microsoft_store;
 mod models;
@@ -460,6 +461,7 @@ pub fn run() {
             updates::download_update,
             updates::install_update,
             updates::open_releases,
+            links::open_page,
             sidecar_status,
             sidecar_connection,
             restart_sidecar,
@@ -508,23 +510,31 @@ pub fn run() {
                 )?;
             }
             let app_data = app.path().app_data_dir()?;
-            let app_cache = app.path().app_cache_dir()?;
+            let app_cache = if cfg!(windows) {
+                microsoft_store::local_data(app.handle())?
+            } else {
+                app.path().app_cache_dir()?
+            };
             updates::clean_cache(&app_cache);
             let bookmarks =
                 SecurityScopedBookmarks::new(&app_data).map_err(std::io::Error::other)?;
             let directories = SidecarRuntimeDirectories::prepare(&app_cache, &app_data)
                 .map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            directories.remove_unpack_folders();
             let manifest = models::Manifest::for_this_platform().map_err(std::io::Error::other)?;
             let model_store = ModelStore::open(directories.models().to_path_buf(), manifest)
                 .map_err(std::io::Error::other)?;
             let window_preferences = WindowPreferences::open(&app_data);
-            if let Err(error) = app_window::apply(app.handle(), &window_preferences.get()) {
-                log::warn!("Fenstereinstellungen nicht angewandt: {error}");
-            }
+            let window_settings = window_preferences.get();
             app.manage(window_preferences);
             app.manage(bookmarks);
             app.manage(directories);
             app.manage(model_store);
+            app_window::open(app.handle())?;
+            if let Err(error) = app_window::apply(app.handle(), &window_settings) {
+                log::warn!("Fenstereinstellungen nicht angewandt: {error}");
+            }
             sidecar::supervise(app.handle().clone());
             Ok(())
         })

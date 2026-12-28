@@ -163,7 +163,7 @@ the signed rehearsal. The regular Windows release still lacks Authenticode.
 The Store version is an MSIX package. The Store signs it for free, so it needs
 no Authenticode certificate. From version 1.0.0 on, the Windows job packs the
 files of the MSI with [build-msix.mjs](../scripts/release/build-msix.mjs),
-installs a test-signed copy and starts the app from it
+installs a test-signed copy, starts the app from it and checks where it keeps its data
 ([test-msix.ps1](../scripts/release/test-msix.ps1)). Versions below 1.0.0 skip
 this, because the Store rejects them. To try it before that release, start a dry
 run with the level `major`.
@@ -188,7 +188,9 @@ behind the button in the settings is in
 
 The Store version contains the same binary as the installers. At runtime it asks
 Windows whether it runs from a package. If so, it never checks GitHub for
-updates and saves to `%USERPROFILE%\unname\Exports`. Uninstalling it deletes the
+updates and saves to `%USERPROFILE%\unname\Exports`. The WebView profile and the
+working files go to an explicit path inside the package folder, because Windows
+does not redirect the processes of the WebView. Uninstalling it deletes the
 history, the translation table and the models, but not the exports.
 
 The package cannot bring the WebView2 Runtime along as the installers do.

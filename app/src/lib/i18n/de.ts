@@ -69,6 +69,8 @@ export const de = {
 	'updates.store.text': 'Updates erhalten Sie über den Microsoft Store.',
 	'updates.store.open': 'Im Microsoft Store öffnen',
 	'updates.store.openFailed': 'Der Microsoft Store konnte nicht geöffnet werden.',
+	'updates.store.second':
+		'Auf diesem PC ist unname noch ein zweites Mal vorhanden: Version {version} aus einer Installationsdatei. Beide heißen im Startmenü und in der App-Liste von Windows gleich. In der App-Liste erkennen Sie die zweite am Herausgeber „unname contributors“.',
 	'updates.onLaunch': 'Beim Start nach Updates suchen',
 	'updates.privacy':
 		'unname fragt bei GitHub nach der neuesten Version. Ihre Dokumente bleiben auf diesem Gerät. Sie entscheiden, wann Sie das Update laden und installieren.',
@@ -1190,6 +1192,14 @@ export const de = {
 	'settings.about.responsibility':
 		'Prüfen Sie die fertige Kopie. Sie sind dafür verantwortlich, was Sie weitergeben.',
 	'settings.about.technical': 'Technische Details',
+	'settings.about.project': 'Projekt und Beratung',
+	'settings.about.project.text':
+		'unname ist kostenlos und Open Source. Wenn Ihnen die App hilft, unterstützen Sie das Projekt mit einem Stern auf GitHub.',
+	'settings.about.star': 'unname auf GitHub öffnen',
+	'settings.about.consulting.text':
+		'Giorgi Lomidze entwickelt unname und berät Kanzleien und kleine Unternehmen, die KI mit vertraulichen Dokumenten nutzen möchten.',
+	'settings.about.consulting': 'Beratung auf giolom.de',
+	'settings.about.openFailed': 'Die Seite konnte nicht geöffnet werden.',
 	'settings.about.license': 'Lizenz und Quellcode',
 	'settings.about.copyright': '© 2026 unname contributors',
 	'settings.about.license.terms':
@@ -1308,6 +1318,7 @@ export const de = {
 		'Die Erkennungsmodelle sind zu groß für den App-Download. Sie werden jetzt einmal heruntergeladen. Hochgeladen wird dabei nichts – keine Dokumente, keine Nutzungsdaten.',
 	'setup.list.selection': 'Was soll auf dieses Gerät?',
 	'setup.list.load': 'Wird heruntergeladen',
+	'setup.list.install': 'Wird installiert',
 	'setup.total': 'Gesamt {size}',
 	'setup.done': '{done} von {total} fertig',
 	'setup.checksum': 'Jede Datei wird per Prüfsumme kontrolliert – Abweichungen werden verworfen.',
@@ -1321,6 +1332,8 @@ export const de = {
 	'setup.loads': 'Wird heruntergeladen …',
 	'setup.loads.text':
 		'Die Erkennung startet, sobald die ausgewählten Erkennungsmodelle installiert sind. Ein Abbruch behält, was schon geladen ist.',
+	'setup.installs': 'Modellpaket wird installiert …',
+	'setup.installs.text': 'Jede Datei wird zuerst geprüft. Weicht eine ab, wird nichts installiert.',
 	'setup.cancel': 'Abbrechen',
 	'setup.getStarted': 'Loslegen',
 	'setup.later': 'Später einrichten',
@@ -1356,6 +1369,7 @@ export const de = {
 	'models.line.skipped': 'nicht ausgewählt',
 	'models.line.reviewed': '{size} heruntergeladen',
 	'models.line.percent': '{percent} % von {size}',
+	'models.line.verify': 'wird geprüft …',
 	'models.line.review': 'wird installiert …',
 	'models.line.error': 'fehlgeschlagen',
 	'models.line.waits': 'wartet ({size})',
@@ -1376,6 +1390,9 @@ export const de = {
 	'models.source.file': 'Lokale Datei',
 	'models.source.address': 'Adresse des eigenen Servers',
 	'models.source.accept': 'Übernehmen',
+	'models.source.applied': 'Adresse übernommen. Modelle werden ab jetzt von dort geladen.',
+	'models.source.pending':
+		'Diese Adresse gilt noch nicht. Übernehmen Sie sie, bevor Sie etwas laden.',
 	'models.source.bundle': 'mitgeliefert',
 	'models.source.local': 'Entwicklungsumgebung',
 	'models.source.system': 'im System enthalten',
@@ -1396,8 +1413,8 @@ export const de = {
 	'models.review': 'Jetzt prüfen',
 	'models.review.ok': 'Alle Modelle stimmen mit ihren Prüfsummen überein.',
 	'models.review.deviation': {
-		one: 'Ein Modell wich von seiner Prüfsumme ab und wurde entfernt.',
-		other: '{n} Modelle wichen von ihren Prüfsummen ab und wurden entfernt.'
+		one: 'Ein Modell wich von seiner Prüfsumme ab und wurde entfernt: {names}.',
+		other: '{n} Modelle wichen von ihren Prüfsummen ab und wurden entfernt: {names}.'
 	},
 	'models.load': 'Laden',
 	'models.continue': 'Fortsetzen',
@@ -1419,7 +1436,7 @@ export const de = {
 	'models.error.host':
 		'Die Quelle hat auf einen nicht erlaubten Server verwiesen. Nichts wurde geladen.',
 	'models.error.network':
-		'Die Verbindung zur Quelle brach ab. Ein neuer Versuch setzt dort fort, wo er aufgehört hat.',
+		'Die Quelle ist nicht erreichbar oder die Verbindung brach ab. Ein neuer Versuch setzt dort fort, wo er aufgehört hat.',
 	'models.error.source': 'Die Quelle hat diese Datei nicht. Versuchen Sie eine andere Quelle.',
 	'models.error.checksum':
 		'Eine Datei wich von ihrer Prüfsumme ab und wurde verworfen. Installiert wurde nichts davon.',

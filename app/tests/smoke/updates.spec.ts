@@ -84,6 +84,7 @@ test('a Microsoft Store install leaves updates to the Store', async ({ context, 
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByText('Installierte Version 1.0.0')).toBeVisible();
 	await expect(dialog.getByText('Updates erhalten Sie über den Microsoft Store.')).toBeVisible();
+	await expect(dialog.getByText('noch ein zweites Mal')).toHaveCount(0);
 	await expect(dialog.getByRole('switch', { name: 'Beim Start nach Updates suchen' })).toHaveCount(
 		0
 	);
@@ -96,6 +97,20 @@ test('a Microsoft Store install leaves updates to the Store', async ({ context, 
 	await sidebar.getByRole('button', { name: 'Seitenleiste einklappen' }).click();
 	await expect(sidebar.getByRole('button', { name: 'Nach Updates suchen' })).toHaveCount(0);
 	expect(capture.commands.some(({ command }) => command === 'check_update')).toBe(false);
+});
+
+test('the Store version points out a second copy from an installer', async ({ context, page }) => {
+	await harness(context, {
+		updates(command) {
+			if (command === 'update_info')
+				return { platform: 'windows', version: '1.0.0', store: true, installer: '0.2.0' };
+		}
+	});
+	await open(page);
+	await page.getByRole('complementary').getByRole('button', { name: 'Einstellungen' }).click();
+	await expect(
+		page.getByRole('dialog').getByText('Version 0.2.0 aus einer Installationsdatei')
+	).toBeVisible();
 });
 
 test('a failed download allows retry and an unsigned release opens only GitHub', async ({

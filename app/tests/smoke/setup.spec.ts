@@ -365,3 +365,127 @@ test('Settings › Models & Storage: review, source, checksums, remove', async (
 	await expect(line.getByRole('button', { name: 'Laden' })).toBeVisible();
 	expect(MODELS.components).toHaveLength(5);
 });
+
+test('Initial setup: cancelling leads back to the selection', async ({ context, page }) => {
+	const { capture } = await harness(context, { setup: true });
+	await open(page, '/setup');
+	await page.getByRole('button', { name: /MB herunterladen/ }).click();
+	await event(page, 'models://progress', progress('ner', 'downloading', 1000, 597_386_105));
+	await event(page, 'models://progress', progress('de', 'queued', 0, 14_639_490));
+
+	const cancel = page.getByRole('button', { name: 'Abbrechen' });
+	await expect(cancel).toBeInViewport();
+	await cancel.click();
+	await expect
+		.poll(() => capture.commands.some(({ command }) => command === 'models_cancel'))
+		.toBe(true);
+	// The shell needs a moment to stop and reports progress until then.
+	await event(page, 'models://progress', progress('ner', 'downloading', 2000, 597_386_105));
+	await event(page, 'models://progress', progress('ner', 'cancelled', 0, 0, 'cancelled'));
+	await event(page, 'models://progress', progress(null, 'cancelled', 0, 0, 'cancelled'));
+
+	await expect(page.getByRole('heading', { name: 'Was soll auf dieses Gerät?' })).toBeVisible();
+	await expect(page.getByRole('checkbox', { name: 'Zweitmeinung' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: /MB herunterladen/ })).toBeEnabled();
+});
+
+test('An address that is not applied yet blocks the download', async ({ context, page }) => {
+	const { capture } = await harness(context, { setup: true });
+	await open(page, '/setup');
+	const start = page.getByRole('button', { name: /MB herunterladen/ });
+	await expect(start).toBeEnabled();
+
+	await page.getByLabel('Quelle', { exact: true }).selectOption('custom');
+	const address = page.getByLabel('Adresse des eigenen Servers');
+	await address.fill('https://modelle.firma.example/unname');
+	await expect(start).toBeDisabled();
+	await expect(page.getByText('Diese Adresse gilt noch nicht.')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Übernehmen' }).click();
+	await expect(page.getByText('Adresse übernommen.')).toBeVisible();
+	await expect(start).toBeEnabled();
+	await expect(page.getByText('Diese Adresse gilt noch nicht.')).toHaveCount(0);
+
+	// The same holds for a saved address that is being changed.
+	await address.fill('https://neu.firma.example/unname');
+	await expect(start).toBeDisabled();
+	await page.getByLabel('Quelle', { exact: true }).selectOption('github');
+	await expect(start).toBeEnabled();
+	expect(capture.commands.some(({ command }) => command === 'models_download')).toBe(false);
+});
+
+test('Initial setup: a package is shown as an installation, not as a download', async ({
+	context,
+	page
+}) => {
+	await harness(context, { setup: true });
+	await open(page, '/setup');
+	await page.evaluate(() => {
+		const runtime = window as unknown as Record<string, unknown>;
+		runtime.__modelPackage__ = new Promise((done) => (runtime.__closeDialog__ = done));
+	});
+	await page.getByRole('button', { name: /Modellpaket aus Datei installieren/ }).click();
+
+	// The file dialog is open: nothing runs yet.
+	await expect(page.getByRole('button', { name: /MB herunterladen/ })).toBeDisabled();
+	await expect(page.getByRole('heading', { name: 'Was soll auf dieses Gerät?' })).toBeVisible();
+
+	await event(page, 'models://progress', progress('ner', 'verifying', 0, 597_386_105));
+	await expect(page.getByRole('heading', { name: 'Wird installiert' })).toBeVisible();
+	await expect(page.getByText('Modellpaket wird installiert …')).toBeVisible();
+	await expect(page.getByText('wird geprüft …')).toBeVisible();
+	await expect(page.getByText('Wird heruntergeladen')).toHaveCount(0);
+	await expect(page.getByText('nicht ausgewählt')).toHaveCount(0);
+
+	await page.evaluate((fresh) => {
+		(window as unknown as { __closeDialog__: (value: unknown) => void }).__closeDialog__(fresh);
+	}, MODELS_INSTALLED);
+	await event(page, 'models://progress', progress(null, 'finished'));
+	await expect(page.getByText('Modellpaket installiert.')).toBeVisible();
+	await expect(page.getByText('installiert', { exact: true })).toHaveCount(5);
+});
+
+test('Initial setup: closing the package dialog keeps the selection usable', async ({
+	context,
+	page
+}) => {
+	await harness(context, { setup: true });
+	await open(page, '/setup');
+	// A failed download was on screen before.
+	await page.getByRole('button', { name: /MB herunterladen/ }).click();
+	await event(page, 'models://progress', progress('ner', 'failed', 0, 0, 'network'));
+	await event(page, 'models://progress', progress(null, 'failed', 0, 0, 'network'));
+	await expect(page.getByRole('button', { name: 'Zur Auswahl' })).toBeVisible();
+
+	await page.getByRole('button', { name: /Modellpaket aus Datei installieren/ }).click();
+	await expect(page.getByRole('heading', { name: 'Was soll auf dieses Gerät?' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Zur Auswahl' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /MB herunterladen/ })).toBeEnabled();
+});
+
+test('Settings: removing the last language warns that detection stops', async ({
+	context,
+	page
+}) => {
+	await harness(context, { models: MODELS_INSTALLED });
+	await open(page);
+	await page.getByRole('button', { name: 'Einstellungen' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Einstellungen' });
+	await dialog.getByRole('button', { name: 'Modelle & Speicher' }).click();
+	const question = page.getByRole('alertdialog');
+	const remove = async (language: string) => {
+		await dialog
+			.getByRole('listitem')
+			.filter({ hasText: `für ${language} Dokumente` })
+			.getByRole('button', { name: 'Entfernen' })
+			.click();
+		await expect(question).toBeVisible();
+	};
+
+	await remove('englische');
+	await expect(question).not.toContainText('wird nichts mehr erkannt');
+	await question.getByRole('button', { name: 'Entfernen' }).click();
+	await expect(question).toHaveCount(0);
+	await remove('deutsche');
+	await expect(question).toContainText('wird nichts mehr erkannt');
+});
