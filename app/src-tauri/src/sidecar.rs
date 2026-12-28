@@ -46,6 +46,10 @@ const SOCKET_PATH_MAX_BYTES: usize = 103;
 /// Event the UI listens to. Every state change is sent.
 pub const STATUS_EVENT: &str = "sidecar://status";
 
+/// The frozen sidecar needs about 6 s on a slow PC to stop and remove its unpack
+/// folder. After this time it counts as hung.
+#[cfg(windows)]
+const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
 /// Long timeout. The liveness check asks "is the service still running?" rather
 /// than "is it currently idle?". Loading a model from disk blocks the process
@@ -386,12 +390,13 @@ impl SidecarState {
         self.child.lock().expect("Sidecar-Sperre vergiftet").take()
     }
 
-    /// Terminates the running process. The supervisor sees the end and decides
-    /// whether to restart.
+    /// Terminates a process that hangs or does not follow the protocol. The
+    /// supervisor sees the end and decides whether to restart.
     ///
     /// Intentionally hard: temporary job data must anyway be cleaned up
-    /// crash-safely (TTL, Phase 1) — a graceful farewell would only appear
-    /// cleaner.
+    /// crash-safely (TTL, Phase 1). On Windows it leaves the unpack folder
+    /// behind, which a later start of the app removes
+    /// (`SidecarRuntimeDirectories::remove_unpack_folders`).
     pub fn kill_child(&self) {
         if let Some(child) = self.take_child() {
             let _ = child.kill();
@@ -402,6 +407,19 @@ impl SidecarState {
     pub fn shutdown(&self) {
         self.shutting_down.store(true, Ordering::SeqCst);
         self.clear_connection();
+        // Dropping the child closes its stdin. The sidecar takes that as the end
+        // of the app and stops, and its launcher outlives us to clean up.
+        #[cfg(windows)]
+        drop(self.take_child());
+        #[cfg(not(windows))]
+        self.kill_child();
+    }
+
+    /// Shuts down before an installer replaces the program files. The launcher
+    /// must not keep its own file open for the seconds it needs to clean up.
+    pub fn shutdown_for_installer(&self) {
+        self.shutting_down.store(true, Ordering::SeqCst);
+        self.clear_connection();
         self.kill_child();
     }
 
@@ -410,11 +428,36 @@ impl SidecarState {
         // Invalidate in-flight health polls before the installer releases its upload hold.
         self.clear_connection();
         if let Some(child) = child.take() {
-            let _ = child.kill();
+            stop(child);
         }
         // Wakes the supervisor if it is waiting after too many failed attempts.
         self.manual_restart.notify_one();
     }
+}
+
+/// Ends a process that is to be replaced by a new one.
+///
+/// On Windows the onefile sidecar is two processes: a launcher that unpacks about
+/// 200 MB, and the Python process it starts. Killing hits only the launcher, which
+/// then cannot remove what it unpacked, so every restart would leave a copy. The
+/// sidecar is asked to stop instead and killed only if it does not.
+#[cfg(windows)]
+fn stop(mut child: CommandChild) {
+    if child.write(b"stop\n").is_err() {
+        let _ = child.kill();
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(STOP_TIMEOUT);
+        // Does nothing if the process has ended by then.
+        let _ = child.kill();
+    });
+}
+
+/// Elsewhere it is a single process without an unpack folder.
+#[cfg(not(windows))]
+fn stop(child: CommandChild) {
+    let _ = child.kill();
 }
 
 /// Starts the supervisor. Runs until the app is terminated.

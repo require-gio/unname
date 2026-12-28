@@ -20,6 +20,7 @@ use crate::{
     entry_lifecycle::EntryLifecycle,
     microsoft_store,
     models::{Fetcher, ModelStore},
+    sidecar::SidecarState,
 };
 
 const LATEST: &str = "https://api.github.com/repos/require-gio/unname/releases/latest";
@@ -314,6 +315,7 @@ pub async fn install_update(app: AppHandle, state: State<'_, Updates>) -> Result
         app.request_restart();
     } else {
         // The Windows installer relaunches the app when the upgrade finishes.
+        app.state::<SidecarState>().shutdown_for_installer();
         app.exit(0);
     }
     Ok(())

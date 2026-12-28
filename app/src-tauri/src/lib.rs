@@ -516,6 +516,8 @@ pub fn run() {
                 SecurityScopedBookmarks::new(&app_data).map_err(std::io::Error::other)?;
             let directories = SidecarRuntimeDirectories::prepare(&app_cache, &app_data)
                 .map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            directories.remove_unpack_folders();
             let manifest = models::Manifest::for_this_platform().map_err(std::io::Error::other)?;
             let model_store = ModelStore::open(directories.models().to_path_buf(), manifest)
                 .map_err(std::io::Error::other)?;
